@@ -86,7 +86,7 @@ int64_t NowMs() {
     return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
 }
 
-fs::path CompilerDir() { return ExeDir() / "compiler"; }
+fs::path CompilerDir() { return Paths().runtime / "compiler"; }  // breakdown-recomp patch: Paths()
 
 // the config in compiler\config whose [xbe] path is this xbe; an included one has no path
 fs::path ConfigFor(const std::string& xbe) {
@@ -111,10 +111,10 @@ std::vector<Image> Images() {
 }
 
 fs::path WorkDir(const Image& image) { return CompilerDir() / "work" / image.exe; }
-fs::path CodeDll(const Image& image) { return ExeDir() / (image.exe + L".dll"); }
+fs::path CodeDll(const Image& image) { return Paths().runtime / (image.exe + L".dll"); }
 fs::path StampFile(const Image& image) { return WorkDir(image) / "built.txt"; }
 std::wstring Quote(const fs::path& path) { return L"\"" + path.wstring() + L"\""; }
-fs::path CompileLog() { return ExeDir() / "logs" / "compile.log"; }
+fs::path CompileLog() { return Paths().logs / "compile.log"; }
 
 // keeps the failed step for the message the player sees; false, to return
 bool RecordFailure(const std::wstring& what) {

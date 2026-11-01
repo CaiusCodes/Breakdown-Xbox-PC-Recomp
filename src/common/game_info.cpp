@@ -1,9 +1,34 @@
 #include "app/app.h"
+#include "core/game_import.h"
 #include "core/input.h"
 
 namespace breakdown {
 void KeyboardPad(int port, input::Pad& pad);
 }
+
+namespace {
+
+// the setup screen's check of the player's copy: Breakdown (USA), the release this build was recompiled from
+const gameimport::Profile kProfile = [] {
+    gameimport::Profile p;
+    p.name = "Breakdown";
+    p.title_id = 0x4E4D0009;  // "NM" 0009
+    p.xbe_sha1 = {"58ad8f363f20962e7f672c99d3826b33a4958b23"};
+    p.required = {"default.xbe",           "stream/bgm.sth",         "stream/bgm.stw",
+                  "stream/voice.sth",      "stream/voice.stw",       "stream/se.sth",
+                  "stream/se.stw",         "romdata/common/base.pak", "romdata/common/title.pak",
+                  "romdata/common/usa.pak", "romdata/common/d2d.bin", "romdata/common/dsstdfx.bin",
+                  "romdata/movie/dolby.xmv"};
+    // every area the game loads (24 folders on the disc)
+    for (const char* a : {"axis", "bettou", "ending", "extra_back", "future", "future2", "gesui", "hill", "hill2",
+                          "hon_hon", "hon_under", "kyodo1", "labo1", "labo2", "opening", "park", "park2", "park3",
+                          "plant", "shaft", "silo", "silo2", "tunnel2", "vsn"})
+        p.required_dirs.push_back(std::string("romdata/area/") + a);
+    p.required_dirs.push_back("romdata/extras");
+    return p;
+}();
+
+}  // namespace
 
 // what the runtime asks of the game; strings must be set, hooks may stay null
 const app::GameInfo app::kGame = {
@@ -25,4 +50,5 @@ const app::GameInfo app::kGame = {
     .ui = nullptr,                        // ImGui drawing each frame
     .pad = breakdown::KeyboardPad,        // keyboard as pad 1 (src/common/keyboard_pad.cpp)
     .rumble = nullptr,                    // changes a rumble before it is set
+    .profile = &kProfile,                 // breakdown-recomp: the setup screen's check (portable releases)
 };

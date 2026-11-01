@@ -33,6 +33,19 @@ int Instance() {
     return n;
 }
 void* Window() { return nullptr; }
+// breakdown-recomp patch: the development layout in the run folder
+const Folders& Paths() {
+    static const Folders f = [] {
+        Folders f;
+        f.settings = ExeDir();
+        f.saves = ExeDir() / "hdd";
+        f.logs = ExeDir() / "logs";
+        f.runtime = ExeDir();
+        f.textures = ExeDir() / "textures";
+        return f;
+    }();
+    return f;
+}
 
 bool OpenSplash() { return false; }
 void SplashFirstFrame() {}

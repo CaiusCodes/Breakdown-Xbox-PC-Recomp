@@ -9,6 +9,9 @@
 namespace input {
 struct Pad;
 }
+namespace gameimport {
+struct Profile;
+}
 
 // the host side: window, settings
 namespace app {
@@ -57,6 +60,21 @@ float RenderScale(uint32_t guest_height);
 bool Widescreen();
 
 std::filesystem::path ExeDir();
+// breakdown-recomp patch: where things go. A release with a resources folder beside the exe keeps everything under
+// it (portable layout); otherwise the development layout: settings, logs, hdd and the game DLL beside the exe and the
+// game in an assets folder found upwards.
+struct Folders {
+    bool portable = false;
+    std::filesystem::path game;      // resources\game (portable); empty: search for assets
+    std::filesystem::path settings;  // folder of the settings file
+    std::filesystem::path saves;     // the console hard disk (T:, U:, Z:)
+    std::filesystem::path logs;
+    std::filesystem::path runtime;   // the game DLL and the compiler folder
+    std::filesystem::path textures;  // replacements and dumps
+};
+const Folders& Paths();
+// first-run setup (setup.cpp): imports the game into Paths().game; false when the player quit
+bool RunSetup(const gameimport::Profile& profile);
 // the game in assets (game_files.cpp): its folder and this executable's xbe, from the extracted files or a disc
 // image (.iso), which it mounts as D:; false after telling the player what is missing
 struct GameFiles {
@@ -110,6 +128,8 @@ struct GameInfo {
     void (*ui)(double fps);        // each frame inside the ImGui frame, UiLock held
     void (*pad)(int port, input::Pad& pad);  // a polled pad before the game gets it
     void (*rumble)(int port, uint16_t& left, uint16_t& right);
+    // breakdown-recomp patch: what the setup screen accepts (core/game_import.h); null: no setup screen
+    const gameimport::Profile* profile = nullptr;
 };
 extern const GameInfo kGame;
 

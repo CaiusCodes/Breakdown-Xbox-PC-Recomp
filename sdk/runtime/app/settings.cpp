@@ -24,7 +24,7 @@ namespace {
 
 const char* kModes[] = {"fullscreen", "borderless", "windowed"};
 
-std::filesystem::path File() { return ExeDir() / kGame.settings; }
+std::filesystem::path File() { return Paths().settings / kGame.settings; }  // breakdown-recomp patch: Paths()
 
 }  // namespace
 

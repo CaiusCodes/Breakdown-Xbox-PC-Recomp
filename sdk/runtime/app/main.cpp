@@ -20,6 +20,7 @@
 
 #include "app/app.h"
 #include "app/overlay.h"  // breakdown-recomp patch
+#include "core/game_import.h"  // breakdown-recomp patch
 #include "core/input.h"
 #include "core/log.h"
 #include "gpu/backend.h"
@@ -50,7 +51,7 @@ LONG WINAPI WriteCrashDump(EXCEPTION_POINTERS* e) {
         }
         kernel::LogGuestStack(*t->ctx, 256);
     }
-    auto dir = ExeDir() / "CrashDumps";
+    auto dir = Paths().logs / "CrashDumps";  // breakdown-recomp patch: Paths()
     CreateDirectoryW(dir.c_str(), nullptr);
     SYSTEMTIME t;
     GetLocalTime(&t);
@@ -250,12 +251,17 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     bool relaunched = std::wcsstr(GetCommandLineW(), L"--relaunched") != nullptr;
     std::string log = app::kGame.log;
     if (app::Instance() > 1) log += "-" + std::to_string(app::Instance());
-    logx::Init((app::ExeDir() / "logs").string(), log, relaunched);
+    logx::Init(app::Paths().logs.string(), log, relaunched);  // breakdown-recomp patch: Paths()
     app::Load();
     if (app::kGame.init) app::kGame.init();
     if (relaunched && !logx::kVerbose) LOGR("Relaunched: %s", IMAGE_XBE);
     else app::LogSystem();
 
+    // breakdown-recomp patch: a portable release without its game imported opens the setup screen first
+    if (const gameimport::Profile* profile = app::kGame.profile; profile && app::Paths().portable &&
+                                                                 !gameimport::Imported(app::Paths().game, *profile)) {
+        if (!app::RunSetup(*profile)) return 0;
+    }
     app::GameFiles game;
     if (!app::FindGame(game)) return 1;
     if (!app::PrepareGameCode(game)) return 1;
@@ -289,10 +295,12 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
 
     input::Init();
     if (app::kGame.window) app::kGame.window(app::g_hwnd);
-    std::wstring hdd = app::Instance() > 1 ? L"hdd" + std::to_wstring(app::Instance()) : L"hdd";
+    // breakdown-recomp patch: the hard disk in Paths().saves; a second instance's beside it with its number
+    std::filesystem::path hdd = app::Paths().saves;
+    if (app::Instance() > 1) hdd += std::to_wstring(app::Instance());
     if (app::Instance())
         SetWindowTextW(app::g_hwnd, (std::wstring(app::kGame.title) + L" [" + std::to_wstring(app::Instance()) + L"]").c_str());
-    if (!kernel::Boot(std::move(game.xbe), IMAGE_XBE, game.dir.string(), (app::ExeDir() / hdd).string())) {
+    if (!kernel::Boot(std::move(game.xbe), IMAGE_XBE, game.dir.string(), hdd.string())) {
         MessageBoxW(app::g_hwnd, L"The game failed to start, see the log in the logs folder.", app::kGame.short_title,
                     MB_ICONERROR);
         return 1;

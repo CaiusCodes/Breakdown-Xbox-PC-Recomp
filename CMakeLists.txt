@@ -1,6 +1,11 @@
 # Breakdown (original Xbox), statically recompiled
 
 cmake_minimum_required(VERSION 3.25)
+# breakdown-recomp: the C runtime linked in, so a release's root holds only Breakdown.exe (no VC runtime DLLs)
+option(BREAKDOWN_STATIC_CRT "Link the C runtime statically" ON)
+if(BREAKDOWN_STATIC_CRT)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
 project(game LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
