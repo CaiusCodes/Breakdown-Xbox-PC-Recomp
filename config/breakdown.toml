@@ -1,0 +1,17 @@
+# Breakdown additions to the xbe_symbols output (config/game.toml).
+# Each address comes from XbSymbolDatabase 20eced5 and was checked by disassembly (analysis/xbsdb/reconcile.md).
+[symbols]
+D3DDevice_RunPushBuffer       = 0x1C2E90  # XbSDB; called by the engine's sorted list runner 0x194A15
+D3DDevice_BeginPushBuffer     = 0x1C3130  # XbSDB; stores the buffer at device +0x764, adds a device reference
+D3DDevice_EndPushBuffer       = 0x1C31A0  # XbSDB; returns D3DERR_BUFFERTOOSMALL 0x88760829 on overflow
+D3DDevice_GetPushBufferOffset = 0x1C3230  # XbSDB; called by EndPushBuffer
+XInputGetCapabilities         = 0x205261  # XbSDB
+D3DDevice_BeginPush = 0x1C0900
+D3DDevice_EndPush = 0x1C0920
+D3DDevice_SetPalette = 0x1BE370
+
+D3DDevice_InsertCallback      = 0x1C0890  # XbSDB; pushes method 0x1D8C callback, context; the engine passes 0x18E870
+IDirectSoundBuffer_SetLFO     = 0x1D2724  # XbSDB; .XTLID B006D. xbe_symbols took it for SetFilter (ambiguous)
+
+[data]
+D3D_FvfShader = 0x1D0A00  # the device init 0x1C586D stores it at CDevice +0x794 (CDevice_VertexShader)

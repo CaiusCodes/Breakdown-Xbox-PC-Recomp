@@ -1,0 +1,3 @@
+D3DDevice_BeginPush = 0x1C0900
+D3DDevice_EndPush = 0x1C0920
+D3DDevice_SetPalette = 0x1BE370

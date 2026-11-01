@@ -1,0 +1,456 @@
+# XbSymbolDatabase vs xbe_symbols (5849 signatures used as a proxy) on Breakdown default.xbe
+
+agree 124, DISAGREE 0, filled from XbSDB 3, found only by xbe_symbols 15, found by neither 113, XbSDB names TGP does not use 186
+
+## Disagree (must be resolved by hand)
+
+## Filled from XbSDB (needs validation)
+- D3DDevice_BeginPush: 0x1C0900
+- D3DDevice_EndPush: 0x1C0920
+- D3DDevice_SetPalette: 0x1BE370
+
+## Found only by xbe_symbols (needs validation)
+- CDirectSoundStream_GetStatus: 0x1D1F9C
+- D3D_Device: 0x1CE380
+- D3D_DirtyFlags: 0x1CDED8
+- D3D_InitDefaultState: 0x1C4CD0
+- D3D_InternalAddRef: 0x1C1A20
+- D3D_InternalRelease: 0x1C1C40
+- D3D_MakeRequestedSpace: 0x1C0C80
+- D3D_SimpleRenderStateEncode: 0x20BF80
+- DSound_StreamVtable: 0x2262B0
+- DSound_StreamVtable2: 0x2262A0
+- XPP_GamepadType: 0x203DD4
+- XPP_MemoryUnitType: 0x203D58
+- _CIacos: 0x1B0A20
+- crt_acos: 0x1B0A3D
+- crt_pow: 0x1B0178
+
+## Found by neither
+- BinkDoFrame
+- BinkGetSummary
+- BinkNextFrame
+- BinkWait
+- CDirectSoundStream_SetFilter
+- CDirectSoundStream_SetFrequency
+- CDirectSoundStream_SetI3DL2Source
+- CDirectSoundStream_SetMaxDistance
+- CDirectSoundStream_SetMinDistance
+- CDirectSoundStream_SetMixBinVolumes
+- CDirectSoundStream_SetPosition
+- CDirectSoundStream_SetVelocity
+- D3DDevice_BlockOnFence
+- D3DDevice_CopyRects
+- D3DDevice_CreatePixelShader
+- D3DDevice_DeletePixelShader
+- D3DDevice_DeleteVertexShader
+- D3DDevice_DrawVerticesUP
+- D3DDevice_FlushVertexCache
+- D3DDevice_GetTile
+- D3DDevice_GetVertexShaderFunction
+- D3DDevice_InsertFence
+- D3DDevice_IsFencePending
+- D3DDevice_LightEnable
+- D3DDevice_PersistDisplay
+- D3DDevice_Release
+- D3DDevice_SetIndices
+- D3DDevice_SetLight
+- D3DDevice_SetMaterial
+- D3DDevice_SetPixelShaderConstant
+- D3DDevice_SetRenderTargetFast
+- D3DDevice_SetTile
+- D3DDevice_SetVertexShaderConstant1
+- D3DDevice_SetVertexShaderConstant4
+- D3DDevice_SwitchTexture
+- D3DResource_BlockUntilNotBusy
+- D3D_IndexData
+- DirectSoundCreateBuffer
+- DirectSoundUseFullHRTF
+- DirectSoundUseLightHRTF
+- IDirectSoundBuffer_Lock
+- IDirectSoundBuffer_SetAllParameters
+- IDirectSoundBuffer_SetCurrentPosition
+- IDirectSoundBuffer_SetFilter
+- IDirectSoundBuffer_SetFormat
+- IDirectSoundBuffer_SetI3DL2Source
+- IDirectSoundBuffer_SetMaxDistance
+- IDirectSoundBuffer_SetMinDistance
+- IDirectSoundBuffer_SetMixBinVolumes
+- IDirectSoundBuffer_SetOutputBuffer
+- IDirectSoundBuffer_SetPlayRegion
+- IDirectSoundBuffer_SetPosition
+- IDirectSoundBuffer_SetRolloffCurve
+- IDirectSoundBuffer_SetVelocity
+- IDirectSoundBuffer_Unlock
+- IDirectSoundStream_SetEG
+- IDirectSound_CommitEffectData
+- IDirectSound_EnableHeadphones
+- IDirectSound_GetOutputLevels
+- IDirectSound_GetSpeakerConfig
+- IDirectSound_SetDistanceFactor
+- IDirectSound_SetDopplerFactor
+- IDirectSound_SetOrientation
+- IDirectSound_SetPosition
+- IDirectSound_SetRolloffFactor
+- IDirectSound_SetVelocity
+- WSACancelOverlappedIO
+- WSAGetLastError
+- WSAGetOverlappedResult
+- WSARecv
+- WSARecvFrom
+- WSASend
+- WSASendTo
+- WSAStartup
+- XAudioDownloadEffectsImage
+- XNetCreateKey
+- XNetDnsLookup
+- XNetDnsRelease
+- XNetGetEthernetLinkStatus
+- XNetGetTitleXnAddr
+- XNetInAddrToXnAddr
+- XNetRandom
+- XNetRegisterKey
+- XNetStartup
+- XNetUnregisterKey
+- XNetXnAddrToInAddr
+- XOnlineCleanup
+- XOnlineStartup
+- _CIasin
+- accept
+- bind
+- closesocket
+- connect
+- crt_asin
+- crt_atan
+- crt_cos
+- crt_log
+- crt_log10
+- crt_sin
+- crt_sqrt
+- crt_tan
+- getsockname
+- getsockopt
+- ioctlsocket
+- listen
+- recv
+- recvfrom
+- select
+- send
+- sendto
+- setsockopt
+- shutdown
+- socket
+
+## Agree
+- CDevice_KickOff: 0x1C0930
+- CDirectSoundStream_AddRef: 0x1D1E08
+- CDirectSoundStream_Discontinuity: 0x1D1F04
+- CDirectSoundStream_Flush: 0x1D1F51
+- CDirectSoundStream_FlushEx: 0x1D20B5
+- CDirectSoundStream_GetInfo: 0x1D1E9D
+- CDirectSoundStream_Pause: 0x1D2064
+- CDirectSoundStream_Process: 0x1D1FED
+- CDirectSoundStream_Release: 0x1D1E4F
+- CDirectSoundStream_SetFormat: 0x1D3292
+- CDirectSoundStream_SetHeadroom: 0x1D2606
+- CDirectSoundStream_SetMixBins: 0x1D2C84
+- CDirectSoundStream_SetVolume: 0x1D25B4
+- D3DDevice_Begin: 0x1C1380
+- D3DDevice_BlockUntilVerticalBlank: 0x1BDA60
+- D3DDevice_Clear: 0x1C1500
+- D3DDevice_CreateVertexShader: 0x1C2350
+- D3DDevice_DrawIndexedVertices: 0x1C1030
+- D3DDevice_DrawVertices: 0x1C0F90
+- D3DDevice_EnableOverlay: 0x1C3350
+- D3DDevice_End: 0x1C13C0
+- D3DDevice_GetBackBuffer2: 0x1BDF00
+- D3DDevice_GetDepthStencilSurface2: 0x1BDF70
+- D3DDevice_GetRenderTarget2: 0x1BDF50
+- D3DDevice_LoadVertexShader: 0x1C2690
+- D3DDevice_LoadVertexShaderProgram: 0x1C26F0
+- D3DDevice_MakeSpace: 0x1C0DC0
+- D3DDevice_SelectVertexShader: 0x1C2760
+- D3DDevice_SetFlickerFilter: 0x1BDA90
+- D3DDevice_SetGammaRamp: 0x1BD840
+- D3DDevice_SetPixelShader: 0x1C02D0
+- D3DDevice_SetRenderStateNotInline: 0x1BEB50
+- D3DDevice_SetRenderState_BackFillMode: 0x1BF260
+- D3DDevice_SetRenderState_CullMode: 0x1BEEF0
+- D3DDevice_SetRenderState_DoNotCullUncompressed: 0x1C00F0
+- D3DDevice_SetRenderState_Dxt1NoiseEnable: 0x1BF0B0
+- D3DDevice_SetRenderState_EdgeAntiAlias: 0x1BEE20
+- D3DDevice_SetRenderState_FillMode: 0x1BF210
+- D3DDevice_SetRenderState_FogColor: 0x1BEEA0
+- D3DDevice_SetRenderState_FrontFace: 0x1BEF60
+- D3DDevice_SetRenderState_LineWidth: 0x1BF040
+- D3DDevice_SetRenderState_LogicOp: 0x1BF1B0
+- D3DDevice_SetRenderState_MultiSampleAntiAlias: 0x1C0170
+- D3DDevice_SetRenderState_MultiSampleMask: 0x1C01F0
+- D3DDevice_SetRenderState_MultiSampleMode: 0x1C0110
+- D3DDevice_SetRenderState_MultiSampleRenderTargetMode: 0x1C0140
+- D3DDevice_SetRenderState_NormalizeNormals: 0x1BEFA0
+- D3DDevice_SetRenderState_OcclusionCullEnable: 0x1BFFD0
+- D3DDevice_SetRenderState_PSTextureModes: 0x1BEAF0
+- D3DDevice_SetRenderState_RopZCmpAlwaysRead: 0x1C00B0
+- D3DDevice_SetRenderState_RopZRead: 0x1C00D0
+- D3DDevice_SetRenderState_SampleAlpha: 0x1C0240
+- D3DDevice_SetRenderState_ShadowFunc: 0x1BEE60
+- D3DDevice_SetRenderState_Simple: 0x1BEB20
+- D3DDevice_SetRenderState_StencilCullEnable: 0x1C0040
+- D3DDevice_SetRenderState_StencilEnable: 0x1BFEA0
+- D3DDevice_SetRenderState_StencilFail: 0x1BFF30
+- D3DDevice_SetRenderState_TextureFactor: 0x1BEFE0
+- D3DDevice_SetRenderState_TwoSidedLighting: 0x1BF2C0
+- D3DDevice_SetRenderState_VertexBlend: 0x1BF340
+- D3DDevice_SetRenderState_YuvEnable: 0x1BFFA0
+- D3DDevice_SetRenderState_ZEnable: 0x1BFE10
+- D3DDevice_SetRenderTarget: 0x1BDC80
+- D3DDevice_SetScissors: 0x1BE550
+- D3DDevice_SetScreenSpaceOffset: 0x1BE850
+- D3DDevice_SetShaderConstantMode: 0x1C2800
+- D3DDevice_SetSoftDisplayFilter: 0x1BDAE0
+- D3DDevice_SetStreamSource: 0x1C2600
+- D3DDevice_SetTexture: 0x1BE1C0
+- D3DDevice_SetTextureStageStateNotInline: 0x1BF590
+- D3DDevice_SetTextureState_BorderColor: 0x1BF510
+- D3DDevice_SetTextureState_BumpEnv: 0x1BF4A0
+- D3DDevice_SetTextureState_ColorKeyColor: 0x1BF550
+- D3DDevice_SetTextureState_TexCoordIndex: 0x1BF390
+- D3DDevice_SetTransform: 0x1BD8D0
+- D3DDevice_SetVertexShader: 0x1C2A50
+- D3DDevice_SetVertexShaderConstant1Fast: 0x1C2490
+- D3DDevice_SetVertexShaderConstantNotInlineFast: 0x1C24E0
+- D3DDevice_SetViewport: 0x1BDF90
+- D3DDevice_Swap: 0x1C3EF0
+- D3DResource_IsBusy: 0x1C1B80
+- D3D_BlockOnResource: 0x1C0E40
+- D3D_BlockOnTime: 0x1C0B10
+- D3D_DeferredTextureState: 0x1CDEE0
+- D3D_KickOffAndWaitForIdle: 0x1C0E20
+- D3D_RenderState: 0x1CE0E0
+- D3D_SetFence: 0x1C0A50
+- D3D_Streams: 0x1D0828
+- D3D_pDevice: 0x1CE378
+- Direct3D_CreateDevice: 0x1C33E0
+- DirectSoundCreate: 0x1D3C16
+- DirectSoundCreateStream: 0x1D3C5D
+- DirectSoundDoWork: 0x1D2877
+- IDirectSoundBuffer_GetCurrentPosition: 0x1D2830
+- IDirectSoundBuffer_GetStatus: 0x1D2814
+- IDirectSoundBuffer_Pause: 0x1D27D8
+- IDirectSoundBuffer_Play: 0x1D2778
+- IDirectSoundBuffer_Release: 0x1D1597
+- IDirectSoundBuffer_SetBufferData: 0x1D32E4
+- IDirectSoundBuffer_SetEG: 0x1D2740
+- IDirectSoundBuffer_SetFrequency: 0x1D2CD6
+- IDirectSoundBuffer_SetHeadroom: 0x1D275C
+- IDirectSoundBuffer_SetLoopRegion: 0x1D27F4
+- IDirectSoundBuffer_SetMixBins: 0x1D2CF2
+- IDirectSoundBuffer_SetVolume: 0x1D2708
+- IDirectSoundBuffer_Stop: 0x1D279C
+- IDirectSoundBuffer_StopEx: 0x1D27B4
+- IDirectSound_CommitDeferredSettings: 0x1D37C4
+- IDirectSound_CreateSoundBuffer: 0x1D3A2C
+- IDirectSound_DownloadEffectsImage: 0x1D2658
+- IDirectSound_GetEffectData: 0x1D267F
+- IDirectSound_Release: 0x1D1581
+- IDirectSound_SetEffectData: 0x1D26A6
+- IDirectSound_SetI3DL2Listener: 0x1D3A50
+- IDirectSound_SetMixBinHeadroom: 0x1D26D0
+- IDirectSound_SynchPlayback: 0x1D26F0
+- Lock2DSurface: 0x1C6280
+- XInitDevices: 0x20400C
+- XInputClose: 0x205255
+- XInputGetState: 0x205439
+- XInputOpen: 0x2051FF
+- XInputSetState: 0x2054AC
+- XLaunchNewImageA: 0x1A80B7
+- XMountUtilityDrive: 0x1ABDD9
+
+## XbSDB names the TGP runtime does not reference
+- CDevice_FreeFrameBuffers: 0x1C4DA0
+- CDevice_InitializeFrameBuffers: 0x1C4ED0
+- CDevice_SetStateVB: 0x1C95B0
+- CDirectSound3DCalculator_Calculate3D: 0x1D3052
+- CDirectSound3DCalculator_GetVoiceData: 0x1D211F
+- CDirectSoundBufferSettings_SetBufferData: 0x1D2EF3
+- CDirectSoundBuffer_SetLFO: 0x1D24CA
+- CDirectSoundStream_Constructor: 0x1D302D
+- CDirectSoundStream_GetStatus__r2: 0x1D1F9C
+- CDirectSoundVoice_CommitDeferredSettings: 0x1D19F2
+- CDirectSoundVoice_SetEG: 0x1D19BC
+- CDirectSoundVoice_SetFormat: 0x1D2EAF
+- CDirectSoundVoice_SetFrequency: 0x1D2B35
+- CDirectSoundVoice_SetHeadroom: 0x1D19CF
+- CDirectSoundVoice_SetLFO: 0x1D19A9
+- CDirectSoundVoice_SetMixBins: 0x1D2B59
+- CDirectSoundVoice_SetPitch: 0x1D1974
+- CDirectSoundVoice_SetVolume: 0x1D198D
+- CDirectSound_CreateSoundStream: 0x1D3878
+- CDirectSound_DoWork: 0x1D1888
+- CMcpxAPU_ServiceDeferredCommandsLow: 0x1D48B4
+- CMcpxAPU_SetMixBinHeadroom_4: 0x1D497D
+- CMcpxAPU_SynchPlayback: 0x1D49FA
+- CMcpxBuffer_GetCurrentPosition: 0x1D82B8
+- CMcpxBuffer_GetStatus: 0x1D8276
+- CMcpxBuffer_Pause: 0x1D8203
+- CMcpxBuffer_Play: 0x1D86C2
+- CMcpxBuffer_SetBufferData: 0x1D8844
+- CMcpxBuffer_Stop: 0x1D8790
+- CMcpxBuffer_Stop_Ex: 0x1D8903
+- CMcpxStream_Discontinuity: 0x1D57C1
+- CMcpxStream_Flush: 0x1D58B1
+- CMcpxStream_GetStatus: 0x1D5244
+- CMcpxStream_Pause: 0x1D5D27
+- CMcpxStream_Stop: 0x1D51D2
+- CMcpxStream_Stop_Ex: 0x1D5683
+- CMcpxVoiceClient_Commit3dSettings_0: 0x1D7AE3
+- CMcpxVoiceClient_SetEG: 0x1D71BE
+- CMcpxVoiceClient_SetFilter: 0x1D7350
+- CMcpxVoiceClient_SetLFO: 0x1D708F
+- CMcpxVoiceClient_SetMixBins: 0x1D76D4
+- CMcpxVoiceClient_SetPitch: 0x1D782D
+- CMcpxVoiceClient_SetVolume: 0x1D7795
+- CMiniport_CreateCtxDmaObject: 0x1C75E2
+- CMiniport_GetDisplayCapabilities: 0x1C6555
+- CMiniport_InitHardware: 0x1C78F4
+- CMiniport_IsFlipPending: 0x1C6860
+- CreateEventA: 0x1AADA6
+- CreateThread: 0x1A84F8
+- D3DBaseTexture_GetLevelCount: 0x1C1410
+- D3DCubeTexture_GetCubeMapSurface2: 0x1C14B0
+- D3DDevice_BeginPushBuffer: 0x1C3130
+- D3DDevice_BeginStateBig: 0x1C0DD0
+- D3DDevice_EndPushBuffer: 0x1C31A0
+- D3DDevice_GetDisplayFieldStatus: 0x1BE430
+- D3DDevice_GetDisplayMode: 0x1BDBB0
+- D3DDevice_GetPushBufferOffset: 0x1C3230
+- D3DDevice_GetViewport: 0x1BD9F0
+- D3DDevice_GetViewportOffsetAndScale: 0x1BEBB0
+- D3DDevice_InsertCallback: 0x1C0890
+- D3DDevice_IsBusy: 0x1BE400
+- D3DDevice_RunPushBuffer: 0x1C2E90
+- D3DDevice_SelectVertexShaderDirect: 0x1C2070
+- D3DDevice_SetBackBufferScale: 0x1C3FE0
+- D3DDevice_SetDepthClipPlanes: 0x1BFD70
+- D3DDevice_SetPixelShaderProgram: 0x1C0290
+- D3DDevice_SetRenderState_ZBias: 0x1BF130
+- D3DDevice_SetVertexData2f: 0x1C1290
+- D3DDevice_SetVertexData4f: 0x1C12D0
+- D3DDevice_SetVertexDataColor: 0x1C1330
+- D3DDevice_SetVertexShaderInput: 0x1C2BC0
+- D3DDevice_SetVertexShaderInputDirect: 0x1C25C0
+- D3DDevice_SetVerticalBlankCallback: 0x1BDA40
+- D3DDevice__m_SwapCallback_OFFSET: 0x001DB4
+- D3DDevice__m_VBlankCallback_OFFSET: 0x001DB8
+- D3DDevice__m_VertexShader_OFFSET: 0x000794
+- D3DDevice__m_VerticalBlankEvent_OFFSET: 0x001DBC
+- D3DPalette_Lock2: 0x1C2DC0
+- D3DRS_BackFillMode: 0x1CE310
+- D3DRS_CullMode: 0x1CE32C
+- D3DRS_DoNotCullUncompressed: 0x1CE374
+- D3DRS_Dxt1NoiseEnable: 0x1CE35C
+- D3DRS_FillMode: 0x1CE30C
+- D3DRS_FogEnable: 0x1CE250
+- D3DRS_FrontFace: 0x1CE328
+- D3DRS_LogicOp: 0x1CE338
+- D3DRS_MultiSampleAntiAlias: 0x1CE340
+- D3DRS_MultiSampleMask: 0x1CE344
+- D3DRS_MultiSampleMode: 0x1CE348
+- D3DRS_MultiSampleRenderTargetMode: 0x1CE34C
+- D3DRS_OcclusionCullEnable: 0x1CE364
+- D3DRS_PSTextureModes: 0x1CE300
+- D3DRS_RopZCmpAlwaysRead: 0x1CE36C
+- D3DRS_RopZRead: 0x1CE370
+- D3DRS_SampleAlpha: 0x1CE358
+- D3DRS_StencilCullEnable: 0x1CE368
+- D3DRS_StencilEnable: 0x1CE320
+- D3DRS_StencilFail: 0x1CE324
+- D3DRS_TwoSidedLighting: 0x1CE314
+- D3DRS_YuvEnable: 0x1CE360
+- D3DRS_ZBias: 0x1CE334
+- D3DResource_AddRef: 0x1C1A60
+- D3DResource_GetType: 0x1C1AF0
+- D3DResource_Register: 0x1C1C10
+- D3DResource_Release: 0x1C1AA0
+- D3DSurface_GetDesc: 0x1C1DD0
+- D3DSurface_LockRect: 0x1C1DF0
+- D3DTexture_GetSurfaceLevel2: 0x1C1420
+- D3DTexture_LockRect: 0x1C1470
+- D3DVertexBuffer_Lock2: 0x1C2D70
+- D3D_CommonSetDebugRegisters: 0x1BF940
+- D3D_CommonSetMultiSampleModeAndScale: 0x1BFA10
+- D3D_DestroyResource: 0x1C1940
+- D3D_LazySetPointParams: 0x1C7F70
+- D3D_MakeRequestedSpace_8: 0x1C0C80
+- D3D_SetPushBufferSize: 0x1C33C0
+- D3D_SetTileNoWait: 0x1BE470
+- D3D_UpdateProjectionViewportTransform: 0x1BECE0
+- D3D_g_ComplexRenderState: 0x1CE300
+- D3D_g_DeferredRenderState: 0x1CE250
+- DSound_CMemoryManager_PoolAlloc: 0x1D3CB4
+- DSound_CRefCount_AddRef: 0x1D136C
+- DSound_CRefCount_Release: 0x1D138A
+- DirectSoundEnterCriticalSection: 0x1D14F5
+- ExitThread: 0x1A836B
+- Get2DSurfaceDesc: 0x1C5F90
+- GetExitCodeThread: 0x1A837D
+- GetLastError: 0x1AAC4E
+- GetOverlappedResult: 0x1AACBB
+- GetTypeInformation: 0x2051D4
+- GetTypeInformation2: 0x20519D
+- IDirectSoundBuffer_SetLFO: 0x1D2724
+- IDirectSoundStream_FlushEx: 0x1D285F
+- IDirectSoundStream_Pause: 0x1D285A
+- IDirectSoundStream_SetFormat: 0x1D3304
+- IDirectSoundStream_SetHeadroom: 0x1D2855
+- IDirectSoundStream_SetMixBins: 0x1D2D0E
+- IDirectSoundStream_SetVolume: 0x1D2850
+- IUsbInit_GetMaxDeviceTypeCount: 0x204102
+- MU_Init: 0x203F00
+- MoveFileA: 0x1AB5AE
+- OutputDebugStringA: 0x1ACD60
+- QueryPerformanceCounter: 0x1A8092
+- RaiseException: 0x1A8315
+- SetLastError: 0x1AAC76
+- SetThreadPriority: 0x1A8277
+- UnhandledExceptionFilter: 0x1A8424
+- XAudioCalculatePitch: 0x1D15AD
+- XAutoPowerDownResetTimer: 0x1AE74B
+- XCalculateSignatureBegin: 0x1ACC77
+- XFormatUtilityDrive: 0x1ABEDE
+- XGSetSurfaceHeader: 0x1D10E4
+- XGSetTextureHeader: 0x1D1125
+- XGSetVertexBufferHeader: 0x1D1179
+- XGetDeviceChanges: 0x204CDD
+- XGetSectionSize: 0x1AE71C
+- XID_fCloseDevice: 0x2086A1
+- XInputGetCapabilities: 0x205261
+- XMountMUA: 0x2054DF
+- XRegisterThreadNotifyRoutine: 0x1A83DB
+- XUnmountAlternateTitleA: 0x1ABF6C
+- XUnmountMU: 0x205611
+- XapiBootToDash: 0x1AD282
+- XapiCallThreadNotifyRoutines: 0x1A823F
+- XapiFormatObjectAttributes: 0x1AE034
+- XapiInitProcess: 0x1AD578
+- XapiLastErrorCode_OFFSET: 0x000008
+- XapiMapLetterToDirectory: 0x1ACEF9
+- XapiSelectCachePartition: 0x1ABB8E
+- XapiSetLastNTError: 0x1AACA4
+- XapiThreadNotifyRoutineList: 0x28EF64
+- XapiThreadStartup: 0x1A8460
+- _cinit: 0x1AD6F5
+- _rtinit: 0x1AD74D
+- _tls_array: 0x000004
+- _tls_index: 0x4514E4
+- g_DeviceTypeInfoTableBegin: 0x203D24
+- g_DeviceTypeInfoTableEnd: 0x203D2C
+- g_DeviceType_Gamepad: 0x203DD4
+- g_DeviceType_IRDongle: 0x203E38
+- g_DeviceType_MU: 0x203D58
+- g_XapiAltLett_MU: 0x4514D0
+- g_XapiCurrentTopLevelFilter: 0x455AC4
+- g_XapiMountedMUs: 0x4514D4
+- mainCRTStartup: 0x1A7FE6
+- mainXapiStartup: 0x1A7F72

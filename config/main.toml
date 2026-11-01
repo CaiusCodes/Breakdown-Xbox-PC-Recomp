@@ -1,0 +1,2 @@
+# Recompiler entry config: xbe_symbols output plus Breakdown's maintained additions
+includes = ["game.toml", "breakdown.toml"]

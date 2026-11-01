@@ -1,0 +1,4530 @@
+[
+{
+"name": "default.xbe",
+"type": "file",
+"size": 2715648,
+"mtimeMs": 1793539535120
+},
+{
+"name": "stream/bgm.sth",
+"type": "file",
+"depth": 1,
+"size": 3716,
+"mtimeMs": 1793539536115
+},
+{
+"name": "stream/bgm.stw",
+"type": "file",
+"depth": 1,
+"size": 488328948,
+"mtimeMs": 1793539536300
+},
+{
+"name": "stream/se.sth",
+"type": "file",
+"depth": 1,
+"size": 4335,
+"mtimeMs": 1793539536302
+},
+{
+"name": "stream/se.stw",
+"type": "file",
+"depth": 1,
+"size": 70128102,
+"mtimeMs": 1793539536328
+},
+{
+"name": "stream/voice.sth",
+"type": "file",
+"depth": 1,
+"size": 31190,
+"mtimeMs": 1793539536328
+},
+{
+"name": "stream/voice.stw",
+"type": "file",
+"depth": 1,
+"size": 133327296,
+"mtimeMs": 1793539536377
+},
+{
+"name": "romdata/area/vsn",
+"type": "file",
+"depth": 2,
+"size": 92,
+"mtimeMs": 1793539535905
+},
+{
+"name": "romdata/common/base.pak",
+"type": "file",
+"depth": 2,
+"size": 10848192,
+"mtimeMs": 1793539535911
+},
+{
+"name": "romdata/common/bri.pak",
+"type": "file",
+"depth": 2,
+"size": 209824,
+"mtimeMs": 1793539535911
+},
+{
+"name": "romdata/common/d2d.bin",
+"type": "file",
+"depth": 2,
+"size": 26832,
+"mtimeMs": 1793539535912
+},
+{
+"name": "romdata/common/dsstdfx.bin",
+"type": "file",
+"depth": 2,
+"size": 19176,
+"mtimeMs": 1793539535912
+},
+{
+"name": "romdata/common/esp.pak",
+"type": "file",
+"depth": 2,
+"size": 150112,
+"mtimeMs": 1793539535912
+},
+{
+"name": "romdata/common/ffv.bin",
+"type": "file",
+"depth": 2,
+"size": 7480,
+"mtimeMs": 1793539535913
+},
+{
+"name": "romdata/common/fra.pak",
+"type": "file",
+"depth": 2,
+"size": 146896,
+"mtimeMs": 1793539535913
+},
+{
+"name": "romdata/common/ger.pak",
+"type": "file",
+"depth": 2,
+"size": 146656,
+"mtimeMs": 1793539535913
+},
+{
+"name": "romdata/common/ita.pak",
+"type": "file",
+"depth": 2,
+"size": 144752,
+"mtimeMs": 1793539535914
+},
+{
+"name": "romdata/common/nus_config_x.txt",
+"type": "file",
+"depth": 2,
+"size": 6752,
+"mtimeMs": 1793539535914
+},
+{
+"name": "romdata/common/r_BD00_USA.asb",
+"type": "file",
+"depth": 2,
+"size": 1499661,
+"mtimeMs": 1793539535918
+},
+{
+"name": "romdata/common/r_BD00_USA.ast",
+"type": "file",
+"depth": 2,
+"size": 690960,
+"mtimeMs": 1793539535919
+},
+{
+"name": "romdata/common/r_BD00.asb",
+"type": "file",
+"depth": 2,
+"size": 1505285,
+"mtimeMs": 1793539535915
+},
+{
+"name": "romdata/common/r_BD00.ast",
+"type": "file",
+"depth": 2,
+"size": 690960,
+"mtimeMs": 1793539535916
+},
+{
+"name": "romdata/common/r_Gallery_US.asb",
+"type": "file",
+"depth": 2,
+"size": 130712,
+"mtimeMs": 1793539535920
+},
+{
+"name": "romdata/common/r_Gallery_US.ast",
+"type": "file",
+"depth": 2,
+"size": 709056,
+"mtimeMs": 1793539535921
+},
+{
+"name": "romdata/common/r_Gallery.asb",
+"type": "file",
+"depth": 2,
+"size": 130712,
+"mtimeMs": 1793539535919
+},
+{
+"name": "romdata/common/r_Gallery.ast",
+"type": "file",
+"depth": 2,
+"size": 709056,
+"mtimeMs": 1793539535920
+},
+{
+"name": "romdata/common/r_PauseMain_USA.asb",
+"type": "file",
+"depth": 2,
+"size": 754598,
+"mtimeMs": 1793539535923
+},
+{
+"name": "romdata/common/r_PauseMain_USA.ast",
+"type": "file",
+"depth": 2,
+"size": 342048,
+"mtimeMs": 1793539535923
+},
+{
+"name": "romdata/common/r_PauseMain.asb",
+"type": "file",
+"depth": 2,
+"size": 757606,
+"mtimeMs": 1793539535922
+},
+{
+"name": "romdata/common/r_PauseMain.ast",
+"type": "file",
+"depth": 2,
+"size": 342048,
+"mtimeMs": 1793539535922
+},
+{
+"name": "romdata/common/r_SoundRoom_US.asb",
+"type": "file",
+"depth": 2,
+"size": 21670,
+"mtimeMs": 1793539535925
+},
+{
+"name": "romdata/common/r_SoundRoom_US.ast",
+"type": "file",
+"depth": 2,
+"size": 447520,
+"mtimeMs": 1793539535926
+},
+{
+"name": "romdata/common/r_SoundRoom.asb",
+"type": "file",
+"depth": 2,
+"size": 21670,
+"mtimeMs": 1793539535924
+},
+{
+"name": "romdata/common/r_SoundRoom.ast",
+"type": "file",
+"depth": 2,
+"size": 447520,
+"mtimeMs": 1793539535925
+},
+{
+"name": "romdata/common/title.pak",
+"type": "file",
+"depth": 2,
+"size": 1335072,
+"mtimeMs": 1793539535926
+},
+{
+"name": "romdata/common/usa.pak",
+"type": "file",
+"depth": 2,
+"size": 207680,
+"mtimeMs": 1793539535928
+},
+{
+"name": "romdata/extras/gallery.000",
+"type": "file",
+"depth": 2,
+"size": 263424,
+"mtimeMs": 1793539535928
+},
+{
+"name": "romdata/extras/gallery.001",
+"type": "file",
+"depth": 2,
+"size": 263424,
+"mtimeMs": 1793539535929
+},
+{
+"name": "romdata/extras/gallery.002",
+"type": "file",
+"depth": 2,
+"size": 263424,
+"mtimeMs": 1793539535929
+},
+{
+"name": "romdata/extras/gallery.003",
+"type": "file",
+"depth": 2,
+"size": 263424,
+"mtimeMs": 1793539535930
+},
+{
+"name": "romdata/extras/gallery.004",
+"type": "file",
+"depth": 2,
+"size": 263424,
+"mtimeMs": 1793539535930
+},
+{
+"name": "romdata/extras/gallery.005",
+"type": "file",
+"depth": 2,
+"size": 263424,
+"mtimeMs": 1793539535931
+},
+{
+"name": "romdata/extras/gallery.006",
+"type": "file",
+"depth": 2,
+"size": 263424,
+"mtimeMs": 1793539535931
+},
+{
+"name": "romdata/extras/gallery.007",
+"type": "file",
+"depth": 2,
+"size": 263424,
+"mtimeMs": 1793539535932
+},
+{
+"name": "romdata/extras/gallery.008",
+"type": "file",
+"depth": 2,
+"size": 263424,
+"mtimeMs": 1793539535932
+},
+{
+"name": "romdata/extras/gallery.009",
+"type": "file",
+"depth": 2,
+"size": 263424,
+"mtimeMs": 1793539535933
+},
+{
+"name": "romdata/extras/gallery.010",
+"type": "file",
+"depth": 2,
+"size": 263424,
+"mtimeMs": 1793539535934
+},
+{
+"name": "romdata/extras/gallery.011",
+"type": "file",
+"depth": 2,
+"size": 263424,
+"mtimeMs": 1793539535934
+},
+{
+"name": "romdata/extras/gallery.012",
+"type": "file",
+"depth": 2,
+"size": 263424,
+"mtimeMs": 1793539535935
+},
+{
+"name": "romdata/extras/gallery.013",
+"type": "file",
+"depth": 2,
+"size": 263424,
+"mtimeMs": 1793539535935
+},
+{
+"name": "romdata/extras/gallery.014",
+"type": "file",
+"depth": 2,
+"size": 263424,
+"mtimeMs": 1793539535936
+},
+{
+"name": "romdata/extras/gallery.015",
+"type": "file",
+"depth": 2,
+"size": 263424,
+"mtimeMs": 1793539535936
+},
+{
+"name": "romdata/extras/gallery.016",
+"type": "file",
+"depth": 2,
+"size": 263424,
+"mtimeMs": 1793539535937
+},
+{
+"name": "romdata/extras/gallery.017",
+"type": "file",
+"depth": 2,
+"size": 263424,
+"mtimeMs": 1793539535937
+},
+{
+"name": "romdata/extras/gallery.018",
+"type": "file",
+"depth": 2,
+"size": 263424,
+"mtimeMs": 1793539535939
+},
+{
+"name": "romdata/extras/gallery.019",
+"type": "file",
+"depth": 2,
+"size": 263424,
+"mtimeMs": 1793539535940
+},
+{
+"name": "romdata/extras/gallery.pak",
+"type": "file",
+"depth": 2,
+"size": 575520,
+"mtimeMs": 1793539535940
+},
+{
+"name": "romdata/extras/sndroom.pak",
+"type": "file",
+"depth": 2,
+"size": 628624,
+"mtimeMs": 1793539535941
+},
+{
+"name": "romdata/movie/alex_death.xmv",
+"type": "file",
+"depth": 2,
+"size": 7299072,
+"mtimeMs": 1793539535945
+},
+{
+"name": "romdata/movie/dolby.xmv",
+"type": "file",
+"depth": 2,
+"size": 2179072,
+"mtimeMs": 1793539535946
+},
+{
+"name": "romdata/movie/E3Mov.xmv",
+"type": "file",
+"depth": 2,
+"size": 76783616,
+"mtimeMs": 1793539535975
+},
+{
+"name": "romdata/movie/ED_01.xmv",
+"type": "file",
+"depth": 2,
+"size": 73883648,
+"mtimeMs": 1793539536002
+},
+{
+"name": "romdata/movie/ED_02.xmv",
+"type": "file",
+"depth": 2,
+"size": 40587264,
+"mtimeMs": 1793539536017
+},
+{
+"name": "romdata/movie/ED_02E.xmv",
+"type": "file",
+"depth": 2,
+"size": 7471104,
+"mtimeMs": 1793539536021
+},
+{
+"name": "romdata/movie/genwaku_rush_last.xmv",
+"type": "file",
+"depth": 2,
+"size": 139264,
+"mtimeMs": 1793539536022
+},
+{
+"name": "romdata/movie/gianni_death.xmv",
+"type": "file",
+"depth": 2,
+"size": 5349376,
+"mtimeMs": 1793539536024
+},
+{
+"name": "romdata/movie/haikyo.xmv",
+"type": "file",
+"depth": 2,
+"size": 1798144,
+"mtimeMs": 1793539536025
+},
+{
+"name": "romdata/movie/hand_bone.xmv",
+"type": "file",
+"depth": 2,
+"size": 1626112,
+"mtimeMs": 1793539536026
+},
+{
+"name": "romdata/movie/kenkyu.xmv",
+"type": "file",
+"depth": 2,
+"size": 1363968,
+"mtimeMs": 1793539536027
+},
+{
+"name": "romdata/movie/kyojin_miira.xmv",
+"type": "file",
+"depth": 2,
+"size": 3719168,
+"mtimeMs": 1793539536028
+},
+{
+"name": "romdata/movie/namcologo.xmv",
+"type": "file",
+"depth": 2,
+"size": 1204224,
+"mtimeMs": 1793539536029
+},
+{
+"name": "romdata/movie/nise_alex.xmv",
+"type": "file",
+"depth": 2,
+"size": 1241088,
+"mtimeMs": 1793539536030
+},
+{
+"name": "romdata/movie/opening_b.xmv",
+"type": "file",
+"depth": 2,
+"size": 36696064,
+"mtimeMs": 1793539536044
+},
+{
+"name": "romdata/movie/opening_b51.xmv",
+"type": "file",
+"depth": 2,
+"size": 50524160,
+"mtimeMs": 1793539536062
+},
+{
+"name": "romdata/movie/opening_bt.xmv",
+"type": "file",
+"depth": 2,
+"size": 36696064,
+"mtimeMs": 1793539536077
+},
+{
+"name": "romdata/movie/opening_bt51.xmv",
+"type": "file",
+"depth": 2,
+"size": 50524160,
+"mtimeMs": 1793539536096
+},
+{
+"name": "romdata/movie/opening_credit.xmv",
+"type": "file",
+"depth": 2,
+"size": 11186176,
+"mtimeMs": 1793539536102
+},
+{
+"name": "romdata/movie/opening_credit51.xmv",
+"type": "file",
+"depth": 2,
+"size": 17260544,
+"mtimeMs": 1793539536108
+},
+{
+"name": "romdata/movie/sabaku.xmv",
+"type": "file",
+"depth": 2,
+"size": 1368064,
+"mtimeMs": 1793539536109
+},
+{
+"name": "romdata/movie/stephania_death.xmv",
+"type": "file",
+"depth": 2,
+"size": 6254592,
+"mtimeMs": 1793539536112
+},
+{
+"name": "romdata/movie/true_end.xmv",
+"type": "file",
+"depth": 2,
+"size": 2688,
+"mtimeMs": 1793539536113
+},
+{
+"name": "romdata/movie/warning.xmv",
+"type": "file",
+"depth": 2,
+"size": 897024,
+"mtimeMs": 1793539536114
+},
+{
+"name": "romdata/movie/xmv_list",
+"type": "file",
+"depth": 2,
+"size": 337,
+"mtimeMs": 1793539536114
+},
+{
+"name": "romdata/area/axis/axis_A.evd",
+"type": "file",
+"depth": 3,
+"size": 82736,
+"mtimeMs": 1793539535123
+},
+{
+"name": "romdata/area/axis/axis_A.nut",
+"type": "file",
+"depth": 3,
+"size": 4240896,
+"mtimeMs": 1793539535124
+},
+{
+"name": "romdata/area/axis/axis_A.pak",
+"type": "file",
+"depth": 3,
+"size": 803024,
+"mtimeMs": 1793539535126
+},
+{
+"name": "romdata/area/axis/axis_B.evd",
+"type": "file",
+"depth": 3,
+"size": 18012,
+"mtimeMs": 1793539535126
+},
+{
+"name": "romdata/area/axis/axis_B.nut",
+"type": "file",
+"depth": 3,
+"size": 3784704,
+"mtimeMs": 1793539535128
+},
+{
+"name": "romdata/area/axis/axis_B.pak",
+"type": "file",
+"depth": 3,
+"size": 1775008,
+"mtimeMs": 1793539535129
+},
+{
+"name": "romdata/area/axis/axis_C.evd",
+"type": "file",
+"depth": 3,
+"size": 16132,
+"mtimeMs": 1793539535130
+},
+{
+"name": "romdata/area/axis/axis_C.nut",
+"type": "file",
+"depth": 3,
+"size": 5235840,
+"mtimeMs": 1793539535133
+},
+{
+"name": "romdata/area/axis/axis_C.pak",
+"type": "file",
+"depth": 3,
+"size": 4865904,
+"mtimeMs": 1793539535135
+},
+{
+"name": "romdata/area/axis/axis_D.evd",
+"type": "file",
+"depth": 3,
+"size": 48864,
+"mtimeMs": 1793539535135
+},
+{
+"name": "romdata/area/axis/axis_D.nut",
+"type": "file",
+"depth": 3,
+"size": 8458240,
+"mtimeMs": 1793539535139
+},
+{
+"name": "romdata/area/axis/axis_D.pak",
+"type": "file",
+"depth": 3,
+"size": 6132368,
+"mtimeMs": 1793539535142
+},
+{
+"name": "romdata/area/axis/axis_E.evd",
+"type": "file",
+"depth": 3,
+"size": 17056,
+"mtimeMs": 1793539535142
+},
+{
+"name": "romdata/area/axis/axis_E.nut",
+"type": "file",
+"depth": 3,
+"size": 561024,
+"mtimeMs": 1793539535143
+},
+{
+"name": "romdata/area/axis/axis_E.pak",
+"type": "file",
+"depth": 3,
+"size": 535488,
+"mtimeMs": 1793539535143
+},
+{
+"name": "romdata/area/axis/axis.evd",
+"type": "file",
+"depth": 3,
+"size": 698324,
+"mtimeMs": 1793539535121
+},
+{
+"name": "romdata/area/axis/axis.pak",
+"type": "file",
+"depth": 3,
+"size": 2498128,
+"mtimeMs": 1793539535123
+},
+{
+"name": "romdata/area/axis/block_B_s09c04_010.pak",
+"type": "file",
+"depth": 3,
+"size": 47792,
+"mtimeMs": 1793539535144
+},
+{
+"name": "romdata/area/axis/block_BC_s09c04_010.pak",
+"type": "file",
+"depth": 3,
+"size": 47792,
+"mtimeMs": 1793539535144
+},
+{
+"name": "romdata/area/axis/block_C_s09c04_010.pak",
+"type": "file",
+"depth": 3,
+"size": 47792,
+"mtimeMs": 1793539535144
+},
+{
+"name": "romdata/area/axis/block_C_s09c04_020.pak",
+"type": "file",
+"depth": 3,
+"size": 322000,
+"mtimeMs": 1793539535145
+},
+{
+"name": "romdata/area/axis/block_CD_s09c04_020.pak",
+"type": "file",
+"depth": 3,
+"size": 322000,
+"mtimeMs": 1793539535144
+},
+{
+"name": "romdata/area/axis/block_D_s09c04_020.pak",
+"type": "file",
+"depth": 3,
+"size": 322000,
+"mtimeMs": 1793539535145
+},
+{
+"name": "romdata/area/axis/block_D_s09c04_021.pak",
+"type": "file",
+"depth": 3,
+"size": 932992,
+"mtimeMs": 1793539535147
+},
+{
+"name": "romdata/area/axis/block_E_s09c04_030.pak",
+"type": "file",
+"depth": 3,
+"size": 156752,
+"mtimeMs": 1793539535147
+},
+{
+"name": "romdata/area/bettou/bettou_A.evd",
+"type": "file",
+"depth": 3,
+"size": 122964,
+"mtimeMs": 1793539535152
+},
+{
+"name": "romdata/area/bettou/bettou_A.nut",
+"type": "file",
+"depth": 3,
+"size": 4598272,
+"mtimeMs": 1793539535154
+},
+{
+"name": "romdata/area/bettou/bettou_A.pak",
+"type": "file",
+"depth": 3,
+"size": 3142560,
+"mtimeMs": 1793539535156
+},
+{
+"name": "romdata/area/bettou/bettou_B.evd",
+"type": "file",
+"depth": 3,
+"size": 133696,
+"mtimeMs": 1793539535156
+},
+{
+"name": "romdata/area/bettou/bettou_B.nut",
+"type": "file",
+"depth": 3,
+"size": 5695872,
+"mtimeMs": 1793539535158
+},
+{
+"name": "romdata/area/bettou/bettou_B.pak",
+"type": "file",
+"depth": 3,
+"size": 3347920,
+"mtimeMs": 1793539535160
+},
+{
+"name": "romdata/area/bettou/bettou_C.evd",
+"type": "file",
+"depth": 3,
+"size": 112568,
+"mtimeMs": 1793539535161
+},
+{
+"name": "romdata/area/bettou/bettou_C.nut",
+"type": "file",
+"depth": 3,
+"size": 5966592,
+"mtimeMs": 1793539535164
+},
+{
+"name": "romdata/area/bettou/bettou_C.pak",
+"type": "file",
+"depth": 3,
+"size": 2814480,
+"mtimeMs": 1793539535165
+},
+{
+"name": "romdata/area/bettou/bettou_D.evd",
+"type": "file",
+"depth": 3,
+"size": 80552,
+"mtimeMs": 1793539535165
+},
+{
+"name": "romdata/area/bettou/bettou_D.nut",
+"type": "file",
+"depth": 3,
+"size": 3860352,
+"mtimeMs": 1793539535167
+},
+{
+"name": "romdata/area/bettou/bettou_D.pak",
+"type": "file",
+"depth": 3,
+"size": 1966432,
+"mtimeMs": 1793539535168
+},
+{
+"name": "romdata/area/bettou/bettou_E.evd",
+"type": "file",
+"depth": 3,
+"size": 105196,
+"mtimeMs": 1793539535168
+},
+{
+"name": "romdata/area/bettou/bettou_E.nut",
+"type": "file",
+"depth": 3,
+"size": 3093888,
+"mtimeMs": 1793539535170
+},
+{
+"name": "romdata/area/bettou/bettou_E.pak",
+"type": "file",
+"depth": 3,
+"size": 2467072,
+"mtimeMs": 1793539535171
+},
+{
+"name": "romdata/area/bettou/bettou_F_out.evd",
+"type": "file",
+"depth": 3,
+"size": 996,
+"mtimeMs": 1793539535177
+},
+{
+"name": "romdata/area/bettou/bettou_F.evd",
+"type": "file",
+"depth": 3,
+"size": 116600,
+"mtimeMs": 1793539535172
+},
+{
+"name": "romdata/area/bettou/bettou_F.nut",
+"type": "file",
+"depth": 3,
+"size": 6138880,
+"mtimeMs": 1793539535175
+},
+{
+"name": "romdata/area/bettou/bettou_F.pak",
+"type": "file",
+"depth": 3,
+"size": 3403808,
+"mtimeMs": 1793539535176
+},
+{
+"name": "romdata/area/bettou/bettou.evd",
+"type": "file",
+"depth": 3,
+"size": 748996,
+"mtimeMs": 1793539535149
+},
+{
+"name": "romdata/area/bettou/bettou.pak",
+"type": "file",
+"depth": 3,
+"size": 3840592,
+"mtimeMs": 1793539535152
+},
+{
+"name": "romdata/area/bettou/block_ABCD_s02c01_020_p.pak",
+"type": "file",
+"depth": 3,
+"size": 402768,
+"mtimeMs": 1793539535177
+},
+{
+"name": "romdata/area/bettou/block_E_s02d01_010.pak",
+"type": "file",
+"depth": 3,
+"size": 74480,
+"mtimeMs": 1793539535178
+},
+{
+"name": "romdata/area/bettou/block_F_s02d02_010_p.pak",
+"type": "file",
+"depth": 3,
+"size": 483344,
+"mtimeMs": 1793539535178
+},
+{
+"name": "romdata/area/ending/block_A_s10a01_010.pak",
+"type": "file",
+"depth": 3,
+"size": 565472,
+"mtimeMs": 1793539535179
+},
+{
+"name": "romdata/area/ending/block_A_s10a01_011.pak",
+"type": "file",
+"depth": 3,
+"size": 960544,
+"mtimeMs": 1793539535179
+},
+{
+"name": "romdata/area/ending/block_A_s10a01_012.pak",
+"type": "file",
+"depth": 3,
+"size": 457968,
+"mtimeMs": 1793539535181
+},
+{
+"name": "romdata/area/ending/block_A_s10a01_020.pak",
+"type": "file",
+"depth": 3,
+"size": 64,
+"mtimeMs": 1793539535181
+},
+{
+"name": "romdata/area/ending/block_A_s10a01_030.pak",
+"type": "file",
+"depth": 3,
+"size": 375408,
+"mtimeMs": 1793539535181
+},
+{
+"name": "romdata/area/ending/ending_A_out.evd",
+"type": "file",
+"depth": 3,
+"size": 660,
+"mtimeMs": 1793539535188
+},
+{
+"name": "romdata/area/ending/ending_A.evd",
+"type": "file",
+"depth": 3,
+"size": 5976,
+"mtimeMs": 1793539535183
+},
+{
+"name": "romdata/area/ending/ending_A.nut",
+"type": "file",
+"depth": 3,
+"size": 3464448,
+"mtimeMs": 1793539535185
+},
+{
+"name": "romdata/area/ending/ending_A.pak",
+"type": "file",
+"depth": 3,
+"size": 2434816,
+"mtimeMs": 1793539535186
+},
+{
+"name": "romdata/area/ending/ending.evd",
+"type": "file",
+"depth": 3,
+"size": 21912,
+"mtimeMs": 1793539535182
+},
+{
+"name": "romdata/area/ending/ending.pak",
+"type": "file",
+"depth": 3,
+"size": 1894288,
+"mtimeMs": 1793539535183
+},
+{
+"name": "romdata/area/extra_back/extra_back_A_out.evd",
+"type": "file",
+"depth": 3,
+"size": 17604,
+"mtimeMs": 1793539535193
+},
+{
+"name": "romdata/area/extra_back/extra_back_A.evd",
+"type": "file",
+"depth": 3,
+"size": 31620,
+"mtimeMs": 1793539535190
+},
+{
+"name": "romdata/area/extra_back/extra_back_A.nut",
+"type": "file",
+"depth": 3,
+"size": 4572544,
+"mtimeMs": 1793539535192
+},
+{
+"name": "romdata/area/extra_back/extra_back_A.pak",
+"type": "file",
+"depth": 3,
+"size": 884240,
+"mtimeMs": 1793539535193
+},
+{
+"name": "romdata/area/extra_back/extra_back.evd",
+"type": "file",
+"depth": 3,
+"size": 13188,
+"mtimeMs": 1793539535188
+},
+{
+"name": "romdata/area/extra_back/extra_back.pak",
+"type": "file",
+"depth": 3,
+"size": 1047168,
+"mtimeMs": 1793539535189
+},
+{
+"name": "romdata/area/future/block_A_s08a02_010_p.pak",
+"type": "file",
+"depth": 3,
+"size": 1443872,
+"mtimeMs": 1793539535196
+},
+{
+"name": "romdata/area/future/block_A_s08a02_030.pak",
+"type": "file",
+"depth": 3,
+"size": 626352,
+"mtimeMs": 1793539535196
+},
+{
+"name": "romdata/area/future/block_A_s08a02_040.pak",
+"type": "file",
+"depth": 3,
+"size": 494128,
+"mtimeMs": 1793539535197
+},
+{
+"name": "romdata/area/future/block_AB_s08a02_030.pak",
+"type": "file",
+"depth": 3,
+"size": 626352,
+"mtimeMs": 1793539535194
+},
+{
+"name": "romdata/area/future/block_AB_s08a02_040.pak",
+"type": "file",
+"depth": 3,
+"size": 494128,
+"mtimeMs": 1793539535195
+},
+{
+"name": "romdata/area/future/block_B_s08a02_030.pak",
+"type": "file",
+"depth": 3,
+"size": 626352,
+"mtimeMs": 1793539535197
+},
+{
+"name": "romdata/area/future/block_B_s08a02_040.pak",
+"type": "file",
+"depth": 3,
+"size": 494128,
+"mtimeMs": 1793539535198
+},
+{
+"name": "romdata/area/future/block_D_s08a04_010.pak",
+"type": "file",
+"depth": 3,
+"size": 823216,
+"mtimeMs": 1793539535199
+},
+{
+"name": "romdata/area/future/block_E_s08a05_010.pak",
+"type": "file",
+"depth": 3,
+"size": 355120,
+"mtimeMs": 1793539535200
+},
+{
+"name": "romdata/area/future/future_A.evd",
+"type": "file",
+"depth": 3,
+"size": 34804,
+"mtimeMs": 1793539535203
+},
+{
+"name": "romdata/area/future/future_A.nut",
+"type": "file",
+"depth": 3,
+"size": 3258368,
+"mtimeMs": 1793539535205
+},
+{
+"name": "romdata/area/future/future_A.pak",
+"type": "file",
+"depth": 3,
+"size": 1335040,
+"mtimeMs": 1793539535206
+},
+{
+"name": "romdata/area/future/future_B.evd",
+"type": "file",
+"depth": 3,
+"size": 51844,
+"mtimeMs": 1793539535206
+},
+{
+"name": "romdata/area/future/future_B.nut",
+"type": "file",
+"depth": 3,
+"size": 4246400,
+"mtimeMs": 1793539535208
+},
+{
+"name": "romdata/area/future/future_B.pak",
+"type": "file",
+"depth": 3,
+"size": 2019408,
+"mtimeMs": 1793539535210
+},
+{
+"name": "romdata/area/future/future_C.evd",
+"type": "file",
+"depth": 3,
+"size": 26072,
+"mtimeMs": 1793539535210
+},
+{
+"name": "romdata/area/future/future_C.nut",
+"type": "file",
+"depth": 3,
+"size": 3948288,
+"mtimeMs": 1793539535212
+},
+{
+"name": "romdata/area/future/future_C.pak",
+"type": "file",
+"depth": 3,
+"size": 1802096,
+"mtimeMs": 1793539535213
+},
+{
+"name": "romdata/area/future/future_D.evd",
+"type": "file",
+"depth": 3,
+"size": 41320,
+"mtimeMs": 1793539535213
+},
+{
+"name": "romdata/area/future/future_D.nut",
+"type": "file",
+"depth": 3,
+"size": 3659136,
+"mtimeMs": 1793539535215
+},
+{
+"name": "romdata/area/future/future_D.pak",
+"type": "file",
+"depth": 3,
+"size": 1196624,
+"mtimeMs": 1793539535216
+},
+{
+"name": "romdata/area/future/future_E.evd",
+"type": "file",
+"depth": 3,
+"size": 57944,
+"mtimeMs": 1793539535216
+},
+{
+"name": "romdata/area/future/future_E.nut",
+"type": "file",
+"depth": 3,
+"size": 4312960,
+"mtimeMs": 1793539535218
+},
+{
+"name": "romdata/area/future/future_E.pak",
+"type": "file",
+"depth": 3,
+"size": 1718320,
+"mtimeMs": 1793539535221
+},
+{
+"name": "romdata/area/future/future_F.evd",
+"type": "file",
+"depth": 3,
+"size": 46692,
+"mtimeMs": 1793539535221
+},
+{
+"name": "romdata/area/future/future_F.nut",
+"type": "file",
+"depth": 3,
+"size": 3679104,
+"mtimeMs": 1793539535223
+},
+{
+"name": "romdata/area/future/future_F.pak",
+"type": "file",
+"depth": 3,
+"size": 1608432,
+"mtimeMs": 1793539535224
+},
+{
+"name": "romdata/area/future/future.evd",
+"type": "file",
+"depth": 3,
+"size": 552788,
+"mtimeMs": 1793539535200
+},
+{
+"name": "romdata/area/future/future.pak",
+"type": "file",
+"depth": 3,
+"size": 4884496,
+"mtimeMs": 1793539535203
+},
+{
+"name": "romdata/area/future2/block_ABCD_s08a07_040_p.pak",
+"type": "file",
+"depth": 3,
+"size": 749872,
+"mtimeMs": 1793539535225
+},
+{
+"name": "romdata/area/future2/block_D_s08a08_010.pak",
+"type": "file",
+"depth": 3,
+"size": 566832,
+"mtimeMs": 1793539535227
+},
+{
+"name": "romdata/area/future2/block_D_s08a08_011.pak",
+"type": "file",
+"depth": 3,
+"size": 1142544,
+"mtimeMs": 1793539535227
+},
+{
+"name": "romdata/area/future2/block_D_s08a08_020_p.pak",
+"type": "file",
+"depth": 3,
+"size": 655120,
+"mtimeMs": 1793539535228
+},
+{
+"name": "romdata/area/future2/block_D_s08a08_050.pak",
+"type": "file",
+"depth": 3,
+"size": 1711968,
+"mtimeMs": 1793539535230
+},
+{
+"name": "romdata/area/future2/block_D_s08a09_010.pak",
+"type": "file",
+"depth": 3,
+"size": 1214288,
+"mtimeMs": 1793539535231
+},
+{
+"name": "romdata/area/future2/block_DE_s08a09_010.pak",
+"type": "file",
+"depth": 3,
+"size": 1214288,
+"mtimeMs": 1793539535226
+},
+{
+"name": "romdata/area/future2/block_E_s08a09_010.pak",
+"type": "file",
+"depth": 3,
+"size": 1214288,
+"mtimeMs": 1793539535231
+},
+{
+"name": "romdata/area/future2/future2_A_out.evd",
+"type": "file",
+"depth": 3,
+"size": 540,
+"mtimeMs": 1793539535238
+},
+{
+"name": "romdata/area/future2/future2_A.evd",
+"type": "file",
+"depth": 3,
+"size": 43856,
+"mtimeMs": 1793539535234
+},
+{
+"name": "romdata/area/future2/future2_A.nut",
+"type": "file",
+"depth": 3,
+"size": 4929152,
+"mtimeMs": 1793539535237
+},
+{
+"name": "romdata/area/future2/future2_A.pak",
+"type": "file",
+"depth": 3,
+"size": 1657744,
+"mtimeMs": 1793539535237
+},
+{
+"name": "romdata/area/future2/future2_B_out.evd",
+"type": "file",
+"depth": 3,
+"size": 540,
+"mtimeMs": 1793539535242
+},
+{
+"name": "romdata/area/future2/future2_B.evd",
+"type": "file",
+"depth": 3,
+"size": 61892,
+"mtimeMs": 1793539535238
+},
+{
+"name": "romdata/area/future2/future2_B.nut",
+"type": "file",
+"depth": 3,
+"size": 5805952,
+"mtimeMs": 1793539535241
+},
+{
+"name": "romdata/area/future2/future2_B.pak",
+"type": "file",
+"depth": 3,
+"size": 1919424,
+"mtimeMs": 1793539535242
+},
+{
+"name": "romdata/area/future2/future2_C_out.evd",
+"type": "file",
+"depth": 3,
+"size": 1396,
+"mtimeMs": 1793539535245
+},
+{
+"name": "romdata/area/future2/future2_C.evd",
+"type": "file",
+"depth": 3,
+"size": 28996,
+"mtimeMs": 1793539535243
+},
+{
+"name": "romdata/area/future2/future2_C.nut",
+"type": "file",
+"depth": 3,
+"size": 2206720,
+"mtimeMs": 1793539535244
+},
+{
+"name": "romdata/area/future2/future2_C.pak",
+"type": "file",
+"depth": 3,
+"size": 1413296,
+"mtimeMs": 1793539535245
+},
+{
+"name": "romdata/area/future2/future2_D.evd",
+"type": "file",
+"depth": 3,
+"size": 38816,
+"mtimeMs": 1793539535245
+},
+{
+"name": "romdata/area/future2/future2_D.nut",
+"type": "file",
+"depth": 3,
+"size": 4482816,
+"mtimeMs": 1793539535248
+},
+{
+"name": "romdata/area/future2/future2_D.pak",
+"type": "file",
+"depth": 3,
+"size": 1591552,
+"mtimeMs": 1793539535250
+},
+{
+"name": "romdata/area/future2/future2_E.evd",
+"type": "file",
+"depth": 3,
+"size": 4944,
+"mtimeMs": 1793539535250
+},
+{
+"name": "romdata/area/future2/future2_E.nut",
+"type": "file",
+"depth": 3,
+"size": 27520,
+"mtimeMs": 1793539535250
+},
+{
+"name": "romdata/area/future2/future2_E.pak",
+"type": "file",
+"depth": 3,
+"size": 298256,
+"mtimeMs": 1793539535251
+},
+{
+"name": "romdata/area/future2/future2.evd",
+"type": "file",
+"depth": 3,
+"size": 519272,
+"mtimeMs": 1793539535232
+},
+{
+"name": "romdata/area/future2/future2.pak",
+"type": "file",
+"depth": 3,
+"size": 4488944,
+"mtimeMs": 1793539535234
+},
+{
+"name": "romdata/area/gesui/block_E_s06b04_010_p.pak",
+"type": "file",
+"depth": 3,
+"size": 146512,
+"mtimeMs": 1793539535252
+},
+{
+"name": "romdata/area/gesui/block_E_s06b04_040.pak",
+"type": "file",
+"depth": 3,
+"size": 935168,
+"mtimeMs": 1793539535252
+},
+{
+"name": "romdata/area/gesui/gesui_A_out.evd",
+"type": "file",
+"depth": 3,
+"size": 1268,
+"mtimeMs": 1793539535259
+},
+{
+"name": "romdata/area/gesui/gesui_A.evd",
+"type": "file",
+"depth": 3,
+"size": 165708,
+"mtimeMs": 1793539535255
+},
+{
+"name": "romdata/area/gesui/gesui_A.nut",
+"type": "file",
+"depth": 3,
+"size": 3641856,
+"mtimeMs": 1793539535257
+},
+{
+"name": "romdata/area/gesui/gesui_A.pak",
+"type": "file",
+"depth": 3,
+"size": 2181408,
+"mtimeMs": 1793539535257
+},
+{
+"name": "romdata/area/gesui/gesui_B_out.evd",
+"type": "file",
+"depth": 3,
+"size": 3532,
+"mtimeMs": 1793539535263
+},
+{
+"name": "romdata/area/gesui/gesui_B.evd",
+"type": "file",
+"depth": 3,
+"size": 61132,
+"mtimeMs": 1793539535259
+},
+{
+"name": "romdata/area/gesui/gesui_B.nut",
+"type": "file",
+"depth": 3,
+"size": 4535424,
+"mtimeMs": 1793539535261
+},
+{
+"name": "romdata/area/gesui/gesui_B.pak",
+"type": "file",
+"depth": 3,
+"size": 2086112,
+"mtimeMs": 1793539535263
+},
+{
+"name": "romdata/area/gesui/gesui_C_out.evd",
+"type": "file",
+"depth": 3,
+"size": 2964,
+"mtimeMs": 1793539535267
+},
+{
+"name": "romdata/area/gesui/gesui_C.evd",
+"type": "file",
+"depth": 3,
+"size": 69376,
+"mtimeMs": 1793539535264
+},
+{
+"name": "romdata/area/gesui/gesui_C.nut",
+"type": "file",
+"depth": 3,
+"size": 4830720,
+"mtimeMs": 1793539535266
+},
+{
+"name": "romdata/area/gesui/gesui_C.pak",
+"type": "file",
+"depth": 3,
+"size": 1961600,
+"mtimeMs": 1793539535267
+},
+{
+"name": "romdata/area/gesui/gesui_D_out.evd",
+"type": "file",
+"depth": 3,
+"size": 540,
+"mtimeMs": 1793539535272
+},
+{
+"name": "romdata/area/gesui/gesui_D.evd",
+"type": "file",
+"depth": 3,
+"size": 28556,
+"mtimeMs": 1793539535267
+},
+{
+"name": "romdata/area/gesui/gesui_D.nut",
+"type": "file",
+"depth": 3,
+"size": 3314176,
+"mtimeMs": 1793539535269
+},
+{
+"name": "romdata/area/gesui/gesui_D.pak",
+"type": "file",
+"depth": 3,
+"size": 2423888,
+"mtimeMs": 1793539535271
+},
+{
+"name": "romdata/area/gesui/gesui_E.evd",
+"type": "file",
+"depth": 3,
+"size": 37028,
+"mtimeMs": 1793539535272
+},
+{
+"name": "romdata/area/gesui/gesui_E.nut",
+"type": "file",
+"depth": 3,
+"size": 3816448,
+"mtimeMs": 1793539535273
+},
+{
+"name": "romdata/area/gesui/gesui_E.pak",
+"type": "file",
+"depth": 3,
+"size": 2627312,
+"mtimeMs": 1793539535275
+},
+{
+"name": "romdata/area/gesui/gesui.evd",
+"type": "file",
+"depth": 3,
+"size": 900660,
+"mtimeMs": 1793539535254
+},
+{
+"name": "romdata/area/gesui/gesui.pak",
+"type": "file",
+"depth": 3,
+"size": 2243840,
+"mtimeMs": 1793539535254
+},
+{
+"name": "romdata/area/hill/block_B_s07b05_020.pak",
+"type": "file",
+"depth": 3,
+"size": 946048,
+"mtimeMs": 1793539535276
+},
+{
+"name": "romdata/area/hill/block_BC_s07b05_020.pak",
+"type": "file",
+"depth": 3,
+"size": 946048,
+"mtimeMs": 1793539535276
+},
+{
+"name": "romdata/area/hill/block_C_s07b05_020.pak",
+"type": "file",
+"depth": 3,
+"size": 946048,
+"mtimeMs": 1793539535277
+},
+{
+"name": "romdata/area/hill/hill_A_out.evd",
+"type": "file",
+"depth": 3,
+"size": 1556,
+"mtimeMs": 1793539535281
+},
+{
+"name": "romdata/area/hill/hill_A.evd",
+"type": "file",
+"depth": 3,
+"size": 65420,
+"mtimeMs": 1793539535280
+},
+{
+"name": "romdata/area/hill/hill_B_out.evd",
+"type": "file",
+"depth": 3,
+"size": 3784,
+"mtimeMs": 1793539535287
+},
+{
+"name": "romdata/area/hill/hill_B.evd",
+"type": "file",
+"depth": 3,
+"size": 95256,
+"mtimeMs": 1793539535281
+},
+{
+"name": "romdata/area/hill/hill_B.nut",
+"type": "file",
+"depth": 3,
+"size": 6072448,
+"mtimeMs": 1793539535284
+},
+{
+"name": "romdata/area/hill/hill_B.pak",
+"type": "file",
+"depth": 3,
+"size": 2807520,
+"mtimeMs": 1793539535285
+},
+{
+"name": "romdata/area/hill/hill_C_out.evd",
+"type": "file",
+"depth": 3,
+"size": 3784,
+"mtimeMs": 1793539535291
+},
+{
+"name": "romdata/area/hill/hill_C.evd",
+"type": "file",
+"depth": 3,
+"size": 15296,
+"mtimeMs": 1793539535287
+},
+{
+"name": "romdata/area/hill/hill_C.nut",
+"type": "file",
+"depth": 3,
+"size": 5423744,
+"mtimeMs": 1793539535289
+},
+{
+"name": "romdata/area/hill/hill_C.pak",
+"type": "file",
+"depth": 3,
+"size": 1599840,
+"mtimeMs": 1793539535290
+},
+{
+"name": "romdata/area/hill/hill_D_out.evd",
+"type": "file",
+"depth": 3,
+"size": 536,
+"mtimeMs": 1793539535296
+},
+{
+"name": "romdata/area/hill/hill_D.evd",
+"type": "file",
+"depth": 3,
+"size": 83776,
+"mtimeMs": 1793539535291
+},
+{
+"name": "romdata/area/hill/hill_D.nut",
+"type": "file",
+"depth": 3,
+"size": 6011904,
+"mtimeMs": 1793539535293
+},
+{
+"name": "romdata/area/hill/hill_D.pak",
+"type": "file",
+"depth": 3,
+"size": 3417728,
+"mtimeMs": 1793539535296
+},
+{
+"name": "romdata/area/hill/hill.evd",
+"type": "file",
+"depth": 3,
+"size": 675348,
+"mtimeMs": 1793539535278
+},
+{
+"name": "romdata/area/hill/hill.pak",
+"type": "file",
+"depth": 3,
+"size": 3657360,
+"mtimeMs": 1793539535280
+},
+{
+"name": "romdata/area/hill2/block_C_s09a04_020.pak",
+"type": "file",
+"depth": 3,
+"size": 732848,
+"mtimeMs": 1793539535297
+},
+{
+"name": "romdata/area/hill2/block_C_s09a04_030.pak",
+"type": "file",
+"depth": 3,
+"size": 1138544,
+"mtimeMs": 1793539535298
+},
+{
+"name": "romdata/area/hill2/hill2_A_out.evd",
+"type": "file",
+"depth": 3,
+"size": 2772,
+"mtimeMs": 1793539535301
+},
+{
+"name": "romdata/area/hill2/hill2_A.evd",
+"type": "file",
+"depth": 3,
+"size": 10444,
+"mtimeMs": 1793539535301
+},
+{
+"name": "romdata/area/hill2/hill2_B_out.evd",
+"type": "file",
+"depth": 3,
+"size": 3828,
+"mtimeMs": 1793539535305
+},
+{
+"name": "romdata/area/hill2/hill2_B.evd",
+"type": "file",
+"depth": 3,
+"size": 81744,
+"mtimeMs": 1793539535301
+},
+{
+"name": "romdata/area/hill2/hill2_B.nut",
+"type": "file",
+"depth": 3,
+"size": 5991808,
+"mtimeMs": 1793539535305
+},
+{
+"name": "romdata/area/hill2/hill2_B.pak",
+"type": "file",
+"depth": 3,
+"size": 2112176,
+"mtimeMs": 1793539535305
+},
+{
+"name": "romdata/area/hill2/hill2_C_out.evd",
+"type": "file",
+"depth": 3,
+"size": 3828,
+"mtimeMs": 1793539535310
+},
+{
+"name": "romdata/area/hill2/hill2_C.evd",
+"type": "file",
+"depth": 3,
+"size": 26668,
+"mtimeMs": 1793539535307
+},
+{
+"name": "romdata/area/hill2/hill2_C.nut",
+"type": "file",
+"depth": 3,
+"size": 5004288,
+"mtimeMs": 1793539535309
+},
+{
+"name": "romdata/area/hill2/hill2_C.pak",
+"type": "file",
+"depth": 3,
+"size": 902384,
+"mtimeMs": 1793539535310
+},
+{
+"name": "romdata/area/hill2/hill2_D.evd",
+"type": "file",
+"depth": 3,
+"size": 8372,
+"mtimeMs": 1793539535310
+},
+{
+"name": "romdata/area/hill2/hill2_D.nut",
+"type": "file",
+"depth": 3,
+"size": 3909632,
+"mtimeMs": 1793539535313
+},
+{
+"name": "romdata/area/hill2/hill2_D.pak",
+"type": "file",
+"depth": 3,
+"size": 1558400,
+"mtimeMs": 1793539535314
+},
+{
+"name": "romdata/area/hill2/hill2.evd",
+"type": "file",
+"depth": 3,
+"size": 425396,
+"mtimeMs": 1793539535298
+},
+{
+"name": "romdata/area/hill2/hill2.pak",
+"type": "file",
+"depth": 3,
+"size": 4456800,
+"mtimeMs": 1793539535301
+},
+{
+"name": "romdata/area/hon_hon/block_AB_s03a02_010_p.pak",
+"type": "file",
+"depth": 3,
+"size": 64,
+"mtimeMs": 1793539535314
+},
+{
+"name": "romdata/area/hon_hon/block_CD_s03b01_010_p.pak",
+"type": "file",
+"depth": 3,
+"size": 276672,
+"mtimeMs": 1793539535315
+},
+{
+"name": "romdata/area/hon_hon/block_E_s03b04_010_p.pak",
+"type": "file",
+"depth": 3,
+"size": 130160,
+"mtimeMs": 1793539535315
+},
+{
+"name": "romdata/area/hon_hon/block_FG_s03b05_010_p.pak",
+"type": "file",
+"depth": 3,
+"size": 117248,
+"mtimeMs": 1793539535315
+},
+{
+"name": "romdata/area/hon_hon/block_H_s03c02_010.pak",
+"type": "file",
+"depth": 3,
+"size": 453984,
+"mtimeMs": 1793539535316
+},
+{
+"name": "romdata/area/hon_hon/block_H_s03c02_020.pak",
+"type": "file",
+"depth": 3,
+"size": 336832,
+"mtimeMs": 1793539535316
+},
+{
+"name": "romdata/area/hon_hon/block_H_s03c02_021.pak",
+"type": "file",
+"depth": 3,
+"size": 1021776,
+"mtimeMs": 1793539535318
+},
+{
+"name": "romdata/area/hon_hon/block_H_s03c02_022.pak",
+"type": "file",
+"depth": 3,
+"size": 658368,
+"mtimeMs": 1793539535319
+},
+{
+"name": "romdata/area/hon_hon/block_H_s03c03_010.pak",
+"type": "file",
+"depth": 3,
+"size": 403504,
+"mtimeMs": 1793539535319
+},
+{
+"name": "romdata/area/hon_hon/block_I_s03d02_010.pak",
+"type": "file",
+"depth": 3,
+"size": 1658656,
+"mtimeMs": 1793539535321
+},
+{
+"name": "romdata/area/hon_hon/block_I_s03d03_020.pak",
+"type": "file",
+"depth": 3,
+"size": 189248,
+"mtimeMs": 1793539535321
+},
+{
+"name": "romdata/area/hon_hon/block_I_s03d03_030.pak",
+"type": "file",
+"depth": 3,
+"size": 572416,
+"mtimeMs": 1793539535322
+},
+{
+"name": "romdata/area/hon_hon/block_K_s03e01_010.pak",
+"type": "file",
+"depth": 3,
+"size": 241120,
+"mtimeMs": 1793539535322
+},
+{
+"name": "romdata/area/hon_hon/block_K_s03e01_040.pak",
+"type": "file",
+"depth": 3,
+"size": 397056,
+"mtimeMs": 1793539535322
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_A_out.evd",
+"type": "file",
+"depth": 3,
+"size": 3624,
+"mtimeMs": 1793539535332
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_A.evd",
+"type": "file",
+"depth": 3,
+"size": 141616,
+"mtimeMs": 1793539535327
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_A.nut",
+"type": "file",
+"depth": 3,
+"size": 6080384,
+"mtimeMs": 1793539535329
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_A.pak",
+"type": "file",
+"depth": 3,
+"size": 2207712,
+"mtimeMs": 1793539535331
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_B.evd",
+"type": "file",
+"depth": 3,
+"size": 73060,
+"mtimeMs": 1793539535332
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_B.nut",
+"type": "file",
+"depth": 3,
+"size": 1816960,
+"mtimeMs": 1793539535333
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_B.pak",
+"type": "file",
+"depth": 3,
+"size": 764048,
+"mtimeMs": 1793539535334
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_C.evd",
+"type": "file",
+"depth": 3,
+"size": 63916,
+"mtimeMs": 1793539535334
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_C.nut",
+"type": "file",
+"depth": 3,
+"size": 4425088,
+"mtimeMs": 1793539535336
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_C.pak",
+"type": "file",
+"depth": 3,
+"size": 2529696,
+"mtimeMs": 1793539535337
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_D.evd",
+"type": "file",
+"depth": 3,
+"size": 59980,
+"mtimeMs": 1793539535338
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_D.nut",
+"type": "file",
+"depth": 3,
+"size": 4816512,
+"mtimeMs": 1793539535340
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_D.pak",
+"type": "file",
+"depth": 3,
+"size": 2610192,
+"mtimeMs": 1793539535342
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_E.evd",
+"type": "file",
+"depth": 3,
+"size": 66604,
+"mtimeMs": 1793539535343
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_E.nut",
+"type": "file",
+"depth": 3,
+"size": 3140096,
+"mtimeMs": 1793539535344
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_E.pak",
+"type": "file",
+"depth": 3,
+"size": 1434928,
+"mtimeMs": 1793539535345
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_F_out.evd",
+"type": "file",
+"depth": 3,
+"size": 784,
+"mtimeMs": 1793539535351
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_F.evd",
+"type": "file",
+"depth": 3,
+"size": 56796,
+"mtimeMs": 1793539535345
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_F.nut",
+"type": "file",
+"depth": 3,
+"size": 6576896,
+"mtimeMs": 1793539535348
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_F.pak",
+"type": "file",
+"depth": 3,
+"size": 3049648,
+"mtimeMs": 1793539535349
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_G_out.evd",
+"type": "file",
+"depth": 3,
+"size": 1368,
+"mtimeMs": 1793539535356
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_G.evd",
+"type": "file",
+"depth": 3,
+"size": 91400,
+"mtimeMs": 1793539535351
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_G.nut",
+"type": "file",
+"depth": 3,
+"size": 6214272,
+"mtimeMs": 1793539535354
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_G.pak",
+"type": "file",
+"depth": 3,
+"size": 3316288,
+"mtimeMs": 1793539535356
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_H.evd",
+"type": "file",
+"depth": 3,
+"size": 72024,
+"mtimeMs": 1793539535357
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_H.nut",
+"type": "file",
+"depth": 3,
+"size": 4073216,
+"mtimeMs": 1793539535358
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_H.pak",
+"type": "file",
+"depth": 3,
+"size": 3070208,
+"mtimeMs": 1793539535360
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_I_out.evd",
+"type": "file",
+"depth": 3,
+"size": 1564,
+"mtimeMs": 1793539535366
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_I.evd",
+"type": "file",
+"depth": 3,
+"size": 51852,
+"mtimeMs": 1793539535361
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_I.nut",
+"type": "file",
+"depth": 3,
+"size": 6563200,
+"mtimeMs": 1793539535363
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_I.pak",
+"type": "file",
+"depth": 3,
+"size": 3697712,
+"mtimeMs": 1793539535365
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_J.evd",
+"type": "file",
+"depth": 3,
+"size": 124288,
+"mtimeMs": 1793539535366
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_J.nut",
+"type": "file",
+"depth": 3,
+"size": 5000704,
+"mtimeMs": 1793539535368
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_J.pak",
+"type": "file",
+"depth": 3,
+"size": 2951568,
+"mtimeMs": 1793539535371
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_K_out.evd",
+"type": "file",
+"depth": 3,
+"size": 23604,
+"mtimeMs": 1793539535375
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_K.evd",
+"type": "file",
+"depth": 3,
+"size": 45628,
+"mtimeMs": 1793539535371
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_K.nut",
+"type": "file",
+"depth": 3,
+"size": 6159104,
+"mtimeMs": 1793539535373
+},
+{
+"name": "romdata/area/hon_hon/hon_hon_K.pak",
+"type": "file",
+"depth": 3,
+"size": 2187584,
+"mtimeMs": 1793539535375
+},
+{
+"name": "romdata/area/hon_hon/hon_hon.evd",
+"type": "file",
+"depth": 3,
+"size": 1609208,
+"mtimeMs": 1793539535323
+},
+{
+"name": "romdata/area/hon_hon/hon_hon.pak",
+"type": "file",
+"depth": 3,
+"size": 6070752,
+"mtimeMs": 1793539535326
+},
+{
+"name": "romdata/area/hon_under/block_A_s02a01_010_p.pak",
+"type": "file",
+"depth": 3,
+"size": 1930368,
+"mtimeMs": 1793539535376
+},
+{
+"name": "romdata/area/hon_under/block_A_s02a02_130_p.pak",
+"type": "file",
+"depth": 3,
+"size": 699024,
+"mtimeMs": 1793539535377
+},
+{
+"name": "romdata/area/hon_under/block_A_s02a03_030_p.pak",
+"type": "file",
+"depth": 3,
+"size": 1016704,
+"mtimeMs": 1793539535378
+},
+{
+"name": "romdata/area/hon_under/block_A_s02a03_050_p.pak",
+"type": "file",
+"depth": 3,
+"size": 999984,
+"mtimeMs": 1793539535380
+},
+{
+"name": "romdata/area/hon_under/block_A_s02a03_071_p.pak",
+"type": "file",
+"depth": 3,
+"size": 813488,
+"mtimeMs": 1793539535381
+},
+{
+"name": "romdata/area/hon_under/block_B_s02a02_010_p.pak",
+"type": "file",
+"depth": 3,
+"size": 1413568,
+"mtimeMs": 1793539535383
+},
+{
+"name": "romdata/area/hon_under/block_B_s02a02_100_p.pak",
+"type": "file",
+"depth": 3,
+"size": 1622048,
+"mtimeMs": 1793539535384
+},
+{
+"name": "romdata/area/hon_under/block_BC_s02a04_010_p.pak",
+"type": "file",
+"depth": 3,
+"size": 266976,
+"mtimeMs": 1793539535382
+},
+{
+"name": "romdata/area/hon_under/block_D_s02b03_010_p.pak",
+"type": "file",
+"depth": 3,
+"size": 581712,
+"mtimeMs": 1793539535385
+},
+{
+"name": "romdata/area/hon_under/block_EF_s02b04_010_p.pak",
+"type": "file",
+"depth": 3,
+"size": 60640,
+"mtimeMs": 1793539535385
+},
+{
+"name": "romdata/area/hon_under/hon_under_A.evd",
+"type": "file",
+"depth": 3,
+"size": 11312,
+"mtimeMs": 1793539535389
+},
+{
+"name": "romdata/area/hon_under/hon_under_A.nut",
+"type": "file",
+"depth": 3,
+"size": 4096384,
+"mtimeMs": 1793539535391
+},
+{
+"name": "romdata/area/hon_under/hon_under_A.pak",
+"type": "file",
+"depth": 3,
+"size": 2734512,
+"mtimeMs": 1793539535394
+},
+{
+"name": "romdata/area/hon_under/hon_under_B.evd",
+"type": "file",
+"depth": 3,
+"size": 40520,
+"mtimeMs": 1793539535394
+},
+{
+"name": "romdata/area/hon_under/hon_under_B.nut",
+"type": "file",
+"depth": 3,
+"size": 6440704,
+"mtimeMs": 1793539535400
+},
+{
+"name": "romdata/area/hon_under/hon_under_B.pak",
+"type": "file",
+"depth": 3,
+"size": 3253680,
+"mtimeMs": 1793539535404
+},
+{
+"name": "romdata/area/hon_under/hon_under_C_out.evd",
+"type": "file",
+"depth": 3,
+"size": 1368,
+"mtimeMs": 1793539535415
+},
+{
+"name": "romdata/area/hon_under/hon_under_C.evd",
+"type": "file",
+"depth": 3,
+"size": 48296,
+"mtimeMs": 1793539535405
+},
+{
+"name": "romdata/area/hon_under/hon_under_C.nut",
+"type": "file",
+"depth": 3,
+"size": 5960576,
+"mtimeMs": 1793539535412
+},
+{
+"name": "romdata/area/hon_under/hon_under_C.pak",
+"type": "file",
+"depth": 3,
+"size": 2815936,
+"mtimeMs": 1793539535415
+},
+{
+"name": "romdata/area/hon_under/hon_under_D_out.evd",
+"type": "file",
+"depth": 3,
+"size": 512,
+"mtimeMs": 1793539535427
+},
+{
+"name": "romdata/area/hon_under/hon_under_D.evd",
+"type": "file",
+"depth": 3,
+"size": 77564,
+"mtimeMs": 1793539535416
+},
+{
+"name": "romdata/area/hon_under/hon_under_D.nut",
+"type": "file",
+"depth": 3,
+"size": 5624320,
+"mtimeMs": 1793539535421
+},
+{
+"name": "romdata/area/hon_under/hon_under_D.pak",
+"type": "file",
+"depth": 3,
+"size": 3337104,
+"mtimeMs": 1793539535426
+},
+{
+"name": "romdata/area/hon_under/hon_under_E.evd",
+"type": "file",
+"depth": 3,
+"size": 81020,
+"mtimeMs": 1793539535427
+},
+{
+"name": "romdata/area/hon_under/hon_under_E.nut",
+"type": "file",
+"depth": 3,
+"size": 3662080,
+"mtimeMs": 1793539535432
+},
+{
+"name": "romdata/area/hon_under/hon_under_E.pak",
+"type": "file",
+"depth": 3,
+"size": 2569488,
+"mtimeMs": 1793539535435
+},
+{
+"name": "romdata/area/hon_under/hon_under_F.evd",
+"type": "file",
+"depth": 3,
+"size": 72960,
+"mtimeMs": 1793539535436
+},
+{
+"name": "romdata/area/hon_under/hon_under_F.nut",
+"type": "file",
+"depth": 3,
+"size": 4843520,
+"mtimeMs": 1793539535442
+},
+{
+"name": "romdata/area/hon_under/hon_under_F.pak",
+"type": "file",
+"depth": 3,
+"size": 2932656,
+"mtimeMs": 1793539535447
+},
+{
+"name": "romdata/area/hon_under/hon_under.evd",
+"type": "file",
+"depth": 3,
+"size": 1039096,
+"mtimeMs": 1793539535386
+},
+{
+"name": "romdata/area/hon_under/hon_under.pak",
+"type": "file",
+"depth": 3,
+"size": 4743536,
+"mtimeMs": 1793539535389
+},
+{
+"name": "romdata/area/kyodo1/block_AB_s06a03_010_p.pak",
+"type": "file",
+"depth": 3,
+"size": 254768,
+"mtimeMs": 1793539535448
+},
+{
+"name": "romdata/area/kyodo1/block_C_s06a06_010_p.pak",
+"type": "file",
+"depth": 3,
+"size": 1095216,
+"mtimeMs": 1793539535450
+},
+{
+"name": "romdata/area/kyodo1/kyodo1_A.evd",
+"type": "file",
+"depth": 3,
+"size": 26120,
+"mtimeMs": 1793539535455
+},
+{
+"name": "romdata/area/kyodo1/kyodo1_A.nut",
+"type": "file",
+"depth": 3,
+"size": 4272512,
+"mtimeMs": 1793539535459
+},
+{
+"name": "romdata/area/kyodo1/kyodo1_A.pak",
+"type": "file",
+"depth": 3,
+"size": 1944432,
+"mtimeMs": 1793539535463
+},
+{
+"name": "romdata/area/kyodo1/kyodo1_B.evd",
+"type": "file",
+"depth": 3,
+"size": 36356,
+"mtimeMs": 1793539535463
+},
+{
+"name": "romdata/area/kyodo1/kyodo1_B.nut",
+"type": "file",
+"depth": 3,
+"size": 3620096,
+"mtimeMs": 1793539535468
+},
+{
+"name": "romdata/area/kyodo1/kyodo1_B.pak",
+"type": "file",
+"depth": 3,
+"size": 3414016,
+"mtimeMs": 1793539535472
+},
+{
+"name": "romdata/area/kyodo1/kyodo1_C.evd",
+"type": "file",
+"depth": 3,
+"size": 54476,
+"mtimeMs": 1793539535472
+},
+{
+"name": "romdata/area/kyodo1/kyodo1_C.nut",
+"type": "file",
+"depth": 3,
+"size": 4599680,
+"mtimeMs": 1793539535477
+},
+{
+"name": "romdata/area/kyodo1/kyodo1_C.pak",
+"type": "file",
+"depth": 3,
+"size": 3118240,
+"mtimeMs": 1793539535482
+},
+{
+"name": "romdata/area/kyodo1/kyodo1.evd",
+"type": "file",
+"depth": 3,
+"size": 709948,
+"mtimeMs": 1793539535451
+},
+{
+"name": "romdata/area/kyodo1/kyodo1.pak",
+"type": "file",
+"depth": 3,
+"size": 2514384,
+"mtimeMs": 1793539535454
+},
+{
+"name": "romdata/area/labo1/block_D_s05a03_010.pak",
+"type": "file",
+"depth": 3,
+"size": 45376,
+"mtimeMs": 1793539535483
+},
+{
+"name": "romdata/area/labo1/block_D_s05a03_020.pak",
+"type": "file",
+"depth": 3,
+"size": 119216,
+"mtimeMs": 1793539535484
+},
+{
+"name": "romdata/area/labo1/block_E_s05b01_010.pak",
+"type": "file",
+"depth": 3,
+"size": 212608,
+"mtimeMs": 1793539535486
+},
+{
+"name": "romdata/area/labo1/block_E_s05b01_030.pak",
+"type": "file",
+"depth": 3,
+"size": 136416,
+"mtimeMs": 1793539535487
+},
+{
+"name": "romdata/area/labo1/block_EF_s05b01_010.pak",
+"type": "file",
+"depth": 3,
+"size": 212608,
+"mtimeMs": 1793539535484
+},
+{
+"name": "romdata/area/labo1/block_EF_s05b01_030.pak",
+"type": "file",
+"depth": 3,
+"size": 136416,
+"mtimeMs": 1793539535485
+},
+{
+"name": "romdata/area/labo1/block_EF_s05b01_050_p.pak",
+"type": "file",
+"depth": 3,
+"size": 431344,
+"mtimeMs": 1793539535486
+},
+{
+"name": "romdata/area/labo1/block_F_s05b01_010.pak",
+"type": "file",
+"depth": 3,
+"size": 212608,
+"mtimeMs": 1793539535488
+},
+{
+"name": "romdata/area/labo1/block_F_s05b01_030.pak",
+"type": "file",
+"depth": 3,
+"size": 136416,
+"mtimeMs": 1793539535488
+},
+{
+"name": "romdata/area/labo1/block_G_s05b02_020.pak",
+"type": "file",
+"depth": 3,
+"size": 273696,
+"mtimeMs": 1793539535490
+},
+{
+"name": "romdata/area/labo1/block_H_s05b03_010_p.pak",
+"type": "file",
+"depth": 3,
+"size": 35696,
+"mtimeMs": 1793539535490
+},
+{
+"name": "romdata/area/labo1/block_I_s05b03_060.pak",
+"type": "file",
+"depth": 3,
+"size": 756512,
+"mtimeMs": 1793539535491
+},
+{
+"name": "romdata/area/labo1/block_J_s05c01_010.pak",
+"type": "file",
+"depth": 3,
+"size": 647072,
+"mtimeMs": 1793539535493
+},
+{
+"name": "romdata/area/labo1/block_J_s05c01_020.pak",
+"type": "file",
+"depth": 3,
+"size": 1121632,
+"mtimeMs": 1793539535495
+},
+{
+"name": "romdata/area/labo1/block_J_s05c01_021.pak",
+"type": "file",
+"depth": 3,
+"size": 242768,
+"mtimeMs": 1793539535495
+},
+{
+"name": "romdata/area/labo1/block_J_s05c01_022.pak",
+"type": "file",
+"depth": 3,
+"size": 941568,
+"mtimeMs": 1793539535497
+},
+{
+"name": "romdata/area/labo1/block_J_s05c01_023.pak",
+"type": "file",
+"depth": 3,
+"size": 786736,
+"mtimeMs": 1793539535498
+},
+{
+"name": "romdata/area/labo1/labo1_A.evd",
+"type": "file",
+"depth": 3,
+"size": 43892,
+"mtimeMs": 1793539535507
+},
+{
+"name": "romdata/area/labo1/labo1_A.nut",
+"type": "file",
+"depth": 3,
+"size": 2284928,
+"mtimeMs": 1793539535511
+},
+{
+"name": "romdata/area/labo1/labo1_A.pak",
+"type": "file",
+"depth": 3,
+"size": 1565408,
+"mtimeMs": 1793539535513
+},
+{
+"name": "romdata/area/labo1/labo1_B.evd",
+"type": "file",
+"depth": 3,
+"size": 63080,
+"mtimeMs": 1793539535513
+},
+{
+"name": "romdata/area/labo1/labo1_B.nut",
+"type": "file",
+"depth": 3,
+"size": 4870016,
+"mtimeMs": 1793539535518
+},
+{
+"name": "romdata/area/labo1/labo1_B.pak",
+"type": "file",
+"depth": 3,
+"size": 3035104,
+"mtimeMs": 1793539535523
+},
+{
+"name": "romdata/area/labo1/labo1_C.evd",
+"type": "file",
+"depth": 3,
+"size": 73928,
+"mtimeMs": 1793539535524
+},
+{
+"name": "romdata/area/labo1/labo1_C.nut",
+"type": "file",
+"depth": 3,
+"size": 3381248,
+"mtimeMs": 1793539535528
+},
+{
+"name": "romdata/area/labo1/labo1_C.pak",
+"type": "file",
+"depth": 3,
+"size": 2074368,
+"mtimeMs": 1793539535531
+},
+{
+"name": "romdata/area/labo1/labo1_D.evd",
+"type": "file",
+"depth": 3,
+"size": 29640,
+"mtimeMs": 1793539535531
+},
+{
+"name": "romdata/area/labo1/labo1_D.nut",
+"type": "file",
+"depth": 3,
+"size": 4354432,
+"mtimeMs": 1793539535536
+},
+{
+"name": "romdata/area/labo1/labo1_D.pak",
+"type": "file",
+"depth": 3,
+"size": 2549104,
+"mtimeMs": 1793539535539
+},
+{
+"name": "romdata/area/labo1/labo1_E.evd",
+"type": "file",
+"depth": 3,
+"size": 24640,
+"mtimeMs": 1793539535539
+},
+{
+"name": "romdata/area/labo1/labo1_E.nut",
+"type": "file",
+"depth": 3,
+"size": 1218176,
+"mtimeMs": 1793539535541
+},
+{
+"name": "romdata/area/labo1/labo1_E.pak",
+"type": "file",
+"depth": 3,
+"size": 632288,
+"mtimeMs": 1793539535542
+},
+{
+"name": "romdata/area/labo1/labo1_F.evd",
+"type": "file",
+"depth": 3,
+"size": 28068,
+"mtimeMs": 1793539535543
+},
+{
+"name": "romdata/area/labo1/labo1_F.nut",
+"type": "file",
+"depth": 3,
+"size": 2569984,
+"mtimeMs": 1793539535546
+},
+{
+"name": "romdata/area/labo1/labo1_F.pak",
+"type": "file",
+"depth": 3,
+"size": 1588864,
+"mtimeMs": 1793539535547
+},
+{
+"name": "romdata/area/labo1/labo1_G.evd",
+"type": "file",
+"depth": 3,
+"size": 41984,
+"mtimeMs": 1793539535549
+},
+{
+"name": "romdata/area/labo1/labo1_G.nut",
+"type": "file",
+"depth": 3,
+"size": 4558336,
+"mtimeMs": 1793539535554
+},
+{
+"name": "romdata/area/labo1/labo1_G.pak",
+"type": "file",
+"depth": 3,
+"size": 2496416,
+"mtimeMs": 1793539535557
+},
+{
+"name": "romdata/area/labo1/labo1_H.evd",
+"type": "file",
+"depth": 3,
+"size": 25120,
+"mtimeMs": 1793539535557
+},
+{
+"name": "romdata/area/labo1/labo1_H.nut",
+"type": "file",
+"depth": 3,
+"size": 4745856,
+"mtimeMs": 1793539535564
+},
+{
+"name": "romdata/area/labo1/labo1_H.pak",
+"type": "file",
+"depth": 3,
+"size": 1963696,
+"mtimeMs": 1793539535566
+},
+{
+"name": "romdata/area/labo1/labo1_I.evd",
+"type": "file",
+"depth": 3,
+"size": 46496,
+"mtimeMs": 1793539535566
+},
+{
+"name": "romdata/area/labo1/labo1_I.nut",
+"type": "file",
+"depth": 3,
+"size": 3833600,
+"mtimeMs": 1793539535571
+},
+{
+"name": "romdata/area/labo1/labo1_I.pak",
+"type": "file",
+"depth": 3,
+"size": 1809312,
+"mtimeMs": 1793539535573
+},
+{
+"name": "romdata/area/labo1/labo1_J.evd",
+"type": "file",
+"depth": 3,
+"size": 104688,
+"mtimeMs": 1793539535573
+},
+{
+"name": "romdata/area/labo1/labo1_J.nut",
+"type": "file",
+"depth": 3,
+"size": 5282688,
+"mtimeMs": 1793539535579
+},
+{
+"name": "romdata/area/labo1/labo1_J.pak",
+"type": "file",
+"depth": 3,
+"size": 2598592,
+"mtimeMs": 1793539535581
+},
+{
+"name": "romdata/area/labo1/labo1.evd",
+"type": "file",
+"depth": 3,
+"size": 1843108,
+"mtimeMs": 1793539535502
+},
+{
+"name": "romdata/area/labo1/labo1.pak",
+"type": "file",
+"depth": 3,
+"size": 4905408,
+"mtimeMs": 1793539535507
+},
+{
+"name": "romdata/area/labo2/block_ABC_s05c02_010_p.pak",
+"type": "file",
+"depth": 3,
+"size": 491824,
+"mtimeMs": 1793539535582
+},
+{
+"name": "romdata/area/labo2/block_D_s05c03_010.pak",
+"type": "file",
+"depth": 3,
+"size": 1112272,
+"mtimeMs": 1793539535584
+},
+{
+"name": "romdata/area/labo2/block_D_s05c03_011.pak",
+"type": "file",
+"depth": 3,
+"size": 645760,
+"mtimeMs": 1793539535585
+},
+{
+"name": "romdata/area/labo2/block_E_s05c04_010_p.pak",
+"type": "file",
+"depth": 3,
+"size": 507040,
+"mtimeMs": 1793539535586
+},
+{
+"name": "romdata/area/labo2/block_E_s05c05_010.pak",
+"type": "file",
+"depth": 3,
+"size": 125888,
+"mtimeMs": 1793539535586
+},
+{
+"name": "romdata/area/labo2/block_F_s05c06_010.pak",
+"type": "file",
+"depth": 3,
+"size": 64,
+"mtimeMs": 1793539535587
+},
+{
+"name": "romdata/area/labo2/block_F_s05c06_020.pak",
+"type": "file",
+"depth": 3,
+"size": 376944,
+"mtimeMs": 1793539535588
+},
+{
+"name": "romdata/area/labo2/block_F_s05c06_021.pak",
+"type": "file",
+"depth": 3,
+"size": 869088,
+"mtimeMs": 1793539535588
+},
+{
+"name": "romdata/area/labo2/block_F_s05c06_022.pak",
+"type": "file",
+"depth": 3,
+"size": 1898656,
+"mtimeMs": 1793539535591
+},
+{
+"name": "romdata/area/labo2/block_G_s05c07_010.pak",
+"type": "file",
+"depth": 3,
+"size": 237152,
+"mtimeMs": 1793539535592
+},
+{
+"name": "romdata/area/labo2/block_G_s05c07_020.pak",
+"type": "file",
+"depth": 3,
+"size": 1845776,
+"mtimeMs": 1793539535594
+},
+{
+"name": "romdata/area/labo2/block_G_s05c07_021.pak",
+"type": "file",
+"depth": 3,
+"size": 1125712,
+"mtimeMs": 1793539535594
+},
+{
+"name": "romdata/area/labo2/block_G_s05c07_030.pak",
+"type": "file",
+"depth": 3,
+"size": 673344,
+"mtimeMs": 1793539535596
+},
+{
+"name": "romdata/area/labo2/block_HIJ_s05d02_010_p.pak",
+"type": "file",
+"depth": 3,
+"size": 188912,
+"mtimeMs": 1793539535597
+},
+{
+"name": "romdata/area/labo2/block_K_s05e01_030.pak",
+"type": "file",
+"depth": 3,
+"size": 206464,
+"mtimeMs": 1793539535600
+},
+{
+"name": "romdata/area/labo2/block_K_s05e01_031.pak",
+"type": "file",
+"depth": 3,
+"size": 1400768,
+"mtimeMs": 1793539535601
+},
+{
+"name": "romdata/area/labo2/block_KL_s05e01_030.pak",
+"type": "file",
+"depth": 3,
+"size": 206464,
+"mtimeMs": 1793539535597
+},
+{
+"name": "romdata/area/labo2/block_KL_s05e01_031.pak",
+"type": "file",
+"depth": 3,
+"size": 1400768,
+"mtimeMs": 1793539535599
+},
+{
+"name": "romdata/area/labo2/block_L_s05e01_030.pak",
+"type": "file",
+"depth": 3,
+"size": 206464,
+"mtimeMs": 1793539535602
+},
+{
+"name": "romdata/area/labo2/block_L_s05e01_031.pak",
+"type": "file",
+"depth": 3,
+"size": 1400768,
+"mtimeMs": 1793539535603
+},
+{
+"name": "romdata/area/labo2/labo2_A.evd",
+"type": "file",
+"depth": 3,
+"size": 60296,
+"mtimeMs": 1793539535612
+},
+{
+"name": "romdata/area/labo2/labo2_A.nut",
+"type": "file",
+"depth": 3,
+"size": 2306048,
+"mtimeMs": 1793539535614
+},
+{
+"name": "romdata/area/labo2/labo2_A.pak",
+"type": "file",
+"depth": 3,
+"size": 1159248,
+"mtimeMs": 1793539535615
+},
+{
+"name": "romdata/area/labo2/labo2_B.evd",
+"type": "file",
+"depth": 3,
+"size": 63840,
+"mtimeMs": 1793539535615
+},
+{
+"name": "romdata/area/labo2/labo2_B.nut",
+"type": "file",
+"depth": 3,
+"size": 4781824,
+"mtimeMs": 1793539535620
+},
+{
+"name": "romdata/area/labo2/labo2_B.pak",
+"type": "file",
+"depth": 3,
+"size": 1576592,
+"mtimeMs": 1793539535622
+},
+{
+"name": "romdata/area/labo2/labo2_C.evd",
+"type": "file",
+"depth": 3,
+"size": 93912,
+"mtimeMs": 1793539535622
+},
+{
+"name": "romdata/area/labo2/labo2_C.nut",
+"type": "file",
+"depth": 3,
+"size": 3649920,
+"mtimeMs": 1793539535625
+},
+{
+"name": "romdata/area/labo2/labo2_C.pak",
+"type": "file",
+"depth": 3,
+"size": 1701536,
+"mtimeMs": 1793539535628
+},
+{
+"name": "romdata/area/labo2/labo2_D.evd",
+"type": "file",
+"depth": 3,
+"size": 44268,
+"mtimeMs": 1793539535628
+},
+{
+"name": "romdata/area/labo2/labo2_D.nut",
+"type": "file",
+"depth": 3,
+"size": 3370368,
+"mtimeMs": 1793539535631
+},
+{
+"name": "romdata/area/labo2/labo2_D.pak",
+"type": "file",
+"depth": 3,
+"size": 1818880,
+"mtimeMs": 1793539535633
+},
+{
+"name": "romdata/area/labo2/labo2_E.evd",
+"type": "file",
+"depth": 3,
+"size": 50136,
+"mtimeMs": 1793539535633
+},
+{
+"name": "romdata/area/labo2/labo2_E.nut",
+"type": "file",
+"depth": 3,
+"size": 3955584,
+"mtimeMs": 1793539535636
+},
+{
+"name": "romdata/area/labo2/labo2_E.pak",
+"type": "file",
+"depth": 3,
+"size": 2845040,
+"mtimeMs": 1793539535639
+},
+{
+"name": "romdata/area/labo2/labo2_F.evd",
+"type": "file",
+"depth": 3,
+"size": 44404,
+"mtimeMs": 1793539535640
+},
+{
+"name": "romdata/area/labo2/labo2_F.nut",
+"type": "file",
+"depth": 3,
+"size": 2889472,
+"mtimeMs": 1793539535642
+},
+{
+"name": "romdata/area/labo2/labo2_F.pak",
+"type": "file",
+"depth": 3,
+"size": 1835664,
+"mtimeMs": 1793539535644
+},
+{
+"name": "romdata/area/labo2/labo2_G.evd",
+"type": "file",
+"depth": 3,
+"size": 48472,
+"mtimeMs": 1793539535644
+},
+{
+"name": "romdata/area/labo2/labo2_G.nut",
+"type": "file",
+"depth": 3,
+"size": 3511424,
+"mtimeMs": 1793539535646
+},
+{
+"name": "romdata/area/labo2/labo2_G.pak",
+"type": "file",
+"depth": 3,
+"size": 1900064,
+"mtimeMs": 1793539535648
+},
+{
+"name": "romdata/area/labo2/labo2_H.evd",
+"type": "file",
+"depth": 3,
+"size": 53000,
+"mtimeMs": 1793539535649
+},
+{
+"name": "romdata/area/labo2/labo2_H.nut",
+"type": "file",
+"depth": 3,
+"size": 1979904,
+"mtimeMs": 1793539535651
+},
+{
+"name": "romdata/area/labo2/labo2_H.pak",
+"type": "file",
+"depth": 3,
+"size": 984784,
+"mtimeMs": 1793539535652
+},
+{
+"name": "romdata/area/labo2/labo2_I.evd",
+"type": "file",
+"depth": 3,
+"size": 44836,
+"mtimeMs": 1793539535652
+},
+{
+"name": "romdata/area/labo2/labo2_I.nut",
+"type": "file",
+"depth": 3,
+"size": 1985280,
+"mtimeMs": 1793539535653
+},
+{
+"name": "romdata/area/labo2/labo2_I.pak",
+"type": "file",
+"depth": 3,
+"size": 731072,
+"mtimeMs": 1793539535655
+},
+{
+"name": "romdata/area/labo2/labo2_J.evd",
+"type": "file",
+"depth": 3,
+"size": 23900,
+"mtimeMs": 1793539535656
+},
+{
+"name": "romdata/area/labo2/labo2_J.nut",
+"type": "file",
+"depth": 3,
+"size": 2675456,
+"mtimeMs": 1793539535657
+},
+{
+"name": "romdata/area/labo2/labo2_J.pak",
+"type": "file",
+"depth": 3,
+"size": 1097392,
+"mtimeMs": 1793539535659
+},
+{
+"name": "romdata/area/labo2/labo2_K.evd",
+"type": "file",
+"depth": 3,
+"size": 41420,
+"mtimeMs": 1793539535659
+},
+{
+"name": "romdata/area/labo2/labo2_K.nut",
+"type": "file",
+"depth": 3,
+"size": 2011776,
+"mtimeMs": 1793539535661
+},
+{
+"name": "romdata/area/labo2/labo2_K.pak",
+"type": "file",
+"depth": 3,
+"size": 2360720,
+"mtimeMs": 1793539535664
+},
+{
+"name": "romdata/area/labo2/labo2_L.evd",
+"type": "file",
+"depth": 3,
+"size": 30332,
+"mtimeMs": 1793539535664
+},
+{
+"name": "romdata/area/labo2/labo2_L.nut",
+"type": "file",
+"depth": 3,
+"size": 2460160,
+"mtimeMs": 1793539535666
+},
+{
+"name": "romdata/area/labo2/labo2_L.pak",
+"type": "file",
+"depth": 3,
+"size": 2274784,
+"mtimeMs": 1793539535669
+},
+{
+"name": "romdata/area/labo2/labo2.evd",
+"type": "file",
+"depth": 3,
+"size": 1714868,
+"mtimeMs": 1793539535606
+},
+{
+"name": "romdata/area/labo2/labo2.pak",
+"type": "file",
+"depth": 3,
+"size": 6387040,
+"mtimeMs": 1793539535611
+},
+{
+"name": "romdata/area/opening/block_A_s01a01_010.pak",
+"type": "file",
+"depth": 3,
+"size": 64,
+"mtimeMs": 1793539535670
+},
+{
+"name": "romdata/area/opening/opening_A.evd",
+"type": "file",
+"depth": 3,
+"size": 6068,
+"mtimeMs": 1793539535672
+},
+{
+"name": "romdata/area/opening/opening_A.nut",
+"type": "file",
+"depth": 3,
+"size": 1679360,
+"mtimeMs": 1793539535674
+},
+{
+"name": "romdata/area/opening/opening_A.pak",
+"type": "file",
+"depth": 3,
+"size": 321040,
+"mtimeMs": 1793539535675
+},
+{
+"name": "romdata/area/opening/opening.evd",
+"type": "file",
+"depth": 3,
+"size": 11904,
+"mtimeMs": 1793539535671
+},
+{
+"name": "romdata/area/opening/opening.pak",
+"type": "file",
+"depth": 3,
+"size": 1437760,
+"mtimeMs": 1793539535672
+},
+{
+"name": "romdata/area/park/block_AB_s07a02_010_p.pak",
+"type": "file",
+"depth": 3,
+"size": 423472,
+"mtimeMs": 1793539535676
+},
+{
+"name": "romdata/area/park/block_CD_s07b01_010_p.pak",
+"type": "file",
+"depth": 3,
+"size": 1004688,
+"mtimeMs": 1793539535677
+},
+{
+"name": "romdata/area/park/block_F_s07b02_040.pak",
+"type": "file",
+"depth": 3,
+"size": 1276432,
+"mtimeMs": 1793539535678
+},
+{
+"name": "romdata/area/park/block_F_s07b02_050.pak",
+"type": "file",
+"depth": 3,
+"size": 146848,
+"mtimeMs": 1793539535678
+},
+{
+"name": "romdata/area/park/block_F_s07b02_060.pak",
+"type": "file",
+"depth": 3,
+"size": 515392,
+"mtimeMs": 1793539535679
+},
+{
+"name": "romdata/area/park/park_A_out.evd",
+"type": "file",
+"depth": 3,
+"size": 656,
+"mtimeMs": 1793539535692
+},
+{
+"name": "romdata/area/park/park_A.evd",
+"type": "file",
+"depth": 3,
+"size": 71668,
+"mtimeMs": 1793539535686
+},
+{
+"name": "romdata/area/park/park_A.nut",
+"type": "file",
+"depth": 3,
+"size": 3717504,
+"mtimeMs": 1793539535690
+},
+{
+"name": "romdata/area/park/park_A.pak",
+"type": "file",
+"depth": 3,
+"size": 2313360,
+"mtimeMs": 1793539535692
+},
+{
+"name": "romdata/area/park/park_B.evd",
+"type": "file",
+"depth": 3,
+"size": 68644,
+"mtimeMs": 1793539535693
+},
+{
+"name": "romdata/area/park/park_B.nut",
+"type": "file",
+"depth": 3,
+"size": 5843456,
+"mtimeMs": 1793539535697
+},
+{
+"name": "romdata/area/park/park_B.pak",
+"type": "file",
+"depth": 3,
+"size": 2701312,
+"mtimeMs": 1793539535699
+},
+{
+"name": "romdata/area/park/park_C_out.evd",
+"type": "file",
+"depth": 3,
+"size": 3464,
+"mtimeMs": 1793539535707
+},
+{
+"name": "romdata/area/park/park_C.evd",
+"type": "file",
+"depth": 3,
+"size": 98284,
+"mtimeMs": 1793539535700
+},
+{
+"name": "romdata/area/park/park_C.nut",
+"type": "file",
+"depth": 3,
+"size": 5776512,
+"mtimeMs": 1793539535704
+},
+{
+"name": "romdata/area/park/park_C.pak",
+"type": "file",
+"depth": 3,
+"size": 3053216,
+"mtimeMs": 1793539535707
+},
+{
+"name": "romdata/area/park/park_D_out.evd",
+"type": "file",
+"depth": 3,
+"size": 3344,
+"mtimeMs": 1793539535708
+},
+{
+"name": "romdata/area/park/park_D.evd",
+"type": "file",
+"depth": 3,
+"size": 16052,
+"mtimeMs": 1793539535708
+},
+{
+"name": "romdata/area/park/park_E_out.evd",
+"type": "file",
+"depth": 3,
+"size": 2972,
+"mtimeMs": 1793539535715
+},
+{
+"name": "romdata/area/park/park_E.evd",
+"type": "file",
+"depth": 3,
+"size": 44496,
+"mtimeMs": 1793539535708
+},
+{
+"name": "romdata/area/park/park_E.nut",
+"type": "file",
+"depth": 3,
+"size": 5214592,
+"mtimeMs": 1793539535713
+},
+{
+"name": "romdata/area/park/park_E.pak",
+"type": "file",
+"depth": 3,
+"size": 1981776,
+"mtimeMs": 1793539535714
+},
+{
+"name": "romdata/area/park/park_F_out.evd",
+"type": "file",
+"depth": 3,
+"size": 2972,
+"mtimeMs": 1793539535725
+},
+{
+"name": "romdata/area/park/park_F.evd",
+"type": "file",
+"depth": 3,
+"size": 126968,
+"mtimeMs": 1793539535715
+},
+{
+"name": "romdata/area/park/park_F.nut",
+"type": "file",
+"depth": 3,
+"size": 8608768,
+"mtimeMs": 1793539535722
+},
+{
+"name": "romdata/area/park/park_F.pak",
+"type": "file",
+"depth": 3,
+"size": 3376400,
+"mtimeMs": 1793539535724
+},
+{
+"name": "romdata/area/park/park_G_out.evd",
+"type": "file",
+"depth": 3,
+"size": 4076,
+"mtimeMs": 1793539535732
+},
+{
+"name": "romdata/area/park/park_G.evd",
+"type": "file",
+"depth": 3,
+"size": 93188,
+"mtimeMs": 1793539535725
+},
+{
+"name": "romdata/area/park/park_G.nut",
+"type": "file",
+"depth": 3,
+"size": 6561024,
+"mtimeMs": 1793539535730
+},
+{
+"name": "romdata/area/park/park_G.pak",
+"type": "file",
+"depth": 3,
+"size": 2860304,
+"mtimeMs": 1793539535732
+},
+{
+"name": "romdata/area/park/park.evd",
+"type": "file",
+"depth": 3,
+"size": 1860216,
+"mtimeMs": 1793539535681
+},
+{
+"name": "romdata/area/park/park.pak",
+"type": "file",
+"depth": 3,
+"size": 6696992,
+"mtimeMs": 1793539535686
+},
+{
+"name": "romdata/area/park2/block_F_s09a01_020.pak",
+"type": "file",
+"depth": 3,
+"size": 271552,
+"mtimeMs": 1793539535734
+},
+{
+"name": "romdata/area/park2/park2_A.nut",
+"type": "file",
+"depth": 3,
+"size": 2689920,
+"mtimeMs": 1793539535742
+},
+{
+"name": "romdata/area/park2/park2_A.pak",
+"type": "file",
+"depth": 3,
+"size": 774368,
+"mtimeMs": 1793539535742
+},
+{
+"name": "romdata/area/park2/park2_B.nut",
+"type": "file",
+"depth": 3,
+"size": 4066048,
+"mtimeMs": 1793539535745
+},
+{
+"name": "romdata/area/park2/park2_B.pak",
+"type": "file",
+"depth": 3,
+"size": 885584,
+"mtimeMs": 1793539535746
+},
+{
+"name": "romdata/area/park2/park2_C.nut",
+"type": "file",
+"depth": 3,
+"size": 2067968,
+"mtimeMs": 1793539535748
+},
+{
+"name": "romdata/area/park2/park2_C.pak",
+"type": "file",
+"depth": 3,
+"size": 225616,
+"mtimeMs": 1793539535748
+},
+{
+"name": "romdata/area/park2/park2_E.nut",
+"type": "file",
+"depth": 3,
+"size": 2708992,
+"mtimeMs": 1793539535750
+},
+{
+"name": "romdata/area/park2/park2_E.pak",
+"type": "file",
+"depth": 3,
+"size": 191392,
+"mtimeMs": 1793539535751
+},
+{
+"name": "romdata/area/park2/park2_F_out.evd",
+"type": "file",
+"depth": 3,
+"size": 2972,
+"mtimeMs": 1793539535755
+},
+{
+"name": "romdata/area/park2/park2_F.evd",
+"type": "file",
+"depth": 3,
+"size": 59600,
+"mtimeMs": 1793539535751
+},
+{
+"name": "romdata/area/park2/park2_F.nut",
+"type": "file",
+"depth": 3,
+"size": 6716416,
+"mtimeMs": 1793539535754
+},
+{
+"name": "romdata/area/park2/park2_F.pak",
+"type": "file",
+"depth": 3,
+"size": 1558208,
+"mtimeMs": 1793539535754
+},
+{
+"name": "romdata/area/park2/park2_G_out.evd",
+"type": "file",
+"depth": 3,
+"size": 4076,
+"mtimeMs": 1793539535760
+},
+{
+"name": "romdata/area/park2/park2_G.evd",
+"type": "file",
+"depth": 3,
+"size": 93148,
+"mtimeMs": 1793539535755
+},
+{
+"name": "romdata/area/park2/park2_G.nut",
+"type": "file",
+"depth": 3,
+"size": 6466816,
+"mtimeMs": 1793539535758
+},
+{
+"name": "romdata/area/park2/park2_G.pak",
+"type": "file",
+"depth": 3,
+"size": 2499248,
+"mtimeMs": 1793539535760
+},
+{
+"name": "romdata/area/park2/park2.evd",
+"type": "file",
+"depth": 3,
+"size": 512688,
+"mtimeMs": 1793539535735
+},
+{
+"name": "romdata/area/park2/park2.pak",
+"type": "file",
+"depth": 3,
+"size": 6484736,
+"mtimeMs": 1793539535739
+},
+{
+"name": "romdata/area/park3/block_B_s09e01_020.pak",
+"type": "file",
+"depth": 3,
+"size": 673728,
+"mtimeMs": 1793539535762
+},
+{
+"name": "romdata/area/park3/block_G_s09d01_010.pak",
+"type": "file",
+"depth": 3,
+"size": 64,
+"mtimeMs": 1793539535762
+},
+{
+"name": "romdata/area/park3/block_G_s09d01_020.pak",
+"type": "file",
+"depth": 3,
+"size": 91600,
+"mtimeMs": 1793539535763
+},
+{
+"name": "romdata/area/park3/block_G_s09d01_030.pak",
+"type": "file",
+"depth": 3,
+"size": 64,
+"mtimeMs": 1793539535763
+},
+{
+"name": "romdata/area/park3/park3_A.nut",
+"type": "file",
+"depth": 3,
+"size": 2689920,
+"mtimeMs": 1793539535768
+},
+{
+"name": "romdata/area/park3/park3_A.pak",
+"type": "file",
+"depth": 3,
+"size": 774368,
+"mtimeMs": 1793539535769
+},
+{
+"name": "romdata/area/park3/park3_B.evd",
+"type": "file",
+"depth": 3,
+"size": 34920,
+"mtimeMs": 1793539535769
+},
+{
+"name": "romdata/area/park3/park3_B.nut",
+"type": "file",
+"depth": 3,
+"size": 4985600,
+"mtimeMs": 1793539535772
+},
+{
+"name": "romdata/area/park3/park3_B.pak",
+"type": "file",
+"depth": 3,
+"size": 1567712,
+"mtimeMs": 1793539535772
+},
+{
+"name": "romdata/area/park3/park3_C_out.evd",
+"type": "file",
+"depth": 3,
+"size": 1488,
+"mtimeMs": 1793539535777
+},
+{
+"name": "romdata/area/park3/park3_C.evd",
+"type": "file",
+"depth": 3,
+"size": 100116,
+"mtimeMs": 1793539535774
+},
+{
+"name": "romdata/area/park3/park3_C.nut",
+"type": "file",
+"depth": 3,
+"size": 4472192,
+"mtimeMs": 1793539535776
+},
+{
+"name": "romdata/area/park3/park3_C.pak",
+"type": "file",
+"depth": 3,
+"size": 1359296,
+"mtimeMs": 1793539535777
+},
+{
+"name": "romdata/area/park3/park3_D_out.evd",
+"type": "file",
+"depth": 3,
+"size": 1616,
+"mtimeMs": 1793539535778
+},
+{
+"name": "romdata/area/park3/park3_D.evd",
+"type": "file",
+"depth": 3,
+"size": 13340,
+"mtimeMs": 1793539535777
+},
+{
+"name": "romdata/area/park3/park3_E_out.evd",
+"type": "file",
+"depth": 3,
+"size": 1736,
+"mtimeMs": 1793539535783
+},
+{
+"name": "romdata/area/park3/park3_E.evd",
+"type": "file",
+"depth": 3,
+"size": 41432,
+"mtimeMs": 1793539535778
+},
+{
+"name": "romdata/area/park3/park3_E.nut",
+"type": "file",
+"depth": 3,
+"size": 5021824,
+"mtimeMs": 1793539535781
+},
+{
+"name": "romdata/area/park3/park3_E.pak",
+"type": "file",
+"depth": 3,
+"size": 1551632,
+"mtimeMs": 1793539535782
+},
+{
+"name": "romdata/area/park3/park3_F_out.evd",
+"type": "file",
+"depth": 3,
+"size": 1736,
+"mtimeMs": 1793539535788
+},
+{
+"name": "romdata/area/park3/park3_F.evd",
+"type": "file",
+"depth": 3,
+"size": 93072,
+"mtimeMs": 1793539535783
+},
+{
+"name": "romdata/area/park3/park3_F.nut",
+"type": "file",
+"depth": 3,
+"size": 6829056,
+"mtimeMs": 1793539535787
+},
+{
+"name": "romdata/area/park3/park3_F.pak",
+"type": "file",
+"depth": 3,
+"size": 2459232,
+"mtimeMs": 1793539535788
+},
+{
+"name": "romdata/area/park3/park3_G_out.evd",
+"type": "file",
+"depth": 3,
+"size": 2640,
+"mtimeMs": 1793539535794
+},
+{
+"name": "romdata/area/park3/park3_G.evd",
+"type": "file",
+"depth": 3,
+"size": 111460,
+"mtimeMs": 1793539535789
+},
+{
+"name": "romdata/area/park3/park3_G.nut",
+"type": "file",
+"depth": 3,
+"size": 6215168,
+"mtimeMs": 1793539535792
+},
+{
+"name": "romdata/area/park3/park3_G.pak",
+"type": "file",
+"depth": 3,
+"size": 3325104,
+"mtimeMs": 1793539535793
+},
+{
+"name": "romdata/area/park3/park3.evd",
+"type": "file",
+"depth": 3,
+"size": 1365956,
+"mtimeMs": 1793539535764
+},
+{
+"name": "romdata/area/park3/park3.pak",
+"type": "file",
+"depth": 3,
+"size": 6684464,
+"mtimeMs": 1793539535766
+},
+{
+"name": "romdata/area/plant/block_A_s04a01_010_p.pak",
+"type": "file",
+"depth": 3,
+"size": 520016,
+"mtimeMs": 1793539535795
+},
+{
+"name": "romdata/area/plant/block_BC_s04b01_010_p.pak",
+"type": "file",
+"depth": 3,
+"size": 291216,
+"mtimeMs": 1793539535795
+},
+{
+"name": "romdata/area/plant/plant_A_out.evd",
+"type": "file",
+"depth": 3,
+"size": 2736,
+"mtimeMs": 1793539535803
+},
+{
+"name": "romdata/area/plant/plant_A.evd",
+"type": "file",
+"depth": 3,
+"size": 67996,
+"mtimeMs": 1793539535798
+},
+{
+"name": "romdata/area/plant/plant_A.nut",
+"type": "file",
+"depth": 3,
+"size": 4603392,
+"mtimeMs": 1793539535801
+},
+{
+"name": "romdata/area/plant/plant_A.pak",
+"type": "file",
+"depth": 3,
+"size": 3465856,
+"mtimeMs": 1793539535803
+},
+{
+"name": "romdata/area/plant/plant_B_out.evd",
+"type": "file",
+"depth": 3,
+"size": 2736,
+"mtimeMs": 1793539535808
+},
+{
+"name": "romdata/area/plant/plant_B.evd",
+"type": "file",
+"depth": 3,
+"size": 80184,
+"mtimeMs": 1793539535803
+},
+{
+"name": "romdata/area/plant/plant_B.nut",
+"type": "file",
+"depth": 3,
+"size": 5809792,
+"mtimeMs": 1793539535806
+},
+{
+"name": "romdata/area/plant/plant_B.pak",
+"type": "file",
+"depth": 3,
+"size": 3997952,
+"mtimeMs": 1793539535808
+},
+{
+"name": "romdata/area/plant/plant_C.evd",
+"type": "file",
+"depth": 3,
+"size": 19828,
+"mtimeMs": 1793539535809
+},
+{
+"name": "romdata/area/plant/plant_C.nut",
+"type": "file",
+"depth": 3,
+"size": 1984512,
+"mtimeMs": 1793539535810
+},
+{
+"name": "romdata/area/plant/plant_C.pak",
+"type": "file",
+"depth": 3,
+"size": 1205968,
+"mtimeMs": 1793539535811
+},
+{
+"name": "romdata/area/plant/plant.evd",
+"type": "file",
+"depth": 3,
+"size": 544328,
+"mtimeMs": 1793539535796
+},
+{
+"name": "romdata/area/plant/plant.pak",
+"type": "file",
+"depth": 3,
+"size": 2174288,
+"mtimeMs": 1793539535798
+},
+{
+"name": "romdata/area/shaft/block_ABCD_s06a01_010_p.pak",
+"type": "file",
+"depth": 3,
+"size": 315344,
+"mtimeMs": 1793539535812
+},
+{
+"name": "romdata/area/shaft/shaft_A.evd",
+"type": "file",
+"depth": 3,
+"size": 25776,
+"mtimeMs": 1793539535815
+},
+{
+"name": "romdata/area/shaft/shaft_A.nut",
+"type": "file",
+"depth": 3,
+"size": 3440640,
+"mtimeMs": 1793539535816
+},
+{
+"name": "romdata/area/shaft/shaft_A.pak",
+"type": "file",
+"depth": 3,
+"size": 2164592,
+"mtimeMs": 1793539535817
+},
+{
+"name": "romdata/area/shaft/shaft_B.evd",
+"type": "file",
+"depth": 3,
+"size": 32388,
+"mtimeMs": 1793539535818
+},
+{
+"name": "romdata/area/shaft/shaft_B.nut",
+"type": "file",
+"depth": 3,
+"size": 1349504,
+"mtimeMs": 1793539535819
+},
+{
+"name": "romdata/area/shaft/shaft_B.pak",
+"type": "file",
+"depth": 3,
+"size": 3548368,
+"mtimeMs": 1793539535822
+},
+{
+"name": "romdata/area/shaft/shaft_C.evd",
+"type": "file",
+"depth": 3,
+"size": 31600,
+"mtimeMs": 1793539535822
+},
+{
+"name": "romdata/area/shaft/shaft_C.nut",
+"type": "file",
+"depth": 3,
+"size": 1925632,
+"mtimeMs": 1793539535823
+},
+{
+"name": "romdata/area/shaft/shaft_C.pak",
+"type": "file",
+"depth": 3,
+"size": 3290992,
+"mtimeMs": 1793539535825
+},
+{
+"name": "romdata/area/shaft/shaft_D.evd",
+"type": "file",
+"depth": 3,
+"size": 29564,
+"mtimeMs": 1793539535825
+},
+{
+"name": "romdata/area/shaft/shaft_D.nut",
+"type": "file",
+"depth": 3,
+"size": 3970304,
+"mtimeMs": 1793539535827
+},
+{
+"name": "romdata/area/shaft/shaft_D.pak",
+"type": "file",
+"depth": 3,
+"size": 3186768,
+"mtimeMs": 1793539535830
+},
+{
+"name": "romdata/area/shaft/shaft.evd",
+"type": "file",
+"depth": 3,
+"size": 440976,
+"mtimeMs": 1793539535813
+},
+{
+"name": "romdata/area/shaft/shaft.pak",
+"type": "file",
+"depth": 3,
+"size": 2734864,
+"mtimeMs": 1793539535814
+},
+{
+"name": "romdata/area/silo/block_ABC_s07d01_020_p.pak",
+"type": "file",
+"depth": 3,
+"size": 584848,
+"mtimeMs": 1793539535831
+},
+{
+"name": "romdata/area/silo/block_D_s07d04_020_p.pak",
+"type": "file",
+"depth": 3,
+"size": 843120,
+"mtimeMs": 1793539535832
+},
+{
+"name": "romdata/area/silo/block_D_s07d04_040.pak",
+"type": "file",
+"depth": 3,
+"size": 356224,
+"mtimeMs": 1793539535833
+},
+{
+"name": "romdata/area/silo/block_D_s07d04_050.pak",
+"type": "file",
+"depth": 3,
+"size": 1981920,
+"mtimeMs": 1793539535834
+},
+{
+"name": "romdata/area/silo/block_DE_s07d05_010_p.pak",
+"type": "file",
+"depth": 3,
+"size": 216352,
+"mtimeMs": 1793539535831
+},
+{
+"name": "romdata/area/silo/silo_A_out.evd",
+"type": "file",
+"depth": 3,
+"size": 740,
+"mtimeMs": 1793539535844
+},
+{
+"name": "romdata/area/silo/silo_A.evd",
+"type": "file",
+"depth": 3,
+"size": 199216,
+"mtimeMs": 1793539535838
+},
+{
+"name": "romdata/area/silo/silo_A.nut",
+"type": "file",
+"depth": 3,
+"size": 7734784,
+"mtimeMs": 1793539535841
+},
+{
+"name": "romdata/area/silo/silo_A.pak",
+"type": "file",
+"depth": 3,
+"size": 2921120,
+"mtimeMs": 1793539535844
+},
+{
+"name": "romdata/area/silo/silo_B_out.evd",
+"type": "file",
+"depth": 3,
+"size": 1704,
+"mtimeMs": 1793539535849
+},
+{
+"name": "romdata/area/silo/silo_B.evd",
+"type": "file",
+"depth": 3,
+"size": 126320,
+"mtimeMs": 1793539535844
+},
+{
+"name": "romdata/area/silo/silo_B.nut",
+"type": "file",
+"depth": 3,
+"size": 4227200,
+"mtimeMs": 1793539535847
+},
+{
+"name": "romdata/area/silo/silo_B.pak",
+"type": "file",
+"depth": 3,
+"size": 2765824,
+"mtimeMs": 1793539535848
+},
+{
+"name": "romdata/area/silo/silo_C_out.evd",
+"type": "file",
+"depth": 3,
+"size": 1140,
+"mtimeMs": 1793539535856
+},
+{
+"name": "romdata/area/silo/silo_C.evd",
+"type": "file",
+"depth": 3,
+"size": 241884,
+"mtimeMs": 1793539535849
+},
+{
+"name": "romdata/area/silo/silo_C.nut",
+"type": "file",
+"depth": 3,
+"size": 8241536,
+"mtimeMs": 1793539535853
+},
+{
+"name": "romdata/area/silo/silo_C.pak",
+"type": "file",
+"depth": 3,
+"size": 3832208,
+"mtimeMs": 1793539535855
+},
+{
+"name": "romdata/area/silo/silo_D.evd",
+"type": "file",
+"depth": 3,
+"size": 28016,
+"mtimeMs": 1793539535856
+},
+{
+"name": "romdata/area/silo/silo_D.nut",
+"type": "file",
+"depth": 3,
+"size": 3997824,
+"mtimeMs": 1793539535858
+},
+{
+"name": "romdata/area/silo/silo_D.pak",
+"type": "file",
+"depth": 3,
+"size": 2183936,
+"mtimeMs": 1793539535860
+},
+{
+"name": "romdata/area/silo/silo_E.evd",
+"type": "file",
+"depth": 3,
+"size": 5164,
+"mtimeMs": 1793539535860
+},
+{
+"name": "romdata/area/silo/silo_E.nut",
+"type": "file",
+"depth": 3,
+"size": 307712,
+"mtimeMs": 1793539535861
+},
+{
+"name": "romdata/area/silo/silo_E.pak",
+"type": "file",
+"depth": 3,
+"size": 465520,
+"mtimeMs": 1793539535861
+},
+{
+"name": "romdata/area/silo/silo.evd",
+"type": "file",
+"depth": 3,
+"size": 1000436,
+"mtimeMs": 1793539535834
+},
+{
+"name": "romdata/area/silo/silo.pak",
+"type": "file",
+"depth": 3,
+"size": 3852752,
+"mtimeMs": 1793539535838
+},
+{
+"name": "romdata/area/silo2/block_C_s09b02_010.pak",
+"type": "file",
+"depth": 3,
+"size": 64,
+"mtimeMs": 1793539535862
+},
+{
+"name": "romdata/area/silo2/block_C_s09b02_030.pak",
+"type": "file",
+"depth": 3,
+"size": 1883584,
+"mtimeMs": 1793539535863
+},
+{
+"name": "romdata/area/silo2/block_D_s09b03_020_p.pak",
+"type": "file",
+"depth": 3,
+"size": 2086560,
+"mtimeMs": 1793539535864
+},
+{
+"name": "romdata/area/silo2/block_D_s09b03_040.pak",
+"type": "file",
+"depth": 3,
+"size": 549488,
+"mtimeMs": 1793539535865
+},
+{
+"name": "romdata/area/silo2/block_D_s09b03_050.pak",
+"type": "file",
+"depth": 3,
+"size": 1050240,
+"mtimeMs": 1793539535865
+},
+{
+"name": "romdata/area/silo2/block_D_s09b03_060.pak",
+"type": "file",
+"depth": 3,
+"size": 1032128,
+"mtimeMs": 1793539535867
+},
+{
+"name": "romdata/area/silo2/block_D_s09b03_061.pak",
+"type": "file",
+"depth": 3,
+"size": 1015920,
+"mtimeMs": 1793539535868
+},
+{
+"name": "romdata/area/silo2/block_D_s09b03_070.pak",
+"type": "file",
+"depth": 3,
+"size": 415648,
+"mtimeMs": 1793539535868
+},
+{
+"name": "romdata/area/silo2/silo2_A.nut",
+"type": "file",
+"depth": 3,
+"size": 5415424,
+"mtimeMs": 1793539535876
+},
+{
+"name": "romdata/area/silo2/silo2_A.pak",
+"type": "file",
+"depth": 3,
+"size": 1845552,
+"mtimeMs": 1793539535877
+},
+{
+"name": "romdata/area/silo2/silo2_B_out.evd",
+"type": "file",
+"depth": 3,
+"size": 1260,
+"mtimeMs": 1793539535882
+},
+{
+"name": "romdata/area/silo2/silo2_B.evd",
+"type": "file",
+"depth": 3,
+"size": 83708,
+"mtimeMs": 1793539535877
+},
+{
+"name": "romdata/area/silo2/silo2_B.nut",
+"type": "file",
+"depth": 3,
+"size": 3986304,
+"mtimeMs": 1793539535879
+},
+{
+"name": "romdata/area/silo2/silo2_B.pak",
+"type": "file",
+"depth": 3,
+"size": 2568864,
+"mtimeMs": 1793539535881
+},
+{
+"name": "romdata/area/silo2/silo2_C_out.evd",
+"type": "file",
+"depth": 3,
+"size": 1180,
+"mtimeMs": 1793539535888
+},
+{
+"name": "romdata/area/silo2/silo2_C.evd",
+"type": "file",
+"depth": 3,
+"size": 209456,
+"mtimeMs": 1793539535882
+},
+{
+"name": "romdata/area/silo2/silo2_C.nut",
+"type": "file",
+"depth": 3,
+"size": 6695552,
+"mtimeMs": 1793539535885
+},
+{
+"name": "romdata/area/silo2/silo2_C.pak",
+"type": "file",
+"depth": 3,
+"size": 3217392,
+"mtimeMs": 1793539535888
+},
+{
+"name": "romdata/area/silo2/silo2_D.evd",
+"type": "file",
+"depth": 3,
+"size": 27676,
+"mtimeMs": 1793539535889
+},
+{
+"name": "romdata/area/silo2/silo2_D.nut",
+"type": "file",
+"depth": 3,
+"size": 3406592,
+"mtimeMs": 1793539535890
+},
+{
+"name": "romdata/area/silo2/silo2_D.pak",
+"type": "file",
+"depth": 3,
+"size": 1947488,
+"mtimeMs": 1793539535892
+},
+{
+"name": "romdata/area/silo2/silo2_E.nut",
+"type": "file",
+"depth": 3,
+"size": 150272,
+"mtimeMs": 1793539535892
+},
+{
+"name": "romdata/area/silo2/silo2_E.pak",
+"type": "file",
+"depth": 3,
+"size": 7920,
+"mtimeMs": 1793539535892
+},
+{
+"name": "romdata/area/silo2/silo2.evd",
+"type": "file",
+"depth": 3,
+"size": 718708,
+"mtimeMs": 1793539535869
+},
+{
+"name": "romdata/area/silo2/silo2.pak",
+"type": "file",
+"depth": 3,
+"size": 6320128,
+"mtimeMs": 1793539535873
+},
+{
+"name": "romdata/area/tunnel2/block_A_s06b05_010.pak",
+"type": "file",
+"depth": 3,
+"size": 64,
+"mtimeMs": 1793539535893
+},
+{
+"name": "romdata/area/tunnel2/block_B_s07a01_020.pak",
+"type": "file",
+"depth": 3,
+"size": 64,
+"mtimeMs": 1793539535894
+},
+{
+"name": "romdata/area/tunnel2/tunnel2_A.evd",
+"type": "file",
+"depth": 3,
+"size": 29188,
+"mtimeMs": 1793539535897
+},
+{
+"name": "romdata/area/tunnel2/tunnel2_A.nut",
+"type": "file",
+"depth": 3,
+"size": 3388032,
+"mtimeMs": 1793539535899
+},
+{
+"name": "romdata/area/tunnel2/tunnel2_A.pak",
+"type": "file",
+"depth": 3,
+"size": 2587424,
+"mtimeMs": 1793539535901
+},
+{
+"name": "romdata/area/tunnel2/tunnel2_B.evd",
+"type": "file",
+"depth": 3,
+"size": 69932,
+"mtimeMs": 1793539535901
+},
+{
+"name": "romdata/area/tunnel2/tunnel2_B.nut",
+"type": "file",
+"depth": 3,
+"size": 3777792,
+"mtimeMs": 1793539535903
+},
+{
+"name": "romdata/area/tunnel2/tunnel2_B.pak",
+"type": "file",
+"depth": 3,
+"size": 3705056,
+"mtimeMs": 1793539535905
+},
+{
+"name": "romdata/area/tunnel2/tunnel2.evd",
+"type": "file",
+"depth": 3,
+"size": 313476,
+"mtimeMs": 1793539535894
+},
+{
+"name": "romdata/area/tunnel2/tunnel2.pak",
+"type": "file",
+"depth": 3,
+"size": 2629408,
+"mtimeMs": 1793539535896
+}
+]

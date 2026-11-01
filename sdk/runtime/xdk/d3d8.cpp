@@ -9,6 +9,7 @@
 #include <windows.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <atomic>
 #include <chrono>
 #include <map>
@@ -76,6 +77,22 @@ bool InCode(uint32_t va);  // cpu/dispatch.cpp
 #ifndef SYM_D3DDevice_RunPushBuffer
 #define SYM_D3DDevice_RunPushBuffer FFFFFE09
 #define HAS_D3DDevice_RunPushBuffer 0
+#endif
+#ifndef SYM_D3DDevice_InsertCallback
+#define SYM_D3DDevice_InsertCallback FFFFFE43
+#define HAS_D3DDevice_InsertCallback 0
+#endif
+#ifndef SYM_D3DDevice_BeginPushBuffer
+#define SYM_D3DDevice_BeginPushBuffer FFFFFE40
+#define HAS_D3DDevice_BeginPushBuffer 0
+#endif
+#ifndef SYM_D3DDevice_EndPushBuffer
+#define SYM_D3DDevice_EndPushBuffer FFFFFE41
+#define HAS_D3DDevice_EndPushBuffer 0
+#endif
+#ifndef SYM_D3DDevice_GetPushBufferOffset
+#define SYM_D3DDevice_GetPushBufferOffset FFFFFE42
+#define HAS_D3DDevice_GetPushBufferOffset 0
 #endif
 #ifndef SYM_D3D_BlockOnNonSurfaceResource
 #define SYM_D3D_BlockOnNonSurfaceResource FFFFFE0A
@@ -667,6 +684,17 @@ HLE_STDCALL(D3DDevice_CopyRects, 5) {
 HLE_STDCALL(D3DDevice_SetViewport, 1) {
     std::lock_guard<std::recursive_mutex> lock(g_lock);
     uint32_t v = a[0];
+    if (!v) {
+        // breakdown-recomp patch: no viewport covers the whole render target, as the library's does
+        // (Breakdown's D3DDevice_SetDepthClipPlanes path 0x1BFD58 passes 0)
+        uint32_t size = R32(Dev(kDevRenderTarget) + 16);
+        uint32_t w = Dev(kDevRenderTarget) ? (size & 0xFFF) + 1 : g_state.viewport.w;
+        uint32_t h = Dev(kDevRenderTarget) ? (size >> 12 & 0xFFF) + 1 : g_state.viewport.h;
+        g_state.viewport = {0, 0, w, h, 0.0f, 1.0f};
+        g_state.scissor_count = 0;
+        UpdateViewportConstants();
+        return 0;
+    }
     g_state.viewport = {R32(v), R32(v + 4), R32(v + 8), R32(v + 12), GF(v + 16), GF(v + 20)};
     g_state.scissor_count = 0;
     UpdateViewportConstants();
@@ -933,6 +961,11 @@ HLE_STDCALL(D3DDevice_SetVertexShader, 1) {
     uint32_t h = a[0];
     g_state.vs_handle = h;
     g_state.vs = nullptr;
+    // breakdown-recomp patch: the device's current shader object as the library keeps it (a handle is the object's
+    // address plus 1, an FVF selects the FVF shader object), for library code the host does not replace
+#if HAS_D3D_FvfShader
+    if (XDK_CDevice_VertexShader != xdk::kUnknown) SetDev(XDK_CDevice_VertexShader, h & 1 ? h - 1 : SYM(D3D_FvfShader));
+#endif
     if (h & 1) {
         auto it = g_vs.find(h);
         if (it != g_vs.end()) {
@@ -1412,7 +1445,8 @@ static void DrawInline(uint32_t prim, const std::vector<uint32_t>& vertices) {
     uint32_t stride = VertexBytes();
     uint32_t bytes = uint32_t(vertices.size()) * 4;
     if (stride && bytes % stride == 0) DrawUp(prim, bytes / stride, vertices.data(), stride);
-    else LOG_FIRST(8, "d3d: EndPush primitive %u dropped, %u bytes of vertices of %u", prim, bytes, stride);
+    else LOG_FIRST(8, "d3d: EndPush primitive %u dropped, %u bytes of vertices of %u (vertex shader %08X)", prim, bytes,
+                   stride, g_state.vs_handle);
 }
 
 static void RunCommands(uint32_t begin, uint32_t end) {
@@ -1431,6 +1465,12 @@ static void RunCommands(uint32_t begin, uint32_t end) {
         }
         for (uint32_t i = 0; i < n; i++, p += 4) {
             uint32_t m = head & 0x40000000 ? method : method + i * 4, v = R32(p);
+            static const bool dump = std::getenv("XBE_PUSHDUMP") != nullptr;
+            static int dumped = 0;
+            if (dump && dumped < 400) {
+                dumped++;
+                LOGI("d3d: pushed %04X = %08X", m, v);
+            }
             ApplyVisibilityMethod(m, v);
             if (m == kInlineArray) {
                 if (prim) vertices.push_back(v);
@@ -1456,17 +1496,262 @@ HLE_STDCALL(D3DDevice_EndPush, 1) {
     return a[0];
 }
 
-// (push buffer, fixup): its commands run as EndPush runs a title's, after the ones pushed before it. D3DPushBuffer is
-// Common, Data, Lock, Size; the library runs Size less its last dword.
+// ---- breakdown-recomp patch: recorded push buffers -------------------------------------------------------------
+// D3DDevice_BeginPushBuffer points the device's push pointer into a title's D3DPushBuffer (Common, Data, Lock, Size,
+// AllocationSize), EndPushBuffer stores how much was written, RunPushBuffer runs it, and titles may patch the commands
+// (Breakdown chains its depth sorted lists with jumps written into each buffer's last dword). The host runs no
+// hardware commands for the D3D calls it implements, so while a buffer records those calls are captured: each one
+// writes a no-operation method into the buffer that carries its index, and RunPushBuffer walks the commands, follows
+// jumps and replays the captured calls where their markers sit. Raw commands the title or inlined library code
+// pushed meanwhile stay in the buffer and run as EndPush runs them.
+namespace {
+constexpr uint32_t kNopMethod = 0x0100, kMarkerMagic = 0xB0DA5EC0;
+struct Captured {
+    X86Func* fn = nullptr;
+    const char* name = nullptr;
+    X86Context regs{};
+    std::vector<uint32_t> stack;  // the return address slot, then the arguments
+    std::vector<uint32_t> copies; // guest allocations holding pointed to data, freed when the buffer records again
+};
+std::vector<Captured> g_captured;
+std::unordered_map<uint32_t, std::vector<uint32_t>> g_captured_of;  // push buffer -> its captured indices
+uint32_t g_recording = 0, g_rec_thread = 0;
+uint32_t g_saved_push = 0, g_saved_threshold = 0;
+bool g_replaying = false;
+
+// API argument data a captured call points at: (argument location, bytes, count argument location or -1, count unit)
+struct PtrArg { int8_t loc; uint32_t bytes; int8_t count_loc; };
+// loc: 0..15 stack argument i, 100 ecx, 101 edx
+const std::unordered_map<std::string_view, std::vector<PtrArg>>& PointerArgs() {
+    static const std::unordered_map<std::string_view, std::vector<PtrArg>> k = {
+        {"hle_D3DDevice_SetTransform", {{1, 64, -1}}},
+        {"hle_D3DDevice_SetViewport", {{0, 24, -1}}},
+        {"hle_D3DDevice_SetMaterial", {{0, 68, -1}}},
+        {"hle_D3DDevice_SetLight", {{1, 104, -1}}},
+        {"hle_D3DDevice_SetScissors", {{2, 16, 0}}},
+        {"hle_D3DDevice_SetPixelShaderConstant", {{1, 16, 2}}},
+        {"hle_D3DDevice_SetVertexShaderConstant1", {{101, 16, -1}}},
+        {"hle_D3DDevice_SetVertexShaderConstant1Fast", {{101, 16, -1}}},
+        {"hle_D3DDevice_SetVertexShaderConstant4", {{101, 64, -1}}},
+        {"hle_D3DDevice_SetVertexShaderConstantNotInlineFast", {{101, 16, 0}}},
+    };
+    return k;
+}
+bool Recordable(std::string_view n) {
+    if (n.rfind("hle_D3DDevice_", 0) != 0) return false;
+    n.remove_prefix(14);
+    static const std::unordered_set<std::string_view> no = {
+        "SetGammaRamp", "SetFlickerFilter", "SetSoftDisplayFilter", "SetRenderTarget", "SetRenderTargetFast",
+        "SetTile", "BeginPush", "EndPush", "MakeSpace"};
+    if (no.count(n)) return false;
+    return n.rfind("Set", 0) == 0 || n.rfind("Draw", 0) == 0 || n == "Begin" || n == "End" ||
+           n == "LoadVertexShader" || n == "LoadVertexShaderProgram" || n == "SelectVertexShader" ||
+           n == "SwitchTexture" || n == "LightEnable" || n == "RunPushBuffer" || n == "InsertCallback";
+}
+uint32_t ArgAt(const X86Context& c, int loc) {
+    if (loc == 100) return c.ecx;
+    if (loc == 101) return c.edx;
+    return R32(c.esp + 4 + 4 * uint32_t(loc));
+}
+void SetArgAt(X86Context& c, std::vector<uint32_t>& stack, int loc, uint32_t v) {
+    if (loc == 100) c.ecx = v;
+    else if (loc == 101) c.edx = v;
+    else stack[1 + loc] = v;
+}
+
+bool Record(X86Context& ctx, uint8_t*, const char* name, X86Func* self, int pops) {
+    if (g_replaying || !g_recording || ctx.thread_handle != g_rec_thread || !Recordable(name)) return false;
+    std::lock_guard<std::recursive_mutex> lock(g_lock);
+    Captured c;
+    c.fn = self;
+    c.name = name;
+    c.regs = ctx;
+    // the HLE reads at most 16 arguments; a cdecl or register call pops none but may read the stack
+    int n = std::max(pops, 8);
+    for (int i = 0; i <= n; i++) c.stack.push_back(R32(ctx.esp + 4 * uint32_t(i)));
+    auto it = PointerArgs().find(name);
+    if (it != PointerArgs().end())
+        for (const PtrArg& p : it->second) {
+            uint32_t src = ArgAt(ctx, p.loc);
+            if (!src) continue;
+            uint32_t count = p.count_loc < 0 ? 1 : ArgAt(ctx, p.count_loc);
+            uint32_t bytes = p.bytes * std::max<uint32_t>(count, 1);
+            uint32_t dst = mem::AllocSystem(bytes);
+            std::memcpy(HostPtr(dst), HostPtr(src), bytes);
+            SetArgAt(c.regs, c.stack, p.loc, dst);
+            c.copies.push_back(dst);
+        }
+    if (std::string_view(name) == "hle_D3DDevice_DrawVerticesUP") {
+        // (type, vertex count, data, stride)
+        uint32_t bytes = ArgAt(ctx, 1) * ArgAt(ctx, 3), src = ArgAt(ctx, 2);
+        if (src && bytes) {
+            uint32_t dst = mem::AllocSystem(bytes);
+            std::memcpy(HostPtr(dst), HostPtr(src), bytes);
+            SetArgAt(c.regs, c.stack, 2, dst);
+            c.copies.push_back(dst);
+        }
+    }
+    uint32_t index = uint32_t(g_captured.size());
+    g_captured.push_back(std::move(c));
+    g_captured_of[g_recording].push_back(index);
+    // the marker: a two dword no-operation method, magic then index
+    uint32_t p = Dev(kDevPush);
+    W32(p, (2u << 18) | kNopMethod);
+    W32(p + 4, kMarkerMagic);
+    W32(p + 8, index);
+    SetDev(kDevPush, p + 12);
+    LOG_FIRST(32, "d3d: push buffer %08X captures %s", g_recording, name + 4);
+    ::kernel::Return(ctx, 0, pops);
+    return true;
+}
+
+void Replay(X86Context& ctx, uint32_t index) {
+    if (index >= g_captured.size()) return;
+    Captured& c = g_captured[index];
+    X86Context r = ctx;
+    r.eax = c.regs.eax; r.ecx = c.regs.ecx; r.edx = c.regs.edx; r.ebx = c.regs.ebx;
+    r.esi = c.regs.esi; r.edi = c.regs.edi; r.ebp = c.regs.ebp;
+    // the arguments go below the current guest stack, as a call would put them
+    uint32_t sp = (ctx.esp - 0x200 - 4 * uint32_t(c.stack.size())) & ~15u;
+    for (size_t i = 0; i < c.stack.size(); i++) W32(sp + 4 * uint32_t(i), c.stack[i]);
+    r.esp = sp;
+    c.fn(r, ::mem::Base());
+    ctx.eax = r.eax;
+}
+
+// Runs commands from begin to stop, following jumps. Markers replay captured calls, other methods run as EndPush runs
+// them. Returns false when the stream stops being commands.
+void Execute(X86Context& ctx, uint32_t begin, uint32_t stop) {
+    constexpr uint32_t kBeginEnd = 0x17FC, kInlineArray = 0x1818;
+    constexpr uint32_t kArrayOffsets = 0x1720, kArrayFormatsEnd = 0x17A0, kArrayDraws = 0x1800;
+    static std::vector<uint32_t> vertices;
+    uint32_t prim = 0;
+    uint32_t p = begin, steps = 0;
+    while (p && p != stop) {
+        if (++steps > (1u << 22)) {
+            LOG_FIRST(8, "d3d: push buffer walk from %08X did not reach %08X", begin, stop);
+            return;
+        }
+        uint32_t head = R32(p);
+        if ((head & 3) == 1 || (head & 0xE0000003) == 0x20000000) {  // jump, old jump: to a physical address
+            uint32_t target = (head & 3) == 1 ? head & 0xFFFFFFFC : head & 0x1FFFFFFC;
+            p = mem::VirtualFromPhysical(target);
+            continue;
+        }
+        if ((head & 3) == 2 || head == 0x00020000) {
+            LOG_FIRST(8, "d3d: push buffer call or return %08X at %08X is not followed", head, p);
+            return;
+        }
+        uint32_t method = head & 0x1FFC, n = (head >> 18) & 0x7FF;
+        if (head & 0xA0030003) {
+            LOG_FIRST(8, "d3d: push buffer commands stop at %08X (%08X)", p, head);
+            return;
+        }
+        p += 4;
+        if (method == kNopMethod && n == 2 && R32(p) == kMarkerMagic) {
+            Replay(ctx, R32(p + 4));
+            p += 8;
+            continue;
+        }
+        for (uint32_t i = 0; i < n; i++, p += 4) {
+            uint32_t m = head & 0x40000000 ? method : method + i * 4, v = R32(p);
+            ApplyVisibilityMethod(m, v);
+            if (m == kNopMethod) continue;
+            if (m == kInlineArray) {
+                if (prim) vertices.push_back(v);
+            } else if (m == kBeginEnd) {
+                if (!v && prim) DrawInline(prim, vertices);
+                prim = v;
+                vertices.clear();
+                ApplyImmediate(m, v);
+            } else if ((m >= kArrayOffsets && m < kArrayFormatsEnd) || (m >= kArrayDraws && m < kInlineArray)) {
+                LOG_FIRST(16, "d3d: pushed commands draw from vertex arrays (method %04X), which is not run", m);
+            } else if (!ApplyConstant(m, v) && !ApplyImmediate(m, v) && m >> 2 < g_state.simple.size()) {
+                SetSimple(m, v);
+            }
+        }
+    }
+}
+}  // namespace
+
+// breakdown-recomp patch: (type, callback, context). The library pushes a method the GPU raises an interrupt for once
+// the commands before it are done, and the interrupt calls callback(context). The host draws the commands as they
+// come, so the callback runs here; in a recording push buffer it is captured and runs when the buffer runs.
+// Breakdown counts frames in flight down in its callback 0x18E870 and waits for the count in its main loop.
+HLE_STDCALL(D3DDevice_InsertCallback, 3) {
+    Walk(Dev(kDevPush));
+    LOG_FIRST(4, "d3d: InsertCallback type %u callback %08X context %08X", a[0], a[1], a[2]);
+    if (a[1]) ::kernel::CallGuest(ctx, a[1], {a[2]});
+    return 0;
+}
+
+// (push buffer): later pushes and the D3D calls the host implements go into it
+HLE_STDCALL(D3DDevice_BeginPushBuffer, 1) {
+    std::lock_guard<std::recursive_mutex> lock(g_lock);
+    uint32_t pb = a[0], data = R32(pb + 4), alloc = R32(pb + 16);
+    if (g_recording) LOG_FIRST(4, "d3d: BeginPushBuffer %08X while %08X records", pb, g_recording);
+    Walk(Dev(kDevPush));
+    // the buffer records again: what it captured before is dropped
+    if (auto it = g_captured_of.find(pb); it != g_captured_of.end()) {
+        for (uint32_t i : it->second) {
+            for (uint32_t c : g_captured[i].copies) mem::FreeSystem(c);
+            g_captured[i] = Captured{};
+        }
+        it->second.clear();
+    }
+    g_saved_push = Dev(kDevPush);
+    g_saved_threshold = Dev(kDevThreshold);
+    W32(pb, R32(pb) + 0x80000);  // the device holds it, as the library's does
+    SetDev(kDevPush, data);
+    SetDev(kDevThreshold, data + alloc - 0x204);
+    g_recording = pb;
+    g_rec_thread = ctx.thread_handle;
+    ::hle::g_recorder = Record;
+    LOG_FIRST(8, "d3d: BeginPushBuffer %08X data %08X allocation %u", pb, data, alloc);
+    return 0;
+}
+
+// the size counts the commands and one dword after them, which RunPushBuffer leaves for its jump back
+HLE_STDCALL(D3DDevice_EndPushBuffer, 0) {
+    std::lock_guard<std::recursive_mutex> lock(g_lock);
+    uint32_t pb = g_recording;
+    if (!pb) return 0;
+    uint32_t data = R32(pb + 4), used = Dev(kDevPush) - data;
+    W32(pb + 12, used + 4);
+    W32(pb, R32(pb) - 0x80000);
+    g_recording = 0;
+    ::hle::g_recorder = nullptr;
+    SetDev(kDevPush, g_saved_push);
+    SetDev(kDevThreshold, g_saved_threshold);
+    g_walk = g_saved_push;
+    LOG_FIRST(8, "d3d: EndPushBuffer %08X, %u bytes, %zu calls captured", pb, used + 4,
+              g_captured_of.count(pb) ? g_captured_of[pb].size() : size_t(0));
+    if (used + 4 > R32(pb + 16)) return 0x88760829;  // D3DERR_BUFFERTOOSMALL, as the library's
+    return 0;
+}
+
+// (push buffer, offset out): how far the recording has got
+HLE_STDCALL(D3DDevice_GetPushBufferOffset, 1) {
+    std::lock_guard<std::recursive_mutex> lock(g_lock);
+    W32(a[0], g_recording ? Dev(kDevPush) - R32(g_recording + 4) : 0);
+    return 0;
+}
+
+// (push buffer, fixup): the commands from Data to the size's last dword, with the jumps a title wrote into them
 HLE_STDCALL(D3DDevice_RunPushBuffer, 2) {
     std::lock_guard<std::recursive_mutex> lock(g_lock);
     uint32_t data = R32(a[0] + 4), size = R32(a[0] + 12);
     LOG_FIRST(8, "d3d: RunPushBuffer %08X, %u bytes, first command %08X", data, size, size ? R32(data) : 0);
     if (a[1]) LOG_FIRST(1, "d3d: RunPushBuffer fixups are not applied");
     Walk(Dev(kDevPush));
-    if (size >= 4) RunCommands(data, data + size - 4);
+    if (size < 4) return 0;
+    bool was = g_replaying;
+    g_replaying = true;
+    Execute(ctx, data, data + size - 4);
+    g_replaying = was;
     return 0;
 }
+// ---- end of breakdown-recomp patch ---------------------------------------------------------------------------------
 
 // frame buffer compression tiles are the console's memory controller's business
 HLE_STDCALL(D3DDevice_SetTile, 2) { return 0; }
