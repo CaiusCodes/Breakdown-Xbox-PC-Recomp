@@ -3017,6 +3017,10 @@ void D3D12Backend::Draw(const State& s, uint32_t prim, uint32_t start, uint32_t 
     uint32_t query = BeginCountedDraw(s);
     DrawGeometry(a);
     EndCountedDraw(query);
+    // breakdown-recomp patch: XBE_CAPTURE_STEPS set, a capture also saves the target after each blended draw, named
+    // by the index after the draw's own in frame.txt
+    static const bool steps = std::getenv("XBE_CAPTURE_STEPS") != nullptr;
+    if (cap_ && steps && k.blend && bound_rt_) Capture(*bound_rt_, "blend", bound_rt_->range);
 }
 
 // a guest rect scaled to the target and clamped to it

@@ -1239,6 +1239,16 @@ void Draw(const State& s, uint32_t prim, uint32_t start, uint32_t count, const u
                  s.simple[kMPsRgbOutputs >> 2], s.simple[kMPsFinalAbcd >> 2], s.simple[kMPsFinalEfgh >> 2],
                  s.tss[0][kTssColorOp], s.tss[0][kTssColorArg1], s.tss[0][kTssColorArg2], s.tss[0][kTssAlphaOp],
                  s.tss[0][kTssAlphaArg1], s.tss[0][kTssAlphaArg2], s.simple[kMAlphaTestEnable >> 2], s.simple[kMAlphaFunc >> 2], s.simple[kMAlphaRef >> 2]);
+            for (uint32_t st = 0; st < (s.simple[kMPsCombinerCount >> 2] & 0xFF) && st < 8; st++)
+                LOGI("drawdbg %u stage %u ain %08X aout %08X cin %08X cout %08X c0 %08X c1 %08X", draw, st, s.simple[(kMPsAlphaInputs >> 2) + st],
+                     s.simple[(kMPsAlphaOutputs >> 2) + st], s.simple[(kMPsRgbInputs >> 2) + st], s.simple[(kMPsRgbOutputs >> 2) + st],
+                     s.simple[(kMPsConstant0 >> 2) + st], s.simple[(kMPsConstant1 >> 2) + st]);
+            LOGI("drawdbg %u fc0 %08X fc1 %08X inputtex %08X dotmap %08X compare %08X texmodes %08X", draw, s.simple[kMPsFinalConstant0 >> 2],
+                 s.simple[kMPsFinalConstant1 >> 2], s.simple[kMPsInputTexture >> 2], s.simple[kMPsDotMapping >> 2], s.simple[kMPsCompareMode >> 2],
+                 s.simple[0x1E70 >> 2]);
+            LOGI("drawdbg %u depth zenable %u zfunc %X zwrite %u stencil %u zs %08X blend %u src %X dst %X op %X colormask %X offset %u slope %08X units %08X", draw, s.rs[kRsZEnable],
+                 s.simple[kMZFunc >> 2], s.simple[kMZWriteEnable >> 2], s.rs[kRsStencilEnable], s.zs.header, s.simple[kMBlendEnable >> 2],
+                 s.simple[kMSrcBlend >> 2], s.simple[kMDestBlend >> 2], s.simple[kMBlendOp >> 2], s.simple[kMColorWriteEnable >> 2], s.simple[kMSolidOffsetEnable >> 2], s.simple[kMSlopeScale >> 2], s.simple[kMDepthOffset >> 2]);
             for (int i = 0; i < 4; i++) {
                 TextureDesc d;
                 if (s.textures[size_t(i)] && Describe(s.textures[size_t(i)], d))
