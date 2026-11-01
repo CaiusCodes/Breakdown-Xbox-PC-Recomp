@@ -552,6 +552,10 @@ private:
                                       DrawTextures& stages);
     ID3D12Resource* BindGuestTexture(const State& s, int stage, const TextureDesc& d, const FormatInfo& fi,
                                      DrawTextures& stages);
+    // breakdown-recomp patch: a texture laid inside a colour target at an offset (Breakdown reads its back buffer
+    // 16 lines down as a 640x448 texture): the target and the texel offset, null when none holds it
+    Target* ContainingTarget(const TextureDesc& d, const FormatInfo& fi, uint32_t& x0, uint32_t& y0);
+    Target* SubCopy(Target& parent, const TextureDesc& d, uint32_t x0, uint32_t y0);
     bool CreateTexture(Tex& tx, const TextureDesc& d, const FormatInfo& fi, uint64_t key);
     void UploadTexture(Tex& tx, const TextureDesc& d, const FormatInfo& fi, const uint8_t* p, const uint32_t* colours,
                        bool same);
@@ -730,6 +734,7 @@ private:
     std::unordered_map<uint64_t, uint32_t> samplers_;
     uint32_t smp_used_ = 0;
     std::unordered_map<uint64_t, Target> targets_;
+    std::unordered_map<uint64_t, Target> subs_;  // breakdown-recomp patch: SubCopy's copies, by texture
     std::unordered_map<uint32_t, uint64_t> target_used_;  // target address to the frame it was last used
     std::array<UsedTarget, 4> recent_used_{};
     uint32_t recent_used_next_ = 0;
@@ -1960,7 +1965,76 @@ ID3D12Resource* D3D12Backend::BindTexture(const State& s, int stage, DrawTexture
     if (tit != targets_.end() && !d.cube && d.depth == 1 && !fi.compressed) {
         return BindTargetTexture(s, stage, d, tit->second, box, stages);
     }
+    // breakdown-recomp patch: inside a target at an offset, sample a copy of that part of it
+    uint32_t x0 = 0, y0 = 0;
+    if (Target* parent = !alt && !d.cube && d.depth == 1 ? ContainingTarget(d, fi, x0, y0) : nullptr) {
+        if (Target* sub = SubCopy(*parent, d, x0, y0)) return BindTargetTexture(s, stage, d, *sub, box, stages);
+    }
     return BindGuestTexture(s, stage, d, fi, stages);
+}
+
+Target* D3D12Backend::ContainingTarget(const TextureDesc& d, const FormatInfo& fi, uint32_t& x0, uint32_t& y0) {
+    if (fi.depth || fi.compressed || fi.swizzled || fi.bits != 32 || !d.linear) return nullptr;
+    for (auto& [key, t] : targets_) {
+        if (t.depth || !t.res || d.data <= t.data || d.data >= t.data + t.bytes) continue;
+        uint32_t pitch = GuestPitch(t.gw), off = d.data - t.data;
+        if (d.pitch && d.pitch != pitch) continue;
+        x0 = (off % pitch) / 4;
+        y0 = off / pitch;
+        if ((off % pitch) % 4 || x0 + d.width > t.gw || y0 + d.height > t.gh) continue;
+        LOG_FIRST(8, "d3d12: texture %08X %ux%u is target %08X from (%u, %u), sampled from a copy", d.data, d.width,
+                  d.height, t.data, x0, y0);
+        return &t;
+    }
+    return nullptr;
+}
+
+Target* D3D12Backend::SubCopy(Target& p, const TextureDesc& d, uint32_t x0, uint32_t y0) {
+    D3D12_RESOURCE_DESC pd = p.res->GetDesc();
+    if (pd.SampleDesc.Count > 1) return nullptr;
+    float sc = float(p.w) / float(p.gw);
+    uint32_t w = std::max(1u, uint32_t(std::lround(d.width * sc))), h = std::max(1u, uint32_t(std::lround(d.height * sc)));
+    uint32_t sx = std::min(uint32_t(std::lround(x0 * sc)), p.w), sy = std::min(uint32_t(std::lround(y0 * sc)), p.h);
+    w = std::min(w, p.w - sx);
+    h = std::min(h, p.h - sy);
+    if (!w || !h) return nullptr;
+    uint64_t key = uint64_t(d.data) << 24 | uint64_t(d.width & 0xFFF) << 12 | (d.height & 0xFFF);
+    Target& c = subs_[key];
+    if (!c.res || c.w != w || c.h != h || c.fmt != p.fmt) {
+        if (c.res) CurrentFrame().garbage.push_back(c.res);
+        c = Target{};
+        D3D12_HEAP_PROPERTIES hp{D3D12_HEAP_TYPE_DEFAULT};
+        D3D12_RESOURCE_DESC td = pd;
+        td.Width = w;
+        td.Height = h;
+        td.MipLevels = 1;
+        td.Flags = D3D12_RESOURCE_FLAG_NONE;
+        c.state = D3D12_RESOURCE_STATE_COPY_DEST;
+        if (FAILED(dev_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &td, c.state, nullptr, IID_PPV_ARGS(&c.res)))) {
+            subs_.erase(key);
+            return nullptr;
+        }
+        c.gw = d.width;
+        c.gh = d.height;
+        c.w = w;
+        c.h = h;
+        c.fmt = p.fmt;
+        c.range = p.range;
+        c.data = d.data;
+        c.epoch = ~0ull;  // never taken from guest memory: the GPU target is the truth
+    }
+    Transition(p.res.Get(), p.state, D3D12_RESOURCE_STATE_COPY_SOURCE);
+    Transition(c.res.Get(), c.state, D3D12_RESOURCE_STATE_COPY_DEST);
+    D3D12_TEXTURE_COPY_LOCATION dst{}, src{};
+    dst.pResource = c.res.Get();
+    dst.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+    src.pResource = p.res.Get();
+    src.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+    D3D12_BOX box{sx, sy, 0, sx + w, sy + h, 1};
+    cl_->CopyTextureRegion(&dst, 0, 0, 0, &src, &box);
+    if (cap_) fprintf(cap_, "%04u sub copy of target %08X (%u, %u) %ux%u for texture %08X\n", cap_i_++, p.data, x0, y0,
+                      d.width, d.height, d.data);
+    return &c;
 }
 
 // D3DTEXF: 1 point, 2 linear, 3 anisotropic
@@ -3310,6 +3384,7 @@ void D3D12Backend::CountFps() {
     }
 }
 
+// breakdown-recomp patch: Report level, so XBE_PERF works in release builds (Info is dropped there)
 void LogPerf() {
     static PerfClock::time_point perf_start = PerfClock::now();
     static uint64_t perf_frames = 0;
@@ -3319,12 +3394,12 @@ void LogPerf() {
         Perf& p = g_perf;
         double n = double(perf_frames);
         double host = p.draw + p.clear + p.copy + p.present + p.sync;
-        LOGI("perf: %.1f fps %.2f ms/frame | host %.2f (draw %.2f: assemble %.2f bind %.2f [check %.2f, upload %.2f] "
+        LOGR("perf: %.1f fps %.2f ms/frame | host %.2f (draw %.2f: assemble %.2f bind %.2f [check %.2f, upload %.2f] "
              "compile %.2f; clear %.2f copy %.2f sync %.2f present %.2f [swap %.2f wait %.2f]) other %.2f",
              n * 1000.0 / el, el / n, host / n, p.draw / n, p.assemble / n, p.bind / n, p.sig / n, p.texup / n,
              p.compile / n, p.clear / n, p.copy / n, p.sync / n, p.present / n, p.swap / n, p.wait / n,
              (el - host) / n);
-        LOGI("perf: title thread per frame: recording %.2f ms, waiting %.2f ms (%.1f waits: read-back %.2f "
+        LOGR("perf: title thread per frame: recording %.2f ms, waiting %.2f ms (%.1f waits: read-back %.2f "
              "resource %.2f fence %.2f flush %.2f copy %.2f, next frame %.2f) | read-backs waited for: %.1f lock, "
              "%.1f NOOVERWRITE",
              g_perf_capture_ns.exchange(0) / n / 1e6, g_perf_wait_ns.exchange(0) / n / 1e6,
@@ -3333,7 +3408,7 @@ void LogPerf() {
              g_perf_wait_kind_ns[3].exchange(0) / n / 1e6, g_perf_wait_kind_ns[4].exchange(0) / n / 1e6,
              g_perf_wait_kind_ns[5].exchange(0) / n / 1e6, g_perf_sync_block.exchange(0) / n,
              g_perf_sync_late.exchange(0) / n);
-        LOGI("perf: per frame %.0f draws (%.0f raw) %.0fk verts %.1f MB upload %.1f overflow | %.0f checks %.2f MB "
+        LOGR("perf: per frame %.0f draws (%.0f raw) %.0fk verts %.1f MB upload %.1f overflow | %.0f checks %.2f MB "
              "hashed | %.1f tex uploads %.2f MB, %.1f new tex, %.1f new targets, %.1f target uploads, %.1f shrinks, "
              "%.1f read-backs %.1f late | %llu shaders %llu psos this second",
              p.draws / n, p.raw / n, p.verts / n / 1000.0, p.upload / n / 1048576.0, p.overflow / n, p.sigs / n,
@@ -3394,6 +3469,8 @@ void D3D12Backend::ApplySettings() {
         Flush();
         for (auto& [key, tg] : targets_) (tg.depth ? free_dsv_ : free_rtv_).push_back(tg.view);
         targets_.clear();
+        for (auto& [key, c] : subs_) CurrentFrame().garbage.push_back(c.res);  // breakdown-recomp patch
+        subs_.clear();
         scale_ = want;
         if (ext_) ext_->Reset(*this);
         bound_rt_ = bound_ds_ = nullptr;

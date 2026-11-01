@@ -250,7 +250,7 @@ void Menu() {
 bool MenuOpen() { return g_menu.load(std::memory_order_relaxed); }
 void ToggleMenu() {
     g_menu = !g_menu;
-    LOGI("settings menu %s", g_menu ? "opened" : "closed");
+    LOGR("settings menu %s", g_menu ? "opened" : "closed");
 }
 
 void DrawOverlay() {

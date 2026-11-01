@@ -666,7 +666,7 @@ HLE_STDCALL(D3DDevice_Swap, 1) {
             uint64_t count = framestats::Title().Count();
             framestats::Summary f = framestats::Title().Summarize(std::min<uint64_t>(count - logged, framestats::kCapacity));
             logged = count;
-            LOGI("frames: %u at %.2f fps (%.2f ms), 1%% low %.2f fps, p99 %.2f ms, max %.2f ms, %u stalls, jitter "
+            LOGR("frames: %u at %.2f fps (%.2f ms), 1%% low %.2f fps, p99 %.2f ms, max %.2f ms, %u stalls, jitter "
                  "%.2f ms, present %.2f ms, limiter %.2f ms",
                  f.frames, f.avg_fps, f.avg_ms, f.low1_fps, f.p99_ms, f.max_ms, f.stalls, f.jitter_ms, f.present_ms,
                  f.pace_ms);

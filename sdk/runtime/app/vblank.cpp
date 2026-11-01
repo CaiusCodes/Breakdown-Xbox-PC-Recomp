@@ -60,7 +60,7 @@ void Restart(const char* why) {
     g_period_ms = 0;
     g_samples = g_fast = 0;
     g_last = {};
-    LOGI("vblank: measuring the display (%s)", why);
+    LOGR("vblank: measuring the display (%s)", why);
 }
 
 bool FindOutput(HMONITOR mon) {
@@ -96,7 +96,7 @@ void Check(clock::time_point now) {
     g_hz = hz;
     if (!FindOutput(mon)) {
         g_phase = Phase::Timer;
-        LOGI("vblank: no DXGI output for the window's monitor, console blank from the 60 Hz timer");
+        LOGR("vblank: no DXGI output for the window's monitor, console blank from the 60 Hz timer");
         return;
     }
     // the mode's nominal rate first: no measuring on a display that cannot be a multiple (50, 75, 144, 165 Hz)
@@ -105,7 +105,7 @@ void Check(clock::time_point now) {
         if (hz && std::abs(int(hz) - 60 * k) <= 1) maybe = true;
     if (!maybe && hz > 1) {
         g_phase = Phase::Timer;
-        LOGI("vblank: display at %u Hz, no whole multiple of 60 Hz, console blank from the 60 Hz timer", hz);
+        LOGR("vblank: display at %u Hz, no whole multiple of 60 Hz, console blank from the 60 Hz timer", hz);
         return;
     }
     Restart("new monitor or mode");
@@ -120,10 +120,10 @@ void Decide() {
     g_every = ok ? every : 0;
     if (g_phase != was || g_every != was_every) {
         if (ok)
-            LOGI("vblank: display %.3f Hz, console blank on every %d display blank(s), %.3f Hz", 1000.0 / g_period_ms,
+            LOGR("vblank: display %.3f Hz, console blank on every %d display blank(s), %.3f Hz", 1000.0 / g_period_ms,
                  every, 1000.0 / (every * g_period_ms));
         else
-            LOGI("vblank: display %.3f Hz, no whole multiple of 60 Hz, console blank from the 60 Hz timer",
+            LOGR("vblank: display %.3f Hz, no whole multiple of 60 Hz, console blank from the 60 Hz timer",
                  1000.0 / g_period_ms);
     }
 }
@@ -141,7 +141,7 @@ bool WaitOne() {
         double ms = std::chrono::duration<double, std::milli>(t - g_last).count();
         if (ms < 2.0) {  // sooner than any display: no real blank behind it
             if (++g_fast > 8) {
-                LOGI("vblank: display blanks unavailable (window hidden or display off), 60 Hz timer for now");
+                LOGR("vblank: display blanks unavailable (window hidden or display off), 60 Hz timer for now");
                 g_phase = Phase::Timer;
                 g_out = {};  // looked up again at the next check, measured again
                 g_check = t + std::chrono::seconds(2);
