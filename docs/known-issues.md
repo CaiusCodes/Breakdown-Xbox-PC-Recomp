@@ -28,6 +28,7 @@ Upstream = gap in the TGP SDK that any title could hit. Game = specific to Break
 | XBE_PERF and frame timing lines dropped in release builds (Info level) | Upstream | logged at Report level |
 | Green half-disc in front of the door, and no subtitles, health bar or button prompts in play: the HUD quads were culled. The title's own push buffers (RunPushBuffer) switch culling off with the raw CULL_FACE_ENABLE method, and the renderers only looked at the CullMode render state | Upstream | a raw CULL_FACE_ENABLE now overrides the cull mode until the next SetRenderState_CullMode (d3d8.cpp `SetSimple`); harness and Windows (7a450b6) show the full prompt icon, health bar, subtitles and the menu help line |
 | Harness reference renderer drew P8 (palettized) textures as grey indices, so HUD glyphs had light boxes | Upstream (harness only) | decoded with the stage palette like the D3D12 backend |
+| Crash (null read at 0x1B4C0) after a block preload pak opens, seen 1 in 4 parallel harness boots: the block preloader stores its read handle only after queueing, and the parallel worker's completion (0x2C980) copied the empty slot | Game (console relies on single-core ordering) | `src/game/hooks.cpp`: that completion waits for the handle too (3b78e50); a forced 2 ms delay crashed the boot without it and 0 of 2 boots with it |
 
 ## Open
 
@@ -39,7 +40,7 @@ Upstream = gap in the TGP SDK that any title could hit. Game = specific to Break
 | Some 5659 layout keys checked only by description (vblank, display flags, DSound effects image, XPP); TextureState_Stage now verified (0x1BF5AB) | Game | wrong state if one is wrong and used |
 | x87 is double precision, not 80-bit | Upstream | none seen yet |
 | `Z:\area\hon_under_chk` probe, directory open of `D:\romdata\area\hon_under` | Game | unknown, not blocking |
-| Windows runtime has no keyboard; test mapping only | Upstream/Project | real KB+M scheme planned (input-plan.md) |
+| Keyboard is a test mapping only; mouse look done, buttons and rebinding not yet | Project | input-plan.md |
 | First launch after a rebuild compiles the game DLL (~25 s) and asks to start | Upstream (by design) | none |
 | Fixed-function draws still use white diffuse when the FVF omits it | Upstream | correct for D3D FVF behaviour as far as known |
 | Harness frames in the first level show dithered (checker) panels on walls and large translucent grey polygons | Unknown | look wrong; may be reference-renderer only, compare with the D3D12 build |
@@ -47,4 +48,5 @@ Upstream = gap in the TGP SDK that any title could hit. Game = specific to Break
 | 60.000 Hz emulated vertical blank against 59.94/120/144 Hz displays: periodic hitch expected | Upstream | display-locked vertical blank implemented, needs measuring on a 60/120/144 Hz display |
 | 30 fps play on a 100 Hz display cannot have an even cadence (frames alternate 3 and 4 refreshes) | Display | use VRR (G-Sync Compatible / FreeSync) or a 60/120 Hz mode |
 | Frame-time spikes of 235-393 ms at scene changes | Unknown | loading in the game thread; compare with console behaviour |
+| Mouse pitch moves in the game's own steps (1.17 degrees smallest); yaw is fine-grained | Game (script response) | input-plan.md, Mouse look as built |
 | Looking down in the first room shows the player's legs semi-transparent with inner faces visible | Unknown | may be an intended first-person body fade; compare with console footage |

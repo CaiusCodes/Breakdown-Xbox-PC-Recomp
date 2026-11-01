@@ -1,6 +1,6 @@
 # Planned enhancement: keyboard and mouse controls
 
-Status: **planned, not started.** Requested by j on 2026-11-01. Implementation waits until the game boots
+Status: **mouse look implemented (2026-11-01, see "Mouse look as built"); buttons and rebinding planned.** Requested by j on 2026-11-01. Implementation waits until the game boots
 into gameplay and the existing controller inputs work correctly (Phase 5 rule: original behaviour first).
 
 The current `src/common/keyboard_pad.cpp` is a *test aid* only (Enter START, Space A, arrows d-pad) so menus
@@ -84,3 +84,26 @@ can be reached without a pad. It is replaced by this scheme when it is built.
 3. Combat test: do hands alternate on their own?
 4. Finalise bindings here.
 5. Virtual pad merge, then rebinding/settings UI, then the direct camera hook for mouse look.
+
+## Mouse look as built (src/game/mouse_look.cpp)
+
+Settings in `settings.toml`: `mouse_look` (default true), `mouse_sensitivity` (percent, 100 = 0.04 degrees per
+raw count), `mouse_invert_y`. Raw input (WM_INPUT); the cursor is held in the window from the first mouse movement
+while the window is in front and the F1 menu is closed, and let go on alt-tab, minimise or F1.
+
+**Why not a direct angle hook.** The plan above asked for one. The camera has no yaw or pitch angle in memory to
+add to: the view is rebuilt each frame from matrices, and the turning is done by the game's scripts, which read the
+right stick through natives (0x889F0 and siblings, value x 1/220). Writing the rebuilt matrices is undone the next
+frame (tested). What made stick turning coarse is the controller code (0x53CA0), which cuts the stick to multiples
+of 32 before storing it. The mouse writes the stored value after that cut, solving the measured response for the
+angle asked, and carries what could not be turned this frame into the next:
+
+- Yaw is continuous in the stored value (0.06 degrees per unit from 96 to the cap of 8.56 degrees per frame at
+  220, a ramp from 72 to 96), so turning follows the mouse finely. Harness: 30 degrees asked over 30 frames gave
+  31.2; a 90 degree flick in one frame gave 89.96 within 12 frames (0.4 s, the game's turn-rate cap).
+- Pitch moves in the game's own fixed steps (1.17 to 10.37 degrees per frame by band), so small vertical movements
+  land in 1.17 degree steps. Harness: 30 degrees asked gave 30.4.
+- The first frame of a turn moves about 68% of the steady rate; this is modelled.
+- A real pad's right stick wins over the mouse in the same frame.
+
+Open: a finer pitch needs the script's pitch step found in the script bytecode (not native code).
