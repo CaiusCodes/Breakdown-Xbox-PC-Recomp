@@ -126,6 +126,9 @@ struct GameInfo {
     // window thread, each message after ImGui's; true returns result instead of the host's handling
     bool (*message)(void* hwnd, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* result);
     void (*ui)(double fps);        // each frame inside the ImGui frame, UiLock held
+    // breakdown-recomp patch: the game's own sections of the F1 settings menu (ImGui, inside its window); app::Save()
+    // keeps what changed
+    void (*menu)() = nullptr;
     void (*pad)(int port, input::Pad& pad);  // a polled pad before the game gets it
     void (*rumble)(int port, uint16_t& left, uint16_t& right);
     // breakdown-recomp patch: what the setup screen accepts (core/game_import.h); null: no setup screen

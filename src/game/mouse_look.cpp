@@ -30,6 +30,7 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <imgui.h>
 #include "app/app.h"
 #endif
 
@@ -216,6 +217,23 @@ bool MouseMessage(void* hwnd_, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t
     (void)hwnd_, (void)msg, (void)wp, (void)lp, (void)result;
 #endif
     return false;
+}
+
+// the F1 menu's Controls section
+void MouseMenu() {
+#ifdef _WIN32
+    if (!ImGui::CollapsingHeader("Controls", ImGuiTreeNodeFlags_DefaultOpen)) return;
+    bool changed = ImGui::Checkbox("Mouse look", &g_mouse_look);
+    int sens = int(g_mouse_sensitivity);
+    if (ImGui::SliderInt("Mouse sensitivity", &sens, 10, 400, "%d%%")) {
+        g_mouse_sensitivity = uint32_t(sens);
+        changed = true;
+    }
+    changed |= ImGui::Checkbox("Invert mouse Y", &g_mouse_invert_y);
+    ImGui::TextDisabled("The mouse turns the view through the game's right stick, finer than a pad allows.\n"
+                        "Up and down move in the game's own steps. The cursor is held while the game is in front.");
+    if (changed) app::Save();
+#endif
 }
 
 }  // namespace breakdown

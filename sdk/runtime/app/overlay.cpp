@@ -227,6 +227,7 @@ void Menu() {
                 Changed();
             }
         }
+        if (kGame.menu) kGame.menu();  // breakdown-recomp patch: the game's sections
         ImGui::Spacing();
         if (ImGui::Button("Reset video settings")) {
             Settings d;

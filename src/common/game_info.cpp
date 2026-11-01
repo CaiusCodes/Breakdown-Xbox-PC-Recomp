@@ -6,6 +6,7 @@ namespace breakdown {
 void KeyboardPad(int port, input::Pad& pad);
 void MouseWindow(void* hwnd);
 bool MouseMessage(void* hwnd, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* result);
+void MouseMenu();
 extern bool g_mouse_look;
 extern uint32_t g_mouse_sensitivity;
 extern bool g_mouse_invert_y;
@@ -55,6 +56,7 @@ const app::GameInfo app::kGame = {
     .window = breakdown::MouseWindow,     // the game window is up: raw mouse input (src/game/mouse_look.cpp)
     .message = breakdown::MouseMessage,   // window messages first; true takes one
     .ui = nullptr,                        // ImGui drawing each frame
+    .menu = breakdown::MouseMenu,         // the F1 menu's Controls section
     .pad = breakdown::KeyboardPad,        // keyboard as pad 1 (src/common/keyboard_pad.cpp)
     .rumble = nullptr,                    // changes a rumble before it is set
     .profile = &kProfile,                 // breakdown-recomp: the setup screen's check (portable releases)
