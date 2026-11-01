@@ -5,7 +5,8 @@
 // scripts read it through natives that scale it by 1/220. Measured in the harness (yaw and pitch per 30 fps frame):
 // - yaw is continuous in the stored value: nothing up to 72, a ramp to 96, then 0.06 degrees per unit up to a cap of
 //   8.56 degrees at 220. Only the controller code's cut to multiples of 32 makes stick turning coarse.
-// - pitch moves in fixed steps (1.17, 1.98, 3.17, 4.77, 6.37, 8.35, 10.37 degrees) whatever the value in a band.
+// - pitch moves in fixed steps (1.17, 1.98, 3.17, 4.77, 6.37, 8.35, 10.37 degrees) whatever the value in a band;
+//   a positive value tilts the view down.
 // - the first frame of a turn moves about 68% of the steady rate; there is no momentum after release.
 // There is no angle in memory to set: the camera is rebuilt each frame from matrices the scripts rotate. So the mouse
 // writes the value after the cut, solving the measured response for the angle the mouse asks for, and carries what
@@ -110,7 +111,8 @@ void Apply(uint32_t obj) {
     }
     float k = 0.04f * float(g_mouse_sensitivity) / 100.0f;
     pend_yaw = std::clamp(pend_yaw + float(dx) * k, -kMaxPending, kMaxPending);
-    pend_pitch = std::clamp(pend_pitch - float(dy) * k * (g_mouse_invert_y ? -1.0f : 1.0f), -kMaxPending, kMaxPending);
+    // pend_pitch > 0 looks down: a positive stored value tilts the view down (the key/pad up stores a negative one)
+    pend_pitch = std::clamp(pend_pitch + float(dy) * k * (g_mouse_invert_y ? -1.0f : 1.0f), -kMaxPending, kMaxPending);
 
     // the pad's own right stick wins; the mouse's backlog is dropped
     if (kernel::R32(obj + 0x10) != 0) {
@@ -146,14 +148,16 @@ void Capture(HWND hwnd) {
     GetClientRect(hwnd, &r);
     MapWindowPoints(hwnd, nullptr, reinterpret_cast<POINT*>(&r), 2);
     ClipCursor(&r);
-    ShowCursor(FALSE);
+    while (ShowCursor(FALSE) >= 0) {
+    }
     g_captured = true;
 }
 
 void Release() {
     if (!g_captured) return;
     ClipCursor(nullptr);
-    ShowCursor(TRUE);
+    while (ShowCursor(TRUE) < 0) {
+    }
     g_captured = false;
     g_dx = 0;
     g_dy = 0;
@@ -200,6 +204,9 @@ bool MouseMessage(void* hwnd_, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t
         }
         case WM_ACTIVATE:
             if (LOWORD(wp) == WA_INACTIVE) Release();
+            break;
+        case WM_KEYDOWN:
+            if (wp == VK_F1) Release();  // the settings menu opens: the cursor is the menu's
             break;
         case WM_KILLFOCUS:
         case WM_DESTROY:

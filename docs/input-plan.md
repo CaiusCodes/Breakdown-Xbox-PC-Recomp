@@ -102,7 +102,7 @@ angle asked, and carries what could not be turned this frame into the next:
   220, a ramp from 72 to 96), so turning follows the mouse finely. Harness: 30 degrees asked over 30 frames gave
   31.2; a 90 degree flick in one frame gave 89.96 within 12 frames (0.4 s, the game's turn-rate cap).
 - Pitch moves in the game's own fixed steps (1.17 to 10.37 degrees per frame by band), so small vertical movements
-  land in 1.17 degree steps. Harness: 30 degrees asked gave 30.4.
+  land in 1.17 degree steps. Harness: 30 degrees asked gave 30.4. A positive stored value tilts the view down (fixed after the first Windows test, which found mouse up looking down).
 - The first frame of a turn moves about 68% of the steady rate; this is modelled.
 - A real pad's right stick wins over the mouse in the same frame.
 
