@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <map>
 #include <thread>
 #include <unordered_map>
@@ -136,6 +137,11 @@ constexpr uint32_t kStageStates = XDK_TextureState_Stage, kStreamSize = XDK_Stre
 gpu::State g_state;
 std::unique_ptr<gpu::Backend> g_backend;
 std::recursive_mutex g_lock;
+// breakdown-recomp patch: blanks counted by the vertical blank thread, for BlockUntilVerticalBlank
+std::mutex g_blank_mutex;
+std::condition_variable g_blank_cv;
+uint64_t g_blanks = 0;
+std::atomic<bool> g_blank_thread{false};
 
 // every write to g_state.simple goes through here or marks it
 void SetSimple(uint32_t method, uint32_t v) {
@@ -348,6 +354,11 @@ void VerticalBlank(X86Context& ctx) {
         }
         uint32_t count = Dev(XDK_CDevice_VBlankCount) + 1, swaps = Dev(kDevSwapCount);
         SetDev(XDK_CDevice_VBlankCount, count);
+        {
+            std::lock_guard<std::mutex> blank(g_blank_mutex);
+            g_blanks++;
+        }
+        g_blank_cv.notify_all();
         ObjectRef event = FromPointer(kDevice + XDK_CDevice_VBlankEvent);
         SetEvent(*event);
         if (uint32_t callback = Dev(XDK_CDevice_VBlankCallback)) {
@@ -410,6 +421,7 @@ HLE_STDCALL(Direct3D_CreateDevice, 6) {
         SetDev(XDK_CDevice_VBlankEvent + 4, 1);
         static bool started = false;
         if (!started) StartHostThread("vertical blank", VerticalBlank);
+        g_blank_thread = true;
         started = true;
     }
     ApplyDefaultStates(ctx);
@@ -518,8 +530,17 @@ HLE_STDCALL(D3D_MakeRequestedSpace, 2) {
     return ScratchPush();
 }
 
+// breakdown-recomp patch: returns at the next blank of the vertical blank thread, as the library's wait on the
+// blank event does. A fixed 16 ms sleep added to the title's own frame time: Breakdown's menus, which call this
+// once a frame, ran at 56 fps instead of 60.
 HLE_STDCALL(D3DDevice_BlockUntilVerticalBlank, 0) {
-    std::this_thread::sleep_for(std::chrono::milliseconds(16));
+    if (!g_blank_thread) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(16));
+        return 0;
+    }
+    std::unique_lock<std::mutex> blank(g_blank_mutex);
+    uint64_t seen = g_blanks;
+    g_blank_cv.wait_for(blank, std::chrono::milliseconds(100), [&] { return g_blanks != seen; });
     return 0;
 }
 // (status): D3DRASTER_STATUS {InVBlank, ScanLine} on a 60 Hz frame clock. The library reads the GPU's scanline,
