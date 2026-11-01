@@ -1233,6 +1233,12 @@ void Draw(const State& s, uint32_t prim, uint32_t start, uint32_t count, const u
                  p(0)[0], p(0)[1], p(0)[2], p(0)[3], p(1)[0], p(1)[1], p(2)[0], p(2)[1], g_dbg_frags, s.vs_handle, s.vs != nullptr, s.vs ? s.vs->program.size() : 0, rt.data, [&] { TextureDesc d; return s.textures[0] && Describe(s.textures[0], d) ? d.data : 0u; }(),
                  [&] { const Pixel& t = Watch().trace; uint32_t v = 0; if (rt.ok && t.x >= 0 && uint32_t(t.x) < rt.w && uint32_t(t.y) < rt.h) std::memcpy(&v, rt.At(uint32_t(t.x), uint32_t(t.y)), 4); return v; }());
             LOGI("drawdbg %u cull rs %X front %X raw enable %X face %X front %X", draw, s.rs[kRsCullMode], s.rs[kRsFrontFace], s.simple[0x308 >> 2], s.simple[0x39C >> 2], s.simple[0x3A0 >> 2]);
+            LOGI("drawdbg %u combiners %08X ain %08X %08X aout %08X %08X cin %08X cout %08X final %08X %08X tss0 colorop %u args %X %X alphaop %u args %X %X; atest %u func %X ref %X",
+                 draw, s.simple[kMPsCombinerCount >> 2], s.simple[kMPsAlphaInputs >> 2], s.simple[(kMPsAlphaInputs + 4) >> 2],
+                 s.simple[kMPsAlphaOutputs >> 2], s.simple[(kMPsAlphaOutputs + 4) >> 2], s.simple[kMPsRgbInputs >> 2],
+                 s.simple[kMPsRgbOutputs >> 2], s.simple[kMPsFinalAbcd >> 2], s.simple[kMPsFinalEfgh >> 2],
+                 s.tss[0][kTssColorOp], s.tss[0][kTssColorArg1], s.tss[0][kTssColorArg2], s.tss[0][kTssAlphaOp],
+                 s.tss[0][kTssAlphaArg1], s.tss[0][kTssAlphaArg2], s.simple[kMAlphaTestEnable >> 2], s.simple[kMAlphaFunc >> 2], s.simple[kMAlphaRef >> 2]);
             for (int i = 0; i < 4; i++) {
                 TextureDesc d;
                 if (s.textures[size_t(i)] && Describe(s.textures[size_t(i)], d))
