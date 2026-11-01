@@ -735,6 +735,12 @@ private:
     uint32_t smp_used_ = 0;
     std::unordered_map<uint64_t, Target> targets_;
     std::unordered_map<uint64_t, Target> subs_;  // breakdown-recomp patch: SubCopy's copies, by texture
+    // breakdown-recomp patch: targets set aside when a surface of another size took their address, by
+    // (address, depth, size); Breakdown alternates two sizes at its glow and blur addresses every frame
+    std::unordered_map<uint64_t, Target> aside_;
+    static uint64_t AsideKey(uint32_t data, bool depth, uint32_t gw, uint32_t gh) {
+        return uint64_t(data) << 1 | (depth ? 1 : 0) | uint64_t(gw & 0x3FFF) << 33 | uint64_t(gh & 0x3FFF) << 47;
+    }
     std::unordered_map<uint32_t, uint64_t> target_used_;  // target address to the frame it was last used
     std::array<UsedTarget, 4> recent_used_{};
     uint32_t recent_used_next_ = 0;
@@ -1172,7 +1178,28 @@ Target* D3D12Backend::EnsureTarget(const Surface& s, bool depth) {
     TargetSlot slot = FindTargetSlot(s, depth, alt);
     UpdateTargetUsed(slot.data);
     if (slot.sized) return &slot.it->second;
-    if (slot.it != targets_.end()) ReleaseTarget(slot.it);
+    // breakdown-recomp patch: the other size steps aside, and one set aside for this size comes back
+    if (slot.it != targets_.end()) {
+        Target& cur = slot.it->second;
+        auto back = aside_.find(AsideKey(slot.data, depth, slot.gw, slot.gh));
+        if (back != aside_.end() || aside_.size() < 64) {
+            if (bound_rt_ == &cur || bound_ds_ == &cur) bound_rt_ = bound_ds_ = nullptr;
+            Target keep = std::move(cur);
+            targets_.erase(slot.it);
+            if (back != aside_.end()) {
+                Target t = std::move(back->second);
+                aside_.erase(back);
+                aside_[AsideKey(keep.data, keep.depth, keep.gw, keep.gh)] = std::move(keep);
+                t.epoch = DirtyEpoch(slot.data);
+                t.sig = MemSig(slot.data, t.bytes);
+                auto& ref = targets_[slot.key] = std::move(t);
+                return &ref;
+            }
+            aside_[AsideKey(keep.data, keep.depth, keep.gw, keep.gh)] = std::move(keep);
+        } else {
+            ReleaseTarget(slot.it);
+        }
+    }
     Target t;
     t.depth = depth;
     t.gw = slot.gw;
@@ -3471,6 +3498,12 @@ void D3D12Backend::ApplySettings() {
         targets_.clear();
         for (auto& [key, c] : subs_) CurrentFrame().garbage.push_back(c.res);  // breakdown-recomp patch
         subs_.clear();
+        for (auto& [key, tg] : aside_) {
+            (tg.depth ? free_dsv_ : free_rtv_).push_back(tg.view);
+            CurrentFrame().garbage.push_back(tg.res);
+            if (tg.fb) CurrentFrame().garbage.push_back(tg.fb);
+        }
+        aside_.clear();
         scale_ = want;
         if (ext_) ext_->Reset(*this);
         bound_rt_ = bound_ds_ = nullptr;

@@ -149,7 +149,12 @@ void FpsCounter(bool detailed) {
         ImGui::Text("present %.2f ms   limiter %.2f ms", s.present_ms, s.pace_ms);
         static float graph[240];
         size_t n = framestats::Title().Intervals(graph, 240);
-        ImGui::PlotLines("##ft", graph, int(n), 0, "frame time (ms), last 240 frames", 0.0f, 50.0f, ImVec2(320, 60));
+        float top = 50.0f;  // ms; taller when a frame took longer
+        for (size_t i = 0; i < n; i++) top = std::max(top, graph[i] * 1.1f);
+        char label[64];
+        std::snprintf(label, sizeof(label), "frame time, last %zu frames (0-%.0f ms)", n, top);
+        ImGui::PlotLines("##ft", graph, int(n), 0, label, 0.0f, top,
+                         ImVec2(360 * ImGui::GetIO().FontGlobalScale, 70 * ImGui::GetIO().FontGlobalScale));
         ImGui::Text("CPU %.1f%% (%.2f cores)   memory %.0f MB (private %.0f MB)", p.cpu_percent, p.cpu_cores,
                     p.working_mb, p.private_mb);
         Mode out = Output();
