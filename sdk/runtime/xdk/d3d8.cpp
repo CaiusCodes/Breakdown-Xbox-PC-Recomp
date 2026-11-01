@@ -1308,19 +1308,18 @@ void ApplyVisibilityMethod(uint32_t m, uint32_t v) {
 }
 
 // draws the open primitive: the slots it wrote are FLOAT4 inputs of the bound program, or of the fixed pipeline
-void EndPrimitive() {
+// draws vertices given as FLOAT4 per slot in mask (packed: count vertices of popcount(mask) float4s) with the bound
+// program, or the fixed pipeline
+void DrawSlots(uint32_t prim, uint32_t count, uint32_t mask, const float* packed) {
     struct Made {
         std::shared_ptr<gpu::VertexShader> from, vs;
     };
     // the render thread tells shaders apart by pointer: one object per program and slot set, the program kept alive
     static std::map<std::pair<gpu::VertexShader*, uint32_t>, Made> made;
-    static std::vector<float> packed;
-    uint32_t prim = g_im_prim, count = uint32_t(g_im_vertices.size() / 64), handle = g_state.vs_handle;
-    g_im_prim = 0;
-    if (!prim || !count) return;
-    if (!(handle & 1) && (handle & 0xE) == 4) LOG_FIRST(1, "d3d: pretransformed immediate mode vertices are not supported");
+    uint32_t handle = g_state.vs_handle;
+    if (!prim || !count || !mask) return;
     auto bound = g_state.vs, from = handle & 1 ? bound : nullptr;
-    Made& m = made[{from.get(), g_im_mask}];
+    Made& m = made[{from.get(), mask}];
     if (!m.vs) {
         m.from = from;
         m.vs = std::make_shared<gpu::VertexShader>();
@@ -1329,21 +1328,137 @@ void EndPrimitive() {
             m.vs->program_type = from->program_type;
         }
         for (uint32_t s = 0; s < 16; s++)
-            if (g_im_mask >> s & 1) {
+            if (mask >> s & 1) {
                 m.vs->inputs[s] = {0, m.vs->stream_stride[0], 0x42};
                 m.vs->stream_stride[0] += 16;
             }
     }
+    g_state.vs = m.vs;
+    g_state.vs_handle = handle | 1;
+    DrawUp(prim, count, packed, m.vs->stream_stride[0]);
+    g_state.vs = bound;
+    g_state.vs_handle = handle;
+}
+
+void EndPrimitive() {
+    static std::vector<float> packed;
+    uint32_t prim = g_im_prim, count = uint32_t(g_im_vertices.size() / 64), handle = g_state.vs_handle;
+    g_im_prim = 0;
+    if (!prim || !count) return;
+    if (!(handle & 1) && (handle & 0xE) == 4) LOG_FIRST(1, "d3d: pretransformed immediate mode vertices are not supported");
     packed.clear();
     for (uint32_t v = 0; v < count; v++)
         for (uint32_t s = 0; s < 16; s++)
             if (g_im_mask >> s & 1) packed.insert(packed.end(), &g_im_vertices[v * 64 + s * 4], &g_im_vertices[v * 64 + s * 4] + 4);
-    g_state.vs = m.vs;
-    g_state.vs_handle = handle | 1;
-    DrawUp(prim, count, packed.data(), m.vs->stream_stride[0]);
-    g_state.vs = bound;
-    g_state.vs_handle = handle;
+    DrawSlots(prim, count, g_im_mask, packed.data());
 }
+
+// breakdown-recomp patch: vertex arrays a title sets up with raw commands (precompiled push buffers): per slot an
+// offset (0x1720, physical) and a format (0x1760: type bits 0-3, size 4-7, stride 8-31). Draws read them when the
+// commands set formats since the walk began; otherwise the arrays are the ones the D3D state bound (the streams).
+struct RawArrays {
+    uint32_t offset[16] = {}, format[16] = {};
+    bool valid = false;
+    bool Method(uint32_t m, uint32_t v) {
+        if (m >= 0x1720 && m < 0x1760) {
+            offset[(m - 0x1720) / 4] = v;
+        } else if (m >= 0x1760 && m < 0x17A0) {
+            format[(m - 0x1760) / 4] = v;
+            valid = true;
+        } else {
+            return false;
+        }
+        return true;
+    }
+    static uint32_t Components(uint32_t f) { return (f >> 4) & 0xF; }
+    static uint32_t Bytes(uint32_t f) {
+        uint32_t n = Components(f);
+        switch (f & 0xF) {
+            case 0: case 4: return n;          // UB_D3D, UB_OGL
+            case 1: case 5: return n * 2;      // S1, S32K
+            case 2: return n * 4;              // F
+            case 6: return n * 4;              // CMP
+            default: return 0;
+        }
+    }
+    uint32_t Mask() const {
+        uint32_t m = 0;
+        for (int s = 0; s < 16; s++)
+            if (Components(format[s]) && Bytes(format[s])) m |= 1u << s;
+        return m;
+    }
+    // one attribute from guest bytes into x y z w
+    static void Decode(uint32_t f, const uint8_t* p, float* out) {
+        uint32_t n = Components(f);
+        float v[4] = {0, 0, 0, 1};
+        switch (f & 0xF) {
+            case 0:  // D3DCOLOR order: bytes b g r a
+                if (n >= 4) { v[0] = p[2] / 255.f; v[1] = p[1] / 255.f; v[2] = p[0] / 255.f; v[3] = p[3] / 255.f; }
+                else for (uint32_t i = 0; i < n; i++) v[i] = p[i] / 255.f;
+                break;
+            case 4:
+                for (uint32_t i = 0; i < n && i < 4; i++) v[i] = p[i] / 255.f;
+                break;
+            case 1:
+                for (uint32_t i = 0; i < n && i < 4; i++) { int16_t x; std::memcpy(&x, p + i * 2, 2); v[i] = std::max(x / 32767.f, -1.f); }
+                break;
+            case 5:
+                for (uint32_t i = 0; i < n && i < 4; i++) { int16_t x; std::memcpy(&x, p + i * 2, 2); v[i] = float(x); }
+                break;
+            case 2:
+                for (uint32_t i = 0; i < n && i < 4; i++) std::memcpy(&v[i], p + i * 4, 4);
+                break;
+            case 6: {  // packed 11 11 10, signed normalized
+                uint32_t w;
+                std::memcpy(&w, p, 4);
+                int32_t x = int32_t(w << 21) >> 21, y = int32_t(w << 10) >> 21, z = int32_t(w) >> 22;
+                v[0] = std::max(x / 1023.f, -1.f);
+                v[1] = std::max(y / 1023.f, -1.f);
+                v[2] = std::max(z / 511.f, -1.f);
+                break;
+            }
+        }
+        std::memcpy(out, v, 16);
+    }
+    // vertices by index from the arrays
+    void DrawIndexed(uint32_t prim, const uint32_t* idx, uint32_t n) const {
+        static std::vector<float> packed;
+        uint32_t mask = Mask();
+        packed.clear();
+        uint8_t* base[16] = {};
+        for (int s = 0; s < 16; s++)
+            if (mask >> s & 1) base[s] = static_cast<uint8_t*>(HostPtr(mem::VirtualFromPhysical(offset[s] & 0x7FFFFFFF)));
+        for (uint32_t i = 0; i < n; i++)
+            for (int s = 0; s < 16; s++)
+                if (mask >> s & 1) {
+                    float o[4];
+                    Decode(format[s], base[s] + size_t(idx[i]) * (format[s] >> 8), o);
+                    packed.insert(packed.end(), o, o + 4);
+                }
+        DrawSlots(prim, n, mask, packed.data());
+    }
+    // inline vertices in the array formats, enabled slots in order, no padding
+    bool DrawInline(uint32_t prim, const std::vector<uint32_t>& words) const {
+        static std::vector<float> packed;
+        uint32_t mask = Mask(), bytes = 0;
+        for (int s = 0; s < 16; s++)
+            if (mask >> s & 1) bytes += (Bytes(format[s]) + 3) & ~3u;
+        if (!bytes || (words.size() * 4) % bytes) return false;
+        uint32_t count = uint32_t(words.size() * 4 / bytes);
+        const uint8_t* p = reinterpret_cast<const uint8_t*>(words.data());
+        packed.clear();
+        for (uint32_t i = 0; i < count; i++)
+            for (int s = 0; s < 16; s++)
+                if (mask >> s & 1) {
+                    float o[4];
+                    Decode(format[s], p, o);
+                    p += (Bytes(format[s]) + 3) & ~3u;
+                    packed.insert(packed.end(), o, o + 4);
+                }
+        DrawSlots(prim, count, mask, packed.data());
+        return true;
+    }
+};
 
 // a begin/end or vertex data method opens, feeds or draws the immediate primitive; false for any other method
 bool ApplyImmediate(uint32_t m, uint32_t v) {
@@ -1489,15 +1604,14 @@ static void DrawInline(uint32_t prim, const std::vector<uint32_t>& vertices) {
 // indices per dword), ARRAY_ELEMENT32 (0x1808), DRAW_ARRAYS (0x1810, start | (count - 1) << 24). Breakdown pushes
 // index pairs for strips this way.
 struct ArrayDraws {
-    std::vector<uint16_t> indices;
+    std::vector<uint32_t> indices;
     std::vector<std::pair<uint32_t, uint32_t>> ranges;
     bool Add(uint32_t m, uint32_t v) {
         if (m >= 0x1800 && m < 0x1808) {
-            indices.push_back(uint16_t(v));
-            indices.push_back(uint16_t(v >> 16));
+            indices.push_back(v & 0xFFFF);
+            indices.push_back(v >> 16);
         } else if (m >= 0x1808 && m < 0x1810) {
-            if (v > 0xFFFF) LOG_FIRST(4, "d3d: pushed 32 bit index %u above 16 bits", v);
-            indices.push_back(uint16_t(v));
+            indices.push_back(v);
         } else if (m >= 0x1810 && m < 0x1818) {
             ranges.push_back({v & 0xFFFFFF, (v >> 24) + 1});
         } else {
@@ -1505,12 +1619,24 @@ struct ArrayDraws {
         }
         return true;
     }
-    void Flush(uint32_t prim) {
-        if (prim && g_backend && (!indices.empty() || !ranges.empty())) {
+    void Flush(uint32_t prim, const RawArrays& raw) {
+        if (prim && g_backend && raw.valid && (!indices.empty() || !ranges.empty())) {
+            static std::vector<uint32_t> idx;
+            idx.assign(indices.begin(), indices.end());
+            for (auto [start, count] : ranges)
+                for (uint32_t i = 0; i < count; i++) idx.push_back(start + i);
+            raw.DrawIndexed(prim, idx.data(), uint32_t(idx.size()));
+        } else if (prim && g_backend && (!indices.empty() || !ranges.empty())) {
             SyncDeferred();
             if (!indices.empty()) {
-                // the backend reads 16 bit indices from host memory for the draw's duration
-                g_backend->Draw(g_state, prim, 0, uint32_t(indices.size()), reinterpret_cast<const uint8_t*>(indices.data()));
+                // the backend copies 16 bit indices
+                static std::vector<uint16_t> i16;
+                i16.clear();
+                for (uint32_t i : indices) {
+                    if (i > 0xFFFF) LOG_FIRST(4, "d3d: pushed index %u above 16 bits", i);
+                    i16.push_back(uint16_t(i));
+                }
+                g_backend->Draw(g_state, prim, 0, uint32_t(i16.size()), reinterpret_cast<const uint8_t*>(i16.data()));
             }
             for (auto [start, count] : ranges) g_backend->Draw(g_state, prim, start, count, nullptr);
         }
@@ -1524,6 +1650,8 @@ static void RunCommands(uint32_t begin, uint32_t end) {
     constexpr uint32_t kArrayOffsets = 0x1720, kArrayFormatsEnd = 0x17A0, kArrayDraws = 0x1800;
     static std::vector<uint32_t> vertices;
     static ArrayDraws arrays;
+    static RawArrays raw;
+    raw.valid = false;
     uint32_t prim = 0;
     for (uint32_t p = begin; begin && p + 4 <= end;) {
         // count in bits 18 to 28, bit 30 keeps the method for every value
@@ -1546,12 +1674,13 @@ static void RunCommands(uint32_t begin, uint32_t end) {
             if (m == kInlineArray) {
                 if (prim) vertices.push_back(v);
             } else if (m == kBeginEnd) {
-                if (!v && prim) DrawInline(prim, vertices);
-                if (!v) arrays.Flush(prim);
+                if (!v && prim && !(raw.valid && raw.DrawInline(prim, vertices))) DrawInline(prim, vertices);
+                if (!v) arrays.Flush(prim, raw);
                 prim = v;
                 vertices.clear();
                 ApplyImmediate(m, v);
             } else if (prim && arrays.Add(m, v)) {
+            } else if (raw.Method(m, v)) {
             } else if ((m >= kArrayOffsets && m < kArrayFormatsEnd) || (m >= kArrayDraws && m < kInlineArray)) {
                 LOG_FIRST(16, "d3d: pushed commands draw from vertex arrays (method %04X = %08X), which is not run", m, v);
             } else if (!ApplyConstant(m, v) && !ApplyImmediate(m, v) && m >> 2 < g_state.simple.size()) {
@@ -1614,7 +1743,7 @@ const std::unordered_map<std::string_view, std::vector<PtrArg>>& PointerArgs() {
         {"hle_D3DDevice_SetVertexShaderConstant1", {{101, 16, -1}}},
         {"hle_D3DDevice_SetVertexShaderConstant1Fast", {{101, 16, -1}}},
         {"hle_D3DDevice_SetVertexShaderConstant4", {{101, 64, -1}}},
-        {"hle_D3DDevice_SetVertexShaderConstantNotInlineFast", {{101, 16, 0}}},
+        {"hle_D3DDevice_SetVertexShaderConstantNotInlineFast", {{101, 4, 0}}},  // count in dwords
     };
     return k;
 }
@@ -1707,6 +1836,8 @@ void Execute(X86Context& ctx, uint32_t begin, uint32_t stop) {
     constexpr uint32_t kArrayOffsets = 0x1720, kArrayFormatsEnd = 0x17A0, kArrayDraws = 0x1800;
     static std::vector<uint32_t> vertices;
     static ArrayDraws arrays;
+    static RawArrays raw;
+    raw.valid = false;
     uint32_t prim = 0;
     uint32_t p = begin, steps = 0;
     while (p && p != stop) {
@@ -1742,12 +1873,13 @@ void Execute(X86Context& ctx, uint32_t begin, uint32_t stop) {
             if (m == kInlineArray) {
                 if (prim) vertices.push_back(v);
             } else if (m == kBeginEnd) {
-                if (!v && prim) DrawInline(prim, vertices);
-                if (!v) arrays.Flush(prim);
+                if (!v && prim && !(raw.valid && raw.DrawInline(prim, vertices))) DrawInline(prim, vertices);
+                if (!v) arrays.Flush(prim, raw);
                 prim = v;
                 vertices.clear();
                 ApplyImmediate(m, v);
             } else if (prim && arrays.Add(m, v)) {
+            } else if (raw.Method(m, v)) {
             } else if ((m >= kArrayOffsets && m < kArrayFormatsEnd) || (m >= kArrayDraws && m < kInlineArray)) {
                 LOG_FIRST(16, "d3d: pushed commands draw from vertex arrays (method %04X = %08X), which is not run", m, v);
             } else if (!ApplyConstant(m, v) && !ApplyImmediate(m, v) && m >> 2 < g_state.simple.size()) {
