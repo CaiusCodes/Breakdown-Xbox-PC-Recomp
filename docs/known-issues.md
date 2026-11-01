@@ -44,7 +44,7 @@ Upstream = gap in the TGP SDK that any title could hit. Game = specific to Break
 | First launch after a rebuild compiles the game DLL (~25 s) and asks to start | Upstream (by design) | none |
 | Fixed-function draws still use white diffuse when the FVF omits it | Upstream | correct for D3D FVF behaviour as far as known |
 | Harness frames in the first level show dithered (checker) panels on walls and large translucent grey polygons | Unknown | look wrong; may be reference-renderer only, compare with the D3D12 build |
-| Overhead shot before the room scene shows a large black disc | Unknown | seen on both backends; possibly a lens/iris effect drawn wrong |
+| Overhead shot before the room scene shows a large black disc | Unknown | harness frame 3000: draw 997, a 24-vertex strip (vertex program B006C561) textured with a DXT1 512x512 atlas of ceiling lamps that is 94% transparent black; blend is src-alpha but the combiner's alpha comes out 1.0, so the transparent part covers the scene. Not alpha kill (off in the title's state). Next: the pixel combiner's alpha inputs and the texture coordinates the program writes |
 | 60.000 Hz emulated vertical blank against 59.94/120/144 Hz displays: periodic hitch expected | Upstream | display-locked vertical blank implemented, needs measuring on a 60/120/144 Hz display |
 | 30 fps play on a 100 Hz display cannot have an even cadence (frames alternate 3 and 4 refreshes) | Display | use VRR (G-Sync Compatible / FreeSync) or a 60/120 Hz mode |
 | Frame-time spikes of 235-393 ms at scene changes | Unknown | loading in the game thread; compare with console behaviour |

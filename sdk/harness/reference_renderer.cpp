@@ -1236,7 +1236,7 @@ void Draw(const State& s, uint32_t prim, uint32_t start, uint32_t count, const u
             for (int i = 0; i < 4; i++) {
                 TextureDesc d;
                 if (s.textures[size_t(i)] && Describe(s.textures[size_t(i)], d))
-                    LOGI("drawdbg %u tex%d %08X format %X %ux%u levels %u linear %d", draw, i, d.data, d.format, d.width, d.height, d.levels, d.linear);
+                    LOGI("drawdbg %u tex%d %08X format %X %ux%u levels %u linear %d alphakill tss %u raw control0 %08X colorkeyop %u", draw, i, d.data, d.format, d.width, d.height, d.levels, d.linear, s.tss[size_t(i)][kTssAlphaKill], s.simple[(0x1B0C + 0x40 * i) >> 2], s.tss[size_t(i)][kTssColorKeyOp]);
             }
             { std::string ps; char b[48]; for (size_t i = 0; i < v.size() && i < 8; i++) { std::snprintf(b, sizeof b, "(%.1f %.1f) ", v[i].pos[0], v[i].pos[1]); ps += b; } LOGI("drawdbg %u verts %s", draw, ps.c_str()); }
         }
