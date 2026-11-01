@@ -1749,6 +1749,9 @@ struct Captured {
 };
 std::vector<Captured> g_captured;
 std::unordered_map<uint32_t, std::vector<uint32_t>> g_captured_of;  // push buffer -> its captured indices
+// breakdown-recomp patch: slots of buffers that recorded again, reused; without it the list grew by every call a
+// title recorded each frame (Breakdown re-records its push buffers every frame: about 18 MB a second)
+std::vector<uint32_t> g_captured_free;
 uint32_t g_recording = 0, g_rec_thread = 0;
 uint32_t g_saved_push = 0, g_saved_threshold = 0;
 bool g_replaying = false;
@@ -1828,9 +1831,21 @@ bool Record(X86Context& ctx, uint8_t*, const char* name, X86Func* self, int pops
             c.copies.push_back(dst);
         }
     }
-    uint32_t index = uint32_t(g_captured.size());
-    g_captured.push_back(std::move(c));
+    uint32_t index;
+    if (!g_captured_free.empty()) {
+        index = g_captured_free.back();
+        g_captured_free.pop_back();
+        g_captured[index] = std::move(c);
+    } else {
+        index = uint32_t(g_captured.size());
+        g_captured.push_back(std::move(c));
+    }
     g_captured_of[g_recording].push_back(index);
+    if (static size_t logged = 0; g_captured.size() >= logged * 2 && g_captured.size() >= 4096) {
+        logged = g_captured.size();
+        LOGI("d3d: %zu captured calls kept (%zu free) for %zu push buffers", g_captured.size(), g_captured_free.size(),
+             g_captured_of.size());
+    }
     // the marker: a two dword no-operation method, magic then index
     uint32_t p = Dev(kDevPush);
     W32(p, (2u << 18) | kNopMethod);
@@ -1939,6 +1954,7 @@ HLE_STDCALL(D3DDevice_BeginPushBuffer, 1) {
         for (uint32_t i : it->second) {
             for (uint32_t c : g_captured[i].copies) mem::FreeSystem(c);
             g_captured[i] = Captured{};
+            g_captured_free.push_back(i);
         }
         it->second.clear();
     }

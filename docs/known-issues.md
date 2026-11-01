@@ -16,6 +16,11 @@ Upstream = gap in the TGP SDK that any title could hit. Game = specific to Break
 | Program inputs missing from the vertex format read hard-coded white / (0,0,0,1) | Upstream | NV2A current attribute values (vertex constants 192..207) |
 | Vertex array draws (ARRAY_ELEMENT16/32, DRAW_ARRAYS) in raw pushed commands were dropped | Upstream | drawn from the bound streams; the title's 15 strips per frame now draw |
 | Template target named "Game", built from game.toml only | Project | target Breakdown from main.toml |
+| Precompiled push buffers in level data set vertex arrays with raw methods (0x1720/0x1760); the 3D scene was missing | Upstream | arrays decoded from guest memory, every NV2A array type |
+| `SetVertexShaderConstantNotInlineFast` recorded 16 bytes per count (its count is in dwords); crash in the recorder | Upstream | 4 bytes per count |
+| D3D12: a texture inside a render target at an offset (back buffer 16 lines down, 640x448) read stale guest memory; the post pass painted the 3D scene black | Upstream | GPU copy of the region at render scale (found with an F3 capture on Windows) |
+| Memory grew ~15-20 MB/s in play: captured push buffer calls were never reused | Upstream | slots of re-recorded buffers are reused (verify: see progress) |
+| XBE_PERF and frame timing lines dropped in release builds (Info level) | Upstream | logged at Report level |
 
 ## Open
 
@@ -30,3 +35,6 @@ Upstream = gap in the TGP SDK that any title could hit. Game = specific to Break
 | Windows runtime has no keyboard; test mapping only | Upstream/Project | real KB+M scheme planned (input-plan.md) |
 | First launch after a rebuild compiles the game DLL (~25 s) and asks to start | Upstream (by design) | none |
 | Fixed-function draws still use white diffuse when the FVF omits it | Upstream | correct for D3D FVF behaviour as far as known |
+| Harness frames in the first level show dithered (checker) panels on walls and large translucent grey polygons | Unknown | look wrong; may be reference-renderer only, compare with the D3D12 build |
+| Overhead shot before the room scene shows a large black disc | Unknown | seen on both backends; possibly a lens/iris effect drawn wrong |
+| 60.000 Hz emulated vertical blank against 59.94/120/144 Hz displays: periodic hitch expected | Upstream | display-locked vertical blank implemented, needs measuring on Windows |
