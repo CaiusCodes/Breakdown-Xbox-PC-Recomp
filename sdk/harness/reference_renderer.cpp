@@ -200,10 +200,22 @@ void DecodeBlocks(const TextureDesc& d, Host host, const std::vector<uint8_t>& i
         }
 }
 
-std::shared_ptr<Image> FindImage(uint32_t header) {
+// breakdown-recomp patch: a P8 texture is decoded with its stage's palette (D3DPalette: Common's top two bits the
+// size code, Data the colours' physical address), as the D3D12 backend does; it was decoded as grey indices
+std::shared_ptr<Image> FindImage(uint32_t header, uint32_t palette_header = 0) {
     TextureDesc d;
     if (!header || !Describe(header, d)) return nullptr;
     uint64_t key = uint64_t(d.data) << 32 ^ uint64_t(d.format) << 24 ^ uint64_t(d.width) << 12 ^ d.height ^ (d.cube ? 1ull << 63 : 0);
+    std::array<uint32_t, 256> palette{};
+    bool paletted = d.format == 0x0B && palette_header;
+    if (paletted) {
+        uint32_t va = mem::VirtualFromPhysical(kernel::R32(palette_header + 4));
+        size_t count = palette.size() >> (kernel::R32(palette_header) >> 30);
+        std::memcpy(palette.data(), kernel::HostPtr(va), count * 4);
+        uint64_t h = 1469598103934665603ull;
+        for (uint32_t c : palette) h = (h ^ c) * 1099511628211ull;
+        key ^= h * 31;
+    }
     if (auto it = g_images.find(key); it != g_images.end()) return it->second;
     auto img = std::make_shared<Image>();
     const FormatInfo& fi = Format(d.format);
@@ -217,7 +229,7 @@ std::shared_ptr<Image> FindImage(uint32_t header) {
     for (uint32_t f = 0; f < img->faces; f++) {
         std::vector<uint8_t> raw;
         uint32_t pitch;
-        DecodeLevel(d, 0, f, guest, nullptr, raw, pitch);
+        DecodeLevel(d, 0, f, guest, paletted ? palette.data() : nullptr, raw, pitch);
         std::vector<Vec>& out = img->texels[f];
         if (fi.compressed) {
             DecodeBlocks(d, fi.host, raw, out);
@@ -1085,7 +1097,7 @@ void Draw(const State& s, uint32_t prim, uint32_t start, uint32_t count, const u
         if (Format(d.format).depth) ti.shadow = d.format == 0x2C || d.format == 0x30 ? 2 : 1;
         Unit& u = mat.unit[i];
         const auto& ts = s.tss[size_t(i)];
-        u.img = FindImage(s.textures[size_t(i)]);
+        u.img = FindImage(s.textures[size_t(i)], s.palettes[size_t(i)]);
         u.address_u = ts[kTssAddressU];
         u.address_v = ts[kTssAddressV];
         u.mag = ti.shadow ? 1 : ts[kTssMagFilter];
@@ -1221,6 +1233,11 @@ void Draw(const State& s, uint32_t prim, uint32_t start, uint32_t count, const u
                  p(0)[0], p(0)[1], p(0)[2], p(0)[3], p(1)[0], p(1)[1], p(2)[0], p(2)[1], g_dbg_frags, s.vs_handle, s.vs != nullptr, s.vs ? s.vs->program.size() : 0, rt.data, [&] { TextureDesc d; return s.textures[0] && Describe(s.textures[0], d) ? d.data : 0u; }(),
                  [&] { const Pixel& t = Watch().trace; uint32_t v = 0; if (rt.ok && t.x >= 0 && uint32_t(t.x) < rt.w && uint32_t(t.y) < rt.h) std::memcpy(&v, rt.At(uint32_t(t.x), uint32_t(t.y)), 4); return v; }());
             LOGI("drawdbg %u cull rs %X front %X raw enable %X face %X front %X", draw, s.rs[kRsCullMode], s.rs[kRsFrontFace], s.simple[0x308 >> 2], s.simple[0x39C >> 2], s.simple[0x3A0 >> 2]);
+            for (int i = 0; i < 4; i++) {
+                TextureDesc d;
+                if (s.textures[size_t(i)] && Describe(s.textures[size_t(i)], d))
+                    LOGI("drawdbg %u tex%d %08X format %X %ux%u levels %u linear %d", draw, i, d.data, d.format, d.width, d.height, d.levels, d.linear);
+            }
             { std::string ps; char b[48]; for (size_t i = 0; i < v.size() && i < 8; i++) { std::snprintf(b, sizeof b, "(%.1f %.1f) ", v[i].pos[0], v[i].pos[1]); ps += b; } LOGI("drawdbg %u verts %s", draw, ps.c_str()); }
         }
     } dbglog{dbg, draw, verts, rt, s, program, left, top, right, bottom};
