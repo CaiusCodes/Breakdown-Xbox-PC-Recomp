@@ -100,6 +100,8 @@ bool InCode(uint32_t va);  // cpu/dispatch.cpp
 #endif
 
 namespace d3d {
+inline bool g_dump_on = false;  // breakdown-recomp debug: XBE_PUSHDUMP dumps methods after the first dropped EndPush
+
 
 namespace {
 
@@ -1433,9 +1435,20 @@ HLE_STDCALL(D3DDevice_DrawVerticesUP, 4) {
 
 // BeginPush(dwords) hands out room for raw hardware commands, EndPush(end) runs what the title wrote there:
 // a primitive between two begin/end writes with its vertices inline or as vertex data, other methods as simple states.
+// breakdown-recomp patch: while a push buffer records on this thread, the raw commands go into that buffer, in order
+// with the captured calls, and run when it is replayed; recorded state calls have not happened yet, so running the
+// commands now would draw with the wrong state (Breakdown's full screen passes at 0x192560 rely on a captured
+// SetVertexShader for their vertex format)
+bool PushIntoRecording(X86Context& ctx);
+bool g_push_recorded = false;
 HLE_STDCALL(D3DDevice_BeginPush, 1) {
     std::lock_guard<std::recursive_mutex> lock(g_lock);
+    if (PushIntoRecording(ctx)) {
+        g_push_recorded = true;
+        return Dev(kDevPush);
+    }
     g_push_begin = ScratchPush(a[0] * 4);
+    if (std::getenv("XBE_PUSHDUMP")) LOG_FIRST(16, "d3d: BeginPush %u dwords from %08X", a[0], R32(ctx.esp));
     return g_push_begin;
 }
 
@@ -1445,7 +1458,13 @@ static void DrawInline(uint32_t prim, const std::vector<uint32_t>& vertices) {
     uint32_t stride = VertexBytes();
     uint32_t bytes = uint32_t(vertices.size()) * 4;
     if (stride && bytes % stride == 0) DrawUp(prim, bytes / stride, vertices.data(), stride);
-    else LOG_FIRST(8, "d3d: EndPush primitive %u dropped, %u bytes of vertices of %u (vertex shader %08X)", prim, bytes,
+    else if (std::getenv("XBE_PUSHDUMP")) {
+        static int n = 0;
+        g_dump_on = true;
+        if (n++ < 4)
+            for (size_t i = 0; i < vertices.size(); i++) LOGI("d3d: dropped vertex word %zu %08X", i, vertices[i]);
+    }
+    if (!(stride && bytes % stride == 0)) LOG_FIRST(8, "d3d: EndPush primitive %u dropped, %u bytes of vertices of %u (vertex shader %08X)", prim, bytes,
                    stride, g_state.vs_handle);
 }
 
@@ -1465,9 +1484,10 @@ static void RunCommands(uint32_t begin, uint32_t end) {
         }
         for (uint32_t i = 0; i < n; i++, p += 4) {
             uint32_t m = head & 0x40000000 ? method : method + i * 4, v = R32(p);
-            static const bool dump = std::getenv("XBE_PUSHDUMP") != nullptr;
             static int dumped = 0;
-            if (dump && dumped < 400) {
+            static const bool fmt_dump = std::getenv("XBE_FMTDUMP") != nullptr;
+            if (fmt_dump && m >= 0x1760 && m < 0x17A0) LOGI("d3d: format method %04X = %08X", m, v);
+            if (g_dump_on && dumped < 400) {
                 dumped++;
                 LOGI("d3d: pushed %04X = %08X", m, v);
             }
@@ -1490,6 +1510,11 @@ static void RunCommands(uint32_t begin, uint32_t end) {
 
 HLE_STDCALL(D3DDevice_EndPush, 1) {
     std::lock_guard<std::recursive_mutex> lock(g_lock);
+    if (g_push_recorded) {
+        g_push_recorded = false;
+        SetDev(kDevPush, a[0]);
+        return a[0];
+    }
     RunCommands(g_push_begin, a[0]);
     g_push_begin = 0;
     ScratchPush();
@@ -1518,6 +1543,9 @@ std::unordered_map<uint32_t, std::vector<uint32_t>> g_captured_of;  // push buff
 uint32_t g_recording = 0, g_rec_thread = 0;
 uint32_t g_saved_push = 0, g_saved_threshold = 0;
 bool g_replaying = false;
+}  // namespace
+bool PushIntoRecording(X86Context& ctx) { return g_recording && !g_replaying && ctx.thread_handle == g_rec_thread; }
+namespace {
 
 // API argument data a captured call points at: (argument location, bytes, count argument location or -1, count unit)
 struct PtrArg { int8_t loc; uint32_t bytes; int8_t count_loc; };

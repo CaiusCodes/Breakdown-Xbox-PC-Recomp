@@ -1196,9 +1196,10 @@ void Draw(const State& s, uint32_t prim, uint32_t start, uint32_t count, const u
         ~DbgLog() {
             if (!on) return;
             auto p = [&](size_t i) { return i < v.size() ? v[i].pos : Vec{}; };
-            LOGI("drawdbg %u rt %ux%u ok%d vp %u,%u %ux%u clip %d,%d-%d,%d prog%d n%zu p0 %.1f %.1f %.3f %.3f p1 %.1f %.1f p2 %.1f %.1f frags %u vs %08X obj%d prog %zu rtdata %08X tex0data %08X",
-                 draw, rt.w, rt.h, rt.ok, s.viewport.x, s.viewport.y, s.viewport.w, s.viewport.h, l, t, r, b, program, v.size(),
-                 p(0)[0], p(0)[1], p(0)[2], p(0)[3], p(1)[0], p(1)[1], p(2)[0], p(2)[1], g_dbg_frags, s.vs_handle, s.vs != nullptr, s.vs ? s.vs->program.size() : 0, rt.data, [&] { TextureDesc d; return s.textures[0] && Describe(s.textures[0], d) ? d.data : 0u; }());
+            LOGI("drawdbg %u rt %ux%u f%X ok%d vp %u,%u %ux%u clip %d,%d-%d,%d prog%d n%zu p0 %.1f %.1f %.3f %.3f p1 %.1f %.1f p2 %.1f %.1f frags %u vs %08X obj%d prog %zu rtdata %08X tex0data %08X px %08X",
+                 draw, rt.w, rt.h, rt.format, rt.ok, s.viewport.x, s.viewport.y, s.viewport.w, s.viewport.h, l, t, r, b, program, v.size(),
+                 p(0)[0], p(0)[1], p(0)[2], p(0)[3], p(1)[0], p(1)[1], p(2)[0], p(2)[1], g_dbg_frags, s.vs_handle, s.vs != nullptr, s.vs ? s.vs->program.size() : 0, rt.data, [&] { TextureDesc d; return s.textures[0] && Describe(s.textures[0], d) ? d.data : 0u; }(),
+                 [&] { const Pixel& t = Watch().trace; uint32_t v = 0; if (rt.ok && t.x >= 0 && uint32_t(t.x) < rt.w && uint32_t(t.y) < rt.h) std::memcpy(&v, rt.At(uint32_t(t.x), uint32_t(t.y)), 4); return v; }());
         }
     } dbglog{dbg, draw, verts, rt, s, program, left, top, right, bottom};
     for (size_t ti = 0; ti + 2 < as.indices.size(); ti += 3) {
