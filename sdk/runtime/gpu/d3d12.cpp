@@ -29,6 +29,7 @@
 #include <backends/imgui_impl_dx12.h>
 #include <backends/imgui_impl_win32.h>
 
+#include "app/overlay.h"  // breakdown-recomp patch
 #include "app/app.h"
 #include "core/diag.h"
 #include "core/log.h"
@@ -3246,6 +3247,7 @@ void D3D12Backend::RenderUi() {
     ImGui_ImplDX12_NewFrame();
     ImGui_ImplWin32_NewFrame();
     ImGui::NewFrame();
+    app::DrawOverlay();  // breakdown-recomp patch: FPS counter, diagnostics, settings menu
     if (app::kGame.ui) app::kGame.ui(fps_);
     ImGui::Render();
     ID3D12DescriptorHeap* uh[] = {ui_heap_.Get()};

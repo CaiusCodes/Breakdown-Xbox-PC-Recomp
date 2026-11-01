@@ -18,6 +18,7 @@
 #include <unordered_set>
 
 #include "app/app.h"
+#include "core/frame_stats.h"  // breakdown-recomp patch
 #include "core/diag.h"
 #include "gpu/backend.h"
 #include "gpu/shaders.h"
@@ -338,8 +339,13 @@ void VerticalBlank(X86Context& ctx) {
     uint32_t info = mem::AllocSystem(12), shown = 0;
     auto next = clock::now();
     for (;;) {
-        next = std::max(next + std::chrono::microseconds(16667), clock::now());
-        std::this_thread::sleep_until(next);
+        // breakdown-recomp patch: on the display's own blanks where they fit (app/vblank.cpp), else the timer
+        if (app::WaitDisplayVBlank()) {
+            next = clock::now();
+        } else {
+            next = std::max(next + std::chrono::microseconds(16667), clock::now());
+            std::this_thread::sleep_until(next);
+        }
         uint32_t count = Dev(XDK_CDevice_VBlankCount) + 1, swaps = Dev(kDevSwapCount);
         SetDev(XDK_CDevice_VBlankCount, count);
         ObjectRef event = FromPointer(kDevice + XDK_CDevice_VBlankEvent);
@@ -643,8 +649,29 @@ HLE_STDCALL(D3DDevice_Swap, 1) {
         }
     }
     Walk(Dev(kDevPush));  // reports asked for at the end of the frame
-    if (g_backend) g_backend->Present(SurfaceOf(g_buffers[1]));
-    app::Pace();
+    // breakdown-recomp patch: frame timing for the FPS counter, diagnostics and the perf log
+    {
+        using clock = std::chrono::steady_clock;
+        auto t0 = clock::now();
+        if (g_backend) g_backend->Present(SurfaceOf(g_buffers[1]));
+        auto t1 = clock::now();
+        framestats::Title().Present(uint32_t(std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count()));
+        app::Pace();
+        framestats::Title().Paced(
+            uint32_t(std::chrono::duration_cast<std::chrono::microseconds>(clock::now() - t1).count()));
+        static auto next_log = clock::now() + std::chrono::seconds(10);
+        if ((app::Get().diagnostics_log || diag::Perf()) && clock::now() >= next_log) {
+            next_log = clock::now() + std::chrono::seconds(10);
+            static uint64_t logged = 0;  // the frames since the last line
+            uint64_t count = framestats::Title().Count();
+            framestats::Summary f = framestats::Title().Summarize(std::min<uint64_t>(count - logged, framestats::kCapacity));
+            logged = count;
+            LOGI("frames: %u at %.2f fps (%.2f ms), 1%% low %.2f fps, p99 %.2f ms, max %.2f ms, %u stalls, jitter "
+                 "%.2f ms, present %.2f ms, limiter %.2f ms",
+                 f.frames, f.avg_fps, f.avg_ms, f.low1_fps, f.p99_ms, f.max_ms, f.stalls, f.jitter_ms, f.present_ms,
+                 f.pace_ms);
+        }
+    }
     // like the XDK, the surfaces stay put and their memory rotates: titles keep back buffer pointers and copy its data
     uint32_t last = g_buffers[g_buffer_count - 1], data = R32(last + 4), lk = R32(last + 8);
     for (uint32_t i = g_buffer_count - 1; i > 0; i--) {

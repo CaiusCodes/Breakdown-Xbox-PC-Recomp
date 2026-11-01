@@ -110,6 +110,12 @@ Pad Poll(int port) {
         }
     }
     if (app::kGame.pad) app::kGame.pad(port, p);
+    // breakdown-recomp patch: the PC settings menu has the controls; the pad stays connected, idle
+    if (app::MenuOpen()) {
+        bool connected = p.connected;
+        p = Pad{};
+        p.connected = connected;
+    }
     return p;
 }
 

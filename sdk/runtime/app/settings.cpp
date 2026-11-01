@@ -54,6 +54,11 @@ void Load() {
     s.dump_textures = t["dump_textures"].value_or(s.dump_textures);
     s.texture_dump_format = std::min(t["texture_dump_format"].value_or(s.texture_dump_format), 1u);
     s.join_ip = t["join_ip"].value_or(s.join_ip);
+    // breakdown-recomp patch
+    s.render_scale = std::min(t["render_scale"].value_or(s.render_scale), kMaxRenderScale);
+    s.perf_overlay = std::min(t["perf_overlay"].value_or(s.perf_overlay), 2u);
+    s.diagnostics_log = t["diagnostics_log"].value_or(s.diagnostics_log);
+    s.vblank_sync = std::min(t["vblank_sync"].value_or(s.vblank_sync), 1u);
     for (const Option& o : kGame.options) {
         if (o.flag) *o.flag = t[o.key].value_or(*o.flag);
         else *o.value = t[o.key].value_or(*o.value);
@@ -75,7 +80,12 @@ toml::table Table() {
                   {"custom_textures", s.custom_textures},
                   {"dump_textures", s.dump_textures},
                   {"texture_dump_format", int64_t(s.texture_dump_format)},
-                  {"join_ip", s.join_ip}};
+                  {"join_ip", s.join_ip},
+                  // breakdown-recomp patch
+                  {"render_scale", int64_t(s.render_scale)},
+                  {"perf_overlay", int64_t(s.perf_overlay)},
+                  {"diagnostics_log", s.diagnostics_log},
+                  {"vblank_sync", int64_t(s.vblank_sync)}};
     for (const Option& o : kGame.options) {
         if (o.flag) t.insert(o.key, *o.flag);
         else t.insert(o.key, int64_t(*o.value));
@@ -153,6 +163,8 @@ Mode CachedOutput() {
 }
 
 float RenderScale(uint32_t guest_height) {
+    // breakdown-recomp patch: an integer multiple of the title's own resolution
+    if (uint32_t n = Get().render_scale) return float(std::min(n, kMaxRenderScale));
     float h = CachedOutput().height * (Get().render_percent / 100.0f);
     return guest_height ? std::max(h / guest_height, 0.1f) : 1.0f;
 }

@@ -27,7 +27,19 @@ struct Settings {
     bool dump_textures = false;      // each texture once into textures\dumps\ beside the exe
     uint32_t texture_dump_format = 0;  // 0 PNG, 1 DDS
     std::string join_ip;                   // co-op: a host past the LAN the system link search also asks
+    // breakdown-recomp patch: PC settings shared by every title
+    uint32_t render_scale = 0;       // 0: render_percent of the output height; N: N times the title's own height
+    uint32_t perf_overlay = 0;       // 0 off, 1 FPS counter, 2 FPS counter and frame timing diagnostics
+    bool diagnostics_log = false;    // a frame timing summary in the log every 10 seconds
+    uint32_t vblank_sync = 0;        // 0: the console's blank follows the display's where it can (vblank.cpp); 1: timer
 };
+inline constexpr uint32_t kMaxRenderScale = 4;
+// breakdown-recomp patch: the PC settings menu (overlay.cpp) is open: the title gets no pad input
+bool MenuOpen();
+// breakdown-recomp patch: the console's vertical blank on the display's own (vblank.cpp); false: use the timer
+bool WaitDisplayVBlank();
+double DisplayHz();   // measured, 0 before
+int VBlankEvery();    // display blanks per console blank, 0 on the timer
 
 Settings& Get();
 void Load();

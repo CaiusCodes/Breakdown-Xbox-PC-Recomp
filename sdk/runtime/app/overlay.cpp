@@ -1,0 +1,265 @@
+// breakdown-recomp patch: the PC overlay every title gets: FPS counter, frame timing diagnostics and the settings
+// menu (F1). Only settings the runtime applies are offered; each applies at once and is saved to the settings file.
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <psapi.h>
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <imgui.h>
+
+#include "app/app.h"
+#include "app/overlay.h"
+#include "core/frame_stats.h"
+#include "core/log.h"
+
+#pragma comment(lib, "psapi.lib")
+
+namespace app {
+
+namespace {
+
+std::atomic<bool> g_menu{false};
+
+struct Resolution {
+    uint32_t w, h;
+    bool operator==(const Resolution&) const = default;
+};
+
+// the window's monitor's modes, largest first, 640x480 and up
+std::vector<Resolution> Resolutions() {
+    MONITORINFOEXW mi{};
+    mi.cbSize = sizeof(mi);
+    GetMonitorInfoW(MonitorFromWindow(static_cast<HWND>(Window()), MONITOR_DEFAULTTOPRIMARY), &mi);
+    std::vector<Resolution> out;
+    DEVMODEW dm{};
+    dm.dmSize = sizeof(dm);
+    for (DWORD i = 0; EnumDisplaySettingsW(mi.szDevice, i, &dm); i++) {
+        Resolution r{dm.dmPelsWidth, dm.dmPelsHeight};
+        if (r.w >= 640 && r.h >= 480 && std::find(out.begin(), out.end(), r) == out.end()) out.push_back(r);
+    }
+    std::sort(out.begin(), out.end(), [](const Resolution& a, const Resolution& b) {
+        return a.w != b.w ? a.w > b.w : a.h > b.h;
+    });
+    return out;
+}
+
+uint32_t RefreshHz() {
+    MONITORINFOEXW mi{};
+    mi.cbSize = sizeof(mi);
+    DEVMODEW dm{};
+    dm.dmSize = sizeof(dm);
+    if (GetMonitorInfoW(MonitorFromWindow(static_cast<HWND>(Window()), MONITOR_DEFAULTTOPRIMARY), &mi) &&
+        EnumDisplaySettingsW(mi.szDevice, ENUM_CURRENT_SETTINGS, &dm))
+        return dm.dmDisplayFrequency;
+    return 0;
+}
+
+// process CPU use as a share of the whole machine, and memory, sampled twice a second
+struct ProcessUse {
+    double cpu_percent = 0;  // of all logical processors
+    double cpu_cores = 0;    // the same as busy cores
+    double working_mb = 0, private_mb = 0;
+};
+ProcessUse SampleProcess() {
+    static ProcessUse use;
+    static ULONGLONG last_wall = 0, last_cpu = 0;
+    static auto next = std::chrono::steady_clock::now();
+    auto now = std::chrono::steady_clock::now();
+    if (now < next) return use;
+    next = now + std::chrono::milliseconds(500);
+    FILETIME c, e, k, u, wall;
+    GetSystemTimeAsFileTime(&wall);
+    if (GetProcessTimes(GetCurrentProcess(), &c, &e, &k, &u)) {
+        auto q = [](FILETIME f) { return (ULONGLONG(f.dwHighDateTime) << 32) | f.dwLowDateTime; };
+        ULONGLONG cpu = q(k) + q(u), w = q(wall);
+        if (last_wall && w > last_wall) {
+            SYSTEM_INFO si;
+            GetSystemInfo(&si);
+            use.cpu_cores = double(cpu - last_cpu) / double(w - last_wall);
+            use.cpu_percent = 100.0 * use.cpu_cores / std::max<DWORD>(si.dwNumberOfProcessors, 1);
+        }
+        last_wall = w;
+        last_cpu = cpu;
+    }
+    PROCESS_MEMORY_COUNTERS_EX pm{};
+    pm.cb = sizeof(pm);
+    if (GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&pm), sizeof(pm))) {
+        use.working_mb = pm.WorkingSetSize / 1048576.0;
+        use.private_mb = pm.PrivateUsage / 1048576.0;
+    }
+    return use;
+}
+
+void Changed(bool display = false) {
+    Save();
+    if (display) ApplyDisplay();
+}
+
+// a combo over (label, value) pairs; true when the value changed
+template <typename T>
+bool Choice(const char* label, T& value, const std::vector<std::pair<std::string, T>>& items) {
+    std::string preview = "Custom";
+    for (auto& [name, v] : items)
+        if (v == value) preview = name;
+    bool changed = false;
+    if (ImGui::BeginCombo(label, preview.c_str())) {
+        for (auto& [name, v] : items) {
+            bool sel = v == value;
+            if (ImGui::Selectable(name.c_str(), sel) && !sel) {
+                value = v;
+                changed = true;
+            }
+            if (sel) ImGui::SetItemDefaultFocus();
+        }
+        ImGui::EndCombo();
+    }
+    return changed;
+}
+
+void FpsCounter(bool detailed) {
+    framestats::Summary s = framestats::Title().Summarize(120);
+    ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+                             ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
+                             ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs;
+    ImGui::SetNextWindowPos(ImVec2(8, 8), ImGuiCond_Always);
+    ImGui::SetNextWindowBgAlpha(0.45f);
+    if (!ImGui::Begin("##fps", nullptr, flags)) {
+        ImGui::End();
+        return;
+    }
+    ImGui::Text("%.0f FPS  %.1f ms", s.avg_fps, s.avg_ms);
+    if (detailed) {
+        framestats::Summary l = framestats::Title().Summarize();  // the whole history, about 17-34 s
+        ProcessUse p = SampleProcess();
+        ImGui::Separator();
+        ImGui::Text("1%% low %.1f FPS   p99 %.1f ms   max %.1f ms", l.low1_fps, l.p99_ms, l.max_ms);
+        ImGui::Text("stalls %u of %u frames   jitter %.2f ms", l.stalls, l.frames, l.jitter_ms);
+        ImGui::Text("present %.2f ms   limiter %.2f ms", s.present_ms, s.pace_ms);
+        static float graph[240];
+        size_t n = framestats::Title().Intervals(graph, 240);
+        ImGui::PlotLines("##ft", graph, int(n), 0, "frame time (ms), last 240 frames", 0.0f, 50.0f, ImVec2(320, 60));
+        ImGui::Text("CPU %.1f%% (%.2f cores)   memory %.0f MB (private %.0f MB)", p.cpu_percent, p.cpu_cores,
+                    p.working_mb, p.private_mb);
+        Mode out = Output();
+        float scale = RenderScale(480);
+        ImGui::Text("output %ux%u @ %u Hz  vsync %s  render %.0fx%.0f", out.width, out.height, RefreshHz(),
+                    Get().vsync ? "on" : "off", 640 * scale, 480 * scale);
+    }
+    ImGui::End();
+}
+
+void Menu() {
+    Settings& s = Get();
+    ImGuiIO& io = ImGui::GetIO();
+    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Appearing,
+                            ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(560, 0), ImGuiCond_Appearing);
+    bool open = true;
+    std::string title = "Settings";
+    if (ImGui::Begin(title.c_str(), &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) {
+        ImGui::PushItemWidth(260);
+        if (ImGui::CollapsingHeader("Display", ImGuiTreeNodeFlags_DefaultOpen)) {
+            if (Choice<DisplayMode>("Display mode", s.display_mode,
+                                    {{"Fullscreen", DisplayMode::Fullscreen},
+                                     {"Borderless", DisplayMode::Borderless},
+                                     {"Windowed", DisplayMode::Windowed}}))
+                Changed(true);
+            static std::vector<Resolution> modes;
+            if (ImGui::IsWindowAppearing() || modes.empty()) modes = Resolutions();
+            std::vector<std::pair<std::string, Resolution>> res{{"Desktop", {0, 0}}};
+            for (auto& m : modes) res.push_back({std::to_string(m.w) + " x " + std::to_string(m.h), m});
+            Resolution cur{s.width, s.height};
+            if (Choice<Resolution>(s.display_mode == DisplayMode::Windowed ? "Window size" : "Resolution", cur, res)) {
+                s.width = cur.w;
+                s.height = cur.h;
+                Changed(true);
+            }
+            bool vsync = s.vsync;
+            if (ImGui::Checkbox("V-Sync", &vsync)) {
+                s.vsync = vsync;
+                Changed();
+            }
+            if (Choice<uint32_t>("Frame-rate limit", s.fps_cap,
+                                 {{"Off", 0}, {"Display refresh rate", kFpsCapRefresh}, {"30", 30}, {"60", 60},
+                                  {"120", 120}, {"144", 144}}))
+                Changed();
+            ImGui::TextDisabled("The game keeps its own speed (30 FPS in play, 60 in menus); the limit only caps it.");
+        }
+        if (ImGui::CollapsingHeader("Rendering", ImGuiTreeNodeFlags_DefaultOpen)) {
+            std::vector<std::pair<std::string, uint32_t>> scales{{"Auto (output resolution)", 0}};
+            for (uint32_t i = 1; i <= kMaxRenderScale; i++) {
+                char name[48];
+                std::snprintf(name, sizeof(name), "%ux (%ux%u)", i, 640 * i, 480 * i);
+                scales.push_back({name, i});
+            }
+            if (Choice<uint32_t>("Render scale", s.render_scale, scales)) {
+                if (!s.render_scale) s.render_percent = 100;
+                Changed();
+            }
+            if (Choice<uint32_t>("Anisotropic filtering", s.aniso,
+                                 {{"As the game asks", 0}, {"2x", 2}, {"4x", 4}, {"8x", 8}, {"16x", 16}}))
+                Changed();
+        }
+        if (ImGui::CollapsingHeader("Performance", ImGuiTreeNodeFlags_DefaultOpen)) {
+            if (Choice<uint32_t>("Performance overlay", s.perf_overlay,
+                                 {{"Off", 0}, {"FPS counter", 1}, {"FPS counter and diagnostics", 2}}))
+                Changed();
+            bool log = s.diagnostics_log;
+            if (ImGui::Checkbox("Frame timing in the log (every 10 s)", &log)) {
+                s.diagnostics_log = log;
+                Changed();
+            }
+        }
+        ImGui::Spacing();
+        if (ImGui::Button("Reset video settings")) {
+            Settings d;
+            s.display_mode = d.display_mode;
+            s.width = d.width;
+            s.height = d.height;
+            s.render_percent = d.render_percent;
+            s.render_scale = d.render_scale;
+            s.fps_cap = d.fps_cap;
+            s.vsync = d.vsync;
+            s.aniso = d.aniso;
+            s.perf_overlay = d.perf_overlay;
+            s.diagnostics_log = d.diagnostics_log;
+            Changed(true);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Close (F1)")) open = false;
+        ImGui::PopItemWidth();
+    }
+    ImGui::End();
+    if (!open) g_menu = false;
+}
+
+}  // namespace
+
+bool MenuOpen() { return g_menu.load(std::memory_order_relaxed); }
+void ToggleMenu() {
+    g_menu = !g_menu;
+    LOGI("settings menu %s", g_menu ? "opened" : "closed");
+}
+
+void DrawOverlay() {
+    ImGuiIO& io = ImGui::GetIO();
+    // readable from 720p to 4K
+    io.FontGlobalScale = std::clamp(io.DisplaySize.y / 720.0f, 1.0f, 3.0f);
+    io.MouseDrawCursor = false;
+    if (uint32_t o = Get().perf_overlay) FpsCounter(o >= 2);
+    if (g_menu) Menu();
+}
+
+}  // namespace app
