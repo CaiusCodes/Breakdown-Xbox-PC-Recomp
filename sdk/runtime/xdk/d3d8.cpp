@@ -1483,11 +1483,47 @@ static void DrawInline(uint32_t prim, const std::vector<uint32_t>& vertices) {
                    stride, g_state.vs_handle);
 }
 
+
+// breakdown-recomp patch: indexed and ranged draws pushed as raw commands between a begin and an end read the vertex
+// arrays the D3D state set up (the streams of the bound shader), as on the hardware: ARRAY_ELEMENT16 (0x1800, two
+// indices per dword), ARRAY_ELEMENT32 (0x1808), DRAW_ARRAYS (0x1810, start | (count - 1) << 24). Breakdown pushes
+// index pairs for strips this way.
+struct ArrayDraws {
+    std::vector<uint16_t> indices;
+    std::vector<std::pair<uint32_t, uint32_t>> ranges;
+    bool Add(uint32_t m, uint32_t v) {
+        if (m >= 0x1800 && m < 0x1808) {
+            indices.push_back(uint16_t(v));
+            indices.push_back(uint16_t(v >> 16));
+        } else if (m >= 0x1808 && m < 0x1810) {
+            if (v > 0xFFFF) LOG_FIRST(4, "d3d: pushed 32 bit index %u above 16 bits", v);
+            indices.push_back(uint16_t(v));
+        } else if (m >= 0x1810 && m < 0x1818) {
+            ranges.push_back({v & 0xFFFFFF, (v >> 24) + 1});
+        } else {
+            return false;
+        }
+        return true;
+    }
+    void Flush(uint32_t prim) {
+        if (prim && g_backend && (!indices.empty() || !ranges.empty())) {
+            SyncDeferred();
+            if (!indices.empty()) {
+                // the backend reads 16 bit indices from host memory for the draw's duration
+                g_backend->Draw(g_state, prim, 0, uint32_t(indices.size()), reinterpret_cast<const uint8_t*>(indices.data()));
+            }
+            for (auto [start, count] : ranges) g_backend->Draw(g_state, prim, start, count, nullptr);
+        }
+        indices.clear();
+        ranges.clear();
+    }
+};
 static void RunCommands(uint32_t begin, uint32_t end) {
     constexpr uint32_t kBeginEnd = 0x17FC, kInlineArray = 0x1818;
     // vertex array offsets and formats, then index elements and draw arrays up to the inline array
     constexpr uint32_t kArrayOffsets = 0x1720, kArrayFormatsEnd = 0x17A0, kArrayDraws = 0x1800;
     static std::vector<uint32_t> vertices;
+    static ArrayDraws arrays;
     uint32_t prim = 0;
     for (uint32_t p = begin; begin && p + 4 <= end;) {
         // count in bits 18 to 28, bit 30 keeps the method for every value
@@ -1511,11 +1547,13 @@ static void RunCommands(uint32_t begin, uint32_t end) {
                 if (prim) vertices.push_back(v);
             } else if (m == kBeginEnd) {
                 if (!v && prim) DrawInline(prim, vertices);
+                if (!v) arrays.Flush(prim);
                 prim = v;
                 vertices.clear();
                 ApplyImmediate(m, v);
+            } else if (prim && arrays.Add(m, v)) {
             } else if ((m >= kArrayOffsets && m < kArrayFormatsEnd) || (m >= kArrayDraws && m < kInlineArray)) {
-                LOG_FIRST(16, "d3d: pushed commands draw from vertex arrays (method %04X), which is not run", m);
+                LOG_FIRST(16, "d3d: pushed commands draw from vertex arrays (method %04X = %08X), which is not run", m, v);
             } else if (!ApplyConstant(m, v) && !ApplyImmediate(m, v) && m >> 2 < g_state.simple.size()) {
                 SetSimple(m, v);
             }
@@ -1668,6 +1706,7 @@ void Execute(X86Context& ctx, uint32_t begin, uint32_t stop) {
     constexpr uint32_t kBeginEnd = 0x17FC, kInlineArray = 0x1818;
     constexpr uint32_t kArrayOffsets = 0x1720, kArrayFormatsEnd = 0x17A0, kArrayDraws = 0x1800;
     static std::vector<uint32_t> vertices;
+    static ArrayDraws arrays;
     uint32_t prim = 0;
     uint32_t p = begin, steps = 0;
     while (p && p != stop) {
@@ -1704,11 +1743,13 @@ void Execute(X86Context& ctx, uint32_t begin, uint32_t stop) {
                 if (prim) vertices.push_back(v);
             } else if (m == kBeginEnd) {
                 if (!v && prim) DrawInline(prim, vertices);
+                if (!v) arrays.Flush(prim);
                 prim = v;
                 vertices.clear();
                 ApplyImmediate(m, v);
+            } else if (prim && arrays.Add(m, v)) {
             } else if ((m >= kArrayOffsets && m < kArrayFormatsEnd) || (m >= kArrayDraws && m < kInlineArray)) {
-                LOG_FIRST(16, "d3d: pushed commands draw from vertex arrays (method %04X), which is not run", m);
+                LOG_FIRST(16, "d3d: pushed commands draw from vertex arrays (method %04X = %08X), which is not run", m, v);
             } else if (!ApplyConstant(m, v) && !ApplyImmediate(m, v) && m >> 2 < g_state.simple.size()) {
                 SetSimple(m, v);
             }
