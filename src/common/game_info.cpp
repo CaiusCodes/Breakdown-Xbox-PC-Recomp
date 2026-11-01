@@ -18,11 +18,11 @@ const gameimport::Profile kProfile = [] {
                   "stream/voice.sth",      "stream/voice.stw",       "stream/se.sth",
                   "stream/se.stw",         "romdata/common/base.pak", "romdata/common/title.pak",
                   "romdata/common/usa.pak", "romdata/common/d2d.bin", "romdata/common/dsstdfx.bin",
-                  "romdata/movie/dolby.xmv"};
-    // every area the game loads (24 folders on the disc)
+                  "romdata/movie/dolby.xmv", "romdata/area/vsn"};  // vsn: a 92-byte file, not an area
+    // every area the game loads (23 folders on the disc)
     for (const char* a : {"axis", "bettou", "ending", "extra_back", "future", "future2", "gesui", "hill", "hill2",
                           "hon_hon", "hon_under", "kyodo1", "labo1", "labo2", "opening", "park", "park2", "park3",
-                          "plant", "shaft", "silo", "silo2", "tunnel2", "vsn"})
+                          "plant", "shaft", "silo", "silo2", "tunnel2"})
         p.required_dirs.push_back(std::string("romdata/area/") + a);
     p.required_dirs.push_back("romdata/extras");
     return p;

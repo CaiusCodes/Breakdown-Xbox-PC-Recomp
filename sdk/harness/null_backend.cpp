@@ -91,7 +91,7 @@ public:
         last_draws_ = draws_;
         // breakdown-recomp patch: REF_FROM=F draws every frame from F (for effects that read the last frame), still saving every REF
         static const long every_save = harness::Env("REF");
-        if (drawing_ && !snap_ && every_save && frames_ % every_save == 0)
+        if (drawing_ && !snap_ && every_save && frames_ % every_save == 0 && long(frames_) >= harness::Env("REF_AFTER"))
             reference::WriteTga(front, File("cap/ref_%05llu.tga", frames_).c_str());
         // snap asks for the next two frames drawn
         std::string snap = (app::ExeDir() / "snap").string();
@@ -108,7 +108,10 @@ public:
         }
         static const long every = harness::Env("REF"), cap = harness::Env("CAP");
         static const long from = harness::Env("REF_FROM");
-        drawing_ = snap_ || (every && (frames_ + 1) % every == 0) || (from && long(frames_ + 1) >= from);
+        // breakdown-recomp patch: REF_AFTER=F saves the REF frames only from frame F on
+        static const long after = harness::Env("REF_AFTER");
+        drawing_ = snap_ || (every && long(frames_ + 1) >= after && (frames_ + 1) % every == 0) ||
+                   (from && long(frames_ + 1) >= from);
         if (drawing_) reference::BeginFrame();
         harness::g_frames = frames_ + 1;
         DumpMemory(frames_);
