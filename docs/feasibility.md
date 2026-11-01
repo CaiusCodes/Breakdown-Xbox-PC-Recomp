@@ -1,6 +1,6 @@
 # Feasibility: native Windows x64 static recompilation of Breakdown (Xbox, 2004)
 
-Status: **research complete, game files not yet supplied.** Nothing about Breakdown's own executable is verified yet.
+Status (2026-11-01): **feasible, demonstrated.** Breakdown recompiles, links, boots and renders its movies, title and main menu natively (Linux harness; Windows D3D12 confirmed up to the menu). The table below is kept for history with answers filled in.
 
 ## Short answer
 
@@ -8,10 +8,10 @@ Static recompilation of original Xbox titles to native Windows x64 is now demons
 
 | Question | Why it matters | Status |
 |---|---|---|
-| XDK build of the linked libraries | TGP SDK has signatures only for 4831 and 5849 | Unknown |
-| D3D8 API vs raw pushbuffer use | HLE renderer vs pushbuffer executor | Unknown |
-| Movie codec (Bink, XMV, WMV) | TGP SDK has Bink HLE only | Unknown |
-| Code size, thread count, demand-loaded sections | Effort and risk | Unknown |
+| XDK build of the linked libraries | TGP SDK has signatures only for 4831 and 5849 | **5659**; 5849 signatures matched with validation |
+| D3D8 API vs raw pushbuffer use | HLE renderer vs pushbuffer executor | **Both**: D3D8 API recorded into push buffers plus raw BeginPush commands; handled by a capture/replay patch |
+| Movie codec (Bink, XMV, WMV) | TGP SDK has Bink HLE only | **XMV**, runs as recompiled library code, no HLE needed |
+| Code size, thread count, demand-loaded sections | Effort and risk | 1.7 MB .text, 13,050 functions, no demand-loaded code |
 | Self-modifying or generated code | Would break static recompilation | Unlikely (hypothesis: title runs under Xbox One backward compatibility, itself a recompiler) |
 
 ## Plan

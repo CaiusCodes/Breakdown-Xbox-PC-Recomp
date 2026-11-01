@@ -62,5 +62,14 @@ Gaps in the TGP SDK that this project will likely have to fill (to be confirmed 
 - **parkerallan/doa3-recomp**: DOA3 on xboxrecomp, claims all modes playable (README, not verified).
 - **MrMilenko/OXDK**: open Xbox development kit, not a recompiler.
 - **Cxbx-Reloaded / xemu**: emulators; behavioural references only. xemu is the comparison target for Phase 4.
-- **XbSymbolDatabase**: XDK symbol scanner, candidate tool for bootstrapping TGP signatures. Not yet built here (blocked pending your OK, see progress.md).
+- **XbSymbolDatabase**: XDK symbol scanner. Built locally with the user's OK and used as an analysis tool only (not linked into the runtime); MIT.
 - Microsoft's Xbox One backward-compatibility layer (Fission) runs Breakdown, which is weak evidence the title has no pathological self-modifying code, since that layer is also a recompiler. Hypothesis only.
+
+## Breakdown outcome (2026-11-01)
+
+The TGP SDK choice held up. What Breakdown needed beyond it:
+
+- **XDK 5659.** The 5849 signatures matched with validation, plus 11 hand-checked symbols.
+- **Push buffers.** Breakdown records D3D API calls into push buffers and chains them with jumps it writes itself. TGP's HLE renderer has no push buffer executor, so a capture/replay layer was added. This is the case where xboxrecomp's NV2A executor would have helped. The HLE route still got there with a contained patch.
+- **XMV.** The movies are XMV, not Bink. They needed no HLE, because the statically linked XMV library recompiles and runs as ordinary code.
+- **Raw NV2A state.** The game writes NV2A state directly (current vertex attributes), so the HLE layer had to model that hardware detail.
