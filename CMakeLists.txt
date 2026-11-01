@@ -1,4 +1,4 @@
-# Game Title (original Xbox), statically recompiled
+# Breakdown (original Xbox), statically recompiled
 
 cmake_minimum_required(VERSION 3.25)
 project(game LANGUAGES C CXX)
@@ -36,4 +36,5 @@ if(NOT GAME_PARTITIONS)
 endif()
 
 # target name = GAME_EXE in build.bat, xbe = GAME_XBE
-add_xbe_image(Game default.xbe game.toml ${GAME_PARTITIONS} game)
+# breakdown-recomp: target must match library = "Breakdown.dll" in game.toml, and main.toml pulls in breakdown.toml
+add_xbe_image(Breakdown default.xbe main.toml ${GAME_PARTITIONS} game)

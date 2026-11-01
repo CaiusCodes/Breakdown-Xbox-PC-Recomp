@@ -1,15 +1,20 @@
 #include "app/app.h"
+#include "core/input.h"
+
+namespace breakdown {
+void KeyboardPad(int port, input::Pad& pad);
+}
 
 // what the runtime asks of the game; strings must be set, hooks may stay null
 const app::GameInfo app::kGame = {
-    .title = L"Game Title",               // window and splash
-    .short_title = L"Game",               // message boxes
-    .name = L"Game",                      // window classes, crash dumps, handover event
-    .log = "game",                        // log file prefix
+    .title = L"Breakdown",                // window and splash
+    .short_title = L"Breakdown",              // message boxes
+    .name = L"Breakdown",                    // window classes, crash dumps, handover event
+    .log = "breakdown",                       // log file prefix
     .settings = "settings.toml",          // settings file beside the exe
     .splash = L"splash",                  // optional splash.png or splash.bmp beside the exe
     .missing = L"Put the game in the assets folder: its disc image (.iso), or default.xbe with its folders beside it.",
-    .images = {{"default.xbe", "Game"}},  // each recompiled xbe and its exe, for title launches
+    .images = {{"default.xbe", "Breakdown"}},  // breakdown-recomp: exe/DLL name; each recompiled xbe and its exe, for title launches
     .options = {},                        // game settings kept in the settings file
     .load = nullptr,                      // reads more from the settings file's toml::table
     .save = nullptr,                      // writes more into it
@@ -18,6 +23,6 @@ const app::GameInfo app::kGame = {
     .window = nullptr,                    // the game window is up
     .message = nullptr,                   // window messages first; true takes one
     .ui = nullptr,                        // ImGui drawing each frame
-    .pad = nullptr,                       // changes a polled pad
+    .pad = breakdown::KeyboardPad,        // keyboard as pad 1 (src/common/keyboard_pad.cpp)
     .rumble = nullptr,                    // changes a rumble before it is set
 };

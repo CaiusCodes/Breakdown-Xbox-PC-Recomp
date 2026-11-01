@@ -965,6 +965,7 @@ const Probes& Watch() {
 }
 
 uint32_t g_draws = 0;  // this frame's
+uint32_t g_dbg_frags = 0;
 
 // triangles
 
@@ -1186,6 +1187,20 @@ void Draw(const State& s, uint32_t prim, uint32_t start, uint32_t count, const u
     bool watched = probes.Watched(rt);
 
     const float near_w = 1e-6f;
+    // breakdown-recomp patch: DRAWDBG=1 logs each draw's screen-space corners and fragments (debug only)
+    static const bool dbg = std::getenv("DRAWDBG") != nullptr;
+    g_dbg_frags = 0;
+    struct DbgLog {
+        bool on; uint32_t draw; const std::vector<Shaded>& v; const Plane& rt; const State& s; bool program;
+        int l, t, r, b;
+        ~DbgLog() {
+            if (!on) return;
+            auto p = [&](size_t i) { return i < v.size() ? v[i].pos : Vec{}; };
+            LOGI("drawdbg %u rt %ux%u ok%d vp %u,%u %ux%u clip %d,%d-%d,%d prog%d n%zu p0 %.1f %.1f %.3f %.3f p1 %.1f %.1f p2 %.1f %.1f frags %u vs %08X obj%d prog %zu rtdata %08X tex0data %08X",
+                 draw, rt.w, rt.h, rt.ok, s.viewport.x, s.viewport.y, s.viewport.w, s.viewport.h, l, t, r, b, program, v.size(),
+                 p(0)[0], p(0)[1], p(0)[2], p(0)[3], p(1)[0], p(1)[1], p(2)[0], p(2)[1], g_dbg_frags, s.vs_handle, s.vs != nullptr, s.vs ? s.vs->program.size() : 0, rt.data, [&] { TextureDesc d; return s.textures[0] && Describe(s.textures[0], d) ? d.data : 0u; }());
+        }
+    } dbglog{dbg, draw, verts, rt, s, program, left, top, right, bottom};
     for (size_t ti = 0; ti + 2 < as.indices.size(); ti += 3) {
         Clip tri[3];
         for (int i = 0; i < 3; i++) {
@@ -1261,6 +1276,7 @@ void Draw(const State& s, uint32_t prim, uint32_t start, uint32_t count, const u
                     bool keep = mat.key.programmable ? Combiners{mat, frag}.Shade(col) : ShadeStages(mat, frag, col);
                     if (!keep) continue;
                     if (atest && !Passes(afunc, uint32_t(int(std::lround(Sat(col[3]) * 255))), aref)) continue;
+                    g_dbg_frags++;
                     uint32_t oz = 0, os = 0, zi = uint32_t(std::floor(z));
                     if (zs.ok) zs.LoadDepth(uint32_t(x), uint32_t(y), oz, os);
                     auto stencil_op = [&](uint32_t op) { return (os & ~swmask) | (StencilResult(op, os, sref) & swmask); };

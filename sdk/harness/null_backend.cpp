@@ -46,7 +46,10 @@ public:
         }
         if (draws_ == last_draws_) empty_++;
         last_draws_ = draws_;
-        if (drawing_ && !snap_) reference::WriteTga(front, File("cap/ref_%05llu.tga", frames_).c_str());
+        // breakdown-recomp patch: REF_FROM=F draws every frame from F (for effects that read the last frame), still saving every REF
+        static const long every_save = harness::Env("REF");
+        if (drawing_ && !snap_ && every_save && frames_ % every_save == 0)
+            reference::WriteTga(front, File("cap/ref_%05llu.tga", frames_).c_str());
         // snap asks for the next two frames drawn
         std::string snap = (app::ExeDir() / "snap").string();
         if (snap_ == 2) {
@@ -61,7 +64,8 @@ public:
             snap_ = 1;
         }
         static const long every = harness::Env("REF"), cap = harness::Env("CAP");
-        drawing_ = snap_ || (every && (frames_ + 1) % every == 0);
+        static const long from = harness::Env("REF_FROM");
+        drawing_ = snap_ || (every && (frames_ + 1) % every == 0) || (from && long(frames_ + 1) >= from);
         if (drawing_) reference::BeginFrame();
         harness::g_frames = frames_ + 1;
         if (++frames_ % 60 == 0) LOGI("renderer: frame %llu, %llu draws, %llu empty frames", frames_, draws_, empty_);
