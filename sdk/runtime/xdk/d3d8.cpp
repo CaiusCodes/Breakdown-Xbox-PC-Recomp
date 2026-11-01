@@ -1284,6 +1284,17 @@ namespace d3d {
 namespace {
 uint32_t g_im_prim = 0, g_im_mask = 0;  // open primitive, slots it wrote
 float g_im_attr[64];                    // 16 slots of x y z w
+// breakdown-recomp patch: current attribute values start as diffuse white, others (0, 0, 0, 1), mirrored into the
+// constants a program reads them from (gpu::State::vsc 192 to 207)
+struct ImAttrInit {
+    ImAttrInit() {
+        for (int r = 0; r < 16; r++) {
+            float d[4] = {r == 3 ? 1.f : 0.f, r == 3 ? 1.f : 0.f, r == 3 ? 1.f : 0.f, 1.f};
+            std::memcpy(g_im_attr + r * 4, d, 16);
+            std::memcpy(g_state.vsc[size_t(192 + r)].data(), d, 16);
+        }
+    }
+} g_im_attr_init;
 std::vector<float> g_im_vertices;       // every slot per vertex
 
 // visibility tests: depth passing pixels are counted while enabled, a report gets the count since the clear,
@@ -1371,6 +1382,10 @@ bool ApplyImmediate(uint32_t m, uint32_t v) {
         a[(m - 0x1518) / 4] = f;
     } else {
         return false;
+    }
+    {
+        size_t slot = size_t(a - g_im_attr) / 4;
+        std::memcpy(g_state.vsc[192 + slot].data(), a, 16);
     }
     if (!g_im_prim) return true;
     g_im_mask |= 1u << (a - g_im_attr) / 4;

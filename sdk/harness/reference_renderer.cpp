@@ -9,6 +9,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <set>
+#include <string>
 #include <cstring>
 #include <map>
 #include <memory>
@@ -759,6 +761,8 @@ struct Combiners {
                 LOGI("  dbg st%u r0 %.3f %.3f %.3f %.3f r1 %.3f %.3f %.3f %.3f", st, r0[0], r0[1], r0[2], r0[3], r1[0], r1[1], r1[2], r1[3]);
         }
         if (g_trace.on) {
+            LOGI("  dbg key count %08X modes %08X rgb_in0 %08X a_in0 %08X rgb_out0 %08X a_out0 %08X final %08X %08X", k.count, k.tex_modes,
+                 k.rgb_in[0], k.a_in[0], k.rgb_out[0], k.a_out[0], k.final_abcd, k.final_efg);
             LOGI("  dbg T0 %.3f %.3f %.3f %.3f T1 %.3f %.3f %.3f %.3f T2 %.3f %.3f %.3f %.3f T3 %.3f %.3f %.3f %.3f", t[0][0], t[0][1], t[0][2],
                  t[0][3], t[1][0], t[1][1], t[1][2], t[1][3], t[2][0], t[2][1], t[2][2], t[2][3], t[3][0], t[3][1], t[3][2], t[3][3]);
             LOGI("  dbg v0 %.3f %.3f %.3f %.3f v1 %.3f %.3f %.3f %.3f r0 %.3f %.3f %.3f %.3f r1 %.3f %.3f %.3f %.3f", v0[0], v0[1], v0[2],
@@ -1110,7 +1114,9 @@ void Draw(const State& s, uint32_t prim, uint32_t start, uint32_t count, const u
                 const float* p = input(vi, r);
                 vp.in[r] = V(p[0], p[1], p[2], p[3]);
             } else {
-                vp.in[r] = r == 3 ? V(1, 1, 1, 1) : V(0, 0, 0, 1);
+                // breakdown-recomp patch: the attribute's current value (fixed function keeps the old defaults)
+                const auto& c = s.vsc[size_t(192 + r)];
+                vp.in[r] = program ? V(c[0], c[1], c[2], c[3]) : r == 3 ? V(1, 1, 1, 1) : V(0, 0, 0, 1);
             }
         }
         Shaded& o = verts[vi];
@@ -1195,6 +1201,19 @@ void Draw(const State& s, uint32_t prim, uint32_t start, uint32_t count, const u
         int l, t, r, b;
         ~DbgLog() {
             if (!on) return;
+            static std::set<const void*> shown;
+            if (s.vs && !s.vs->program.empty() && shown.insert(s.vs.get()).second) {
+                std::string hex;
+                char b[12];
+                for (uint32_t w : s.vs->program) { std::snprintf(b, sizeof b, "%08X ", w); hex += b; }
+                LOGI("drawdbg program %08X: %s", s.vs_handle, hex.c_str());
+                std::string c;
+                for (int i = 0; i < 192; i++) {
+                    const auto& v = s.vsc[size_t(i)];
+                    if (v[0] || v[1] || v[2] || v[3]) { char t[96]; std::snprintf(t, sizeof t, "c%d=(%g %g %g %g) ", i, v[0], v[1], v[2], v[3]); c += t; }
+                }
+                LOGI("drawdbg constants: %s", c.c_str());
+            }
             auto p = [&](size_t i) { return i < v.size() ? v[i].pos : Vec{}; };
             LOGI("drawdbg %u rt %ux%u f%X ok%d vp %u,%u %ux%u clip %d,%d-%d,%d prog%d n%zu p0 %.1f %.1f %.3f %.3f p1 %.1f %.1f p2 %.1f %.1f frags %u vs %08X obj%d prog %zu rtdata %08X tex0data %08X px %08X",
                  draw, rt.w, rt.h, rt.format, rt.ok, s.viewport.x, s.viewport.y, s.viewport.w, s.viewport.h, l, t, r, b, program, v.size(),
@@ -1275,6 +1294,13 @@ void Draw(const State& s, uint32_t prim, uint32_t start, uint32_t count, const u
                     g_trace.on = watched && x == probes.trace.x && y == probes.trace.y;
                     Vec col;
                     bool keep = mat.key.programmable ? Combiners{mat, frag}.Shade(col) : ShadeStages(mat, frag, col);
+                    if (g_trace.on && dbg) {
+                        const auto& ts = s.tss[0];
+                        LOGI("  dbg col %.3f %.3f %.3f %.3f keep%d prog%d diffuse %.3f %.3f %.3f %.3f tc0 %.2f %.2f cop %u %u %u aop %u %u %u blend %u %u %u",
+                             col[0], col[1], col[2], col[3], keep, mat.key.programmable ? 1 : 0, frag.v0[0], frag.v0[1], frag.v0[2], frag.v0[3],
+                             frag.tc[0][0], frag.tc[0][1], ts[kTssColorOp], ts[kTssColorArg1], ts[kTssColorArg2], ts[kTssAlphaOp],
+                             ts[kTssAlphaArg1], ts[kTssAlphaArg2], unsigned(blend), src_factor, dst_factor);
+                    }
                     if (!keep) continue;
                     if (atest && !Passes(afunc, uint32_t(int(std::lround(Sat(col[3]) * 255))), aref)) continue;
                     g_dbg_frags++;

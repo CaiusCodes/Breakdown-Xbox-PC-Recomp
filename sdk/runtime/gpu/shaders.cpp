@@ -33,7 +33,7 @@ struct VOut {
     float4 tc3 : TEXCOORD3;
     float fogamt : TEXCOORD4;
 };
-cbuffer VC : register(b0) { float4 c[192]; };
+cbuffer VC : register(b0) { float4 c[208]; };  // breakdown-recomp patch: 192+ current attributes
 cbuffer DC : register(b1) {
     float4 surf;
     float4 fogp;
@@ -133,7 +133,8 @@ std::string Src(const Tok& k, int which, uint16_t regs) {
         base = reg == 12 ? "oPos" : F("R%u", reg);
     } else if (mux == 2) {
         uint32_t v = k.f(1, 9, 4);
-        base = (regs >> v) & 1 ? F("i.v%u", v) : (v == 3 ? "float4(1,1,1,1)" : "float4(0,0,0,1)");
+        // breakdown-recomp patch: an input the vertex format leaves out reads the attribute's current value
+        base = (regs >> v) & 1 ? F("i.v%u", v) : F("c[%u]", 192 + v);
     } else {
         uint32_t cr = k.f(1, 13, 8);
         base = k.f(3, 1, 1) ? F("c[clamp(a0 + %u, 0, 191)]", cr) : F("c[%u]", cr);
