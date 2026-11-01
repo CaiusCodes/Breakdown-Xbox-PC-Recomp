@@ -26,6 +26,8 @@ copy /y "%SDK%\tools\LLVM-LICENSE.txt" "%PKG%\licenses\" >nul
 rem the compiler without its work folder or any built game code: the first start builds the game from the player's copy
 robocopy "%OUT%\compiler" "%PKG%\resources\runtime\compiler" /e /xd work /xf *.dll *.obj *.lib /njh /njs /nfl /ndl >nul
 if errorlevel 8 exit /b 1
+rem the import library of Breakdown.exe, which the game DLL links against on the player's PC (no game code)
+copy /y "%OUT%\compiler\Breakdown.lib" "%PKG%\resources\runtime\compiler\" >nul || (echo Breakdown.lib missing from %OUT%\compiler & exit /b 1)
 rem xbe_recomp.exe is linked statically as well; older builds needed the VC runtime beside it
 if not exist "%OUT%\compiler\xbe_recomp.exe" (echo compiler\xbe_recomp.exe missing & exit /b 1)
 where 7z >nul 2>nul || (echo 7-Zip not found: the package folder is ready, zip it by hand: %PKG% & exit /b 0)

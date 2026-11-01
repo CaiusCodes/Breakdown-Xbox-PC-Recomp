@@ -1,5 +1,6 @@
 // breakdown-recomp: keyboard as controller port 1 while the game window has focus, for testing without a pad.
-// Enter START, Backspace BACK, arrows d-pad, Space/Z A, Escape/X B, C X, V Y. Merged with a real pad on that port.
+// Enter START, Backspace BACK, arrows d-pad, Space/Z A, Escape/X B, C X, V Y, WASD left stick, IJKL right stick,
+// Q/E left/right trigger. Merged with a real pad on that port. The planned keyboard and mouse scheme is docs/input-plan.md.
 #include "core/input.h"
 
 #ifdef _WIN32
@@ -27,6 +28,14 @@ void KeyboardPad(int port, input::Pad& pad) {
     pad.buttons |= held;
     for (int i = 0; i < 4; i++)
         if (face[i]) pad.analog[i] = 0xFF;
+    if (down('Q')) pad.analog[6] = 0xFF;
+    if (down('E')) pad.analog[7] = 0xFF;
+    // sticks: full deflection, only where the real pad is centred
+    auto axis = [&](int minus, int plus) { return int16_t((down(plus) ? 32767 : 0) - (down(minus) ? 32767 : 0)); };
+    if (int16_t v = axis('A', 'D')) pad.lx = v;
+    if (int16_t v = axis('S', 'W')) pad.ly = v;
+    if (int16_t v = axis('J', 'L')) pad.rx = v;
+    if (int16_t v = axis('K', 'I')) pad.ry = v;
 #else
     (void)port;
     (void)pad;

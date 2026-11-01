@@ -698,11 +698,23 @@ std::wstring CompileLogTail() {
     return text;
 }
 
-void ShowFailure() {
+// breakdown-recomp patch: true when the player asks to try again (files already compiled are kept)
+bool ShowFailure() {
     std::wstring text = L"Preparing the game failed. " + g_failure;
     if (std::wstring tail = CompileLogTail(); !tail.empty()) text += L"\n\nThe last lines of the log:\n\n" + tail;
     text += L"\n\nThe full details are in logs\\compile.log.";
-    MessageBoxW(nullptr, text.c_str(), kGame.title, MB_ICONERROR);
+    return MessageBoxW(nullptr, text.c_str(), kGame.title, MB_ICONERROR | MB_RETRYCANCEL) == IDRETRY;
+}
+
+void ResetProgress() {
+    g_progress.stage = Stage::Translating;
+    g_progress.bytes_done = g_progress.bytes_total = 0;
+    g_progress.files_done = g_progress.files_total = 0;
+    g_progress.first_wave = 1;
+    g_progress.compile_start = 0;
+    g_progress.cancel = false;
+    g_failure.clear();
+    g_start = false;
 }
 
 // the build on its own thread, the window on this one; false when it failed, the player stopped it, or chose Exit
@@ -727,7 +739,10 @@ bool BuildWithWindow(std::vector<Target>& targets) {
     }
     worker.join();
     SetThreadExecutionState(ES_CONTINUOUS);
-    if (!ok && !g_progress.cancel) ShowFailure();
+    if (!ok && !g_progress.cancel && ShowFailure()) {
+        ResetProgress();
+        return BuildWithWindow(targets);
+    }
     return ok && g_start;
 }
 
