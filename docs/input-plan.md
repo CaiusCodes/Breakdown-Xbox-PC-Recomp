@@ -40,9 +40,12 @@ can be reached without a pad. It is replaced by this scheme when it is built.
 
 ## Design constraints
 
-- Inject at the controller level (synthesize the Xbox pad state the game already reads), so combat timing,
-  combos, animations and movement stay the original code's. Mouse look is the one exception that may need a
-  hook on the camera/aim update for 1:1 raw input; only if stick emulation proves inadequate.
+- Buttons and movement: inject at the controller level (synthesize the Xbox pad state the game already reads),
+  so combat timing, combos, animations and movement stay the original code's.
+- Mouse look: **direct camera hook, not stick emulation.** j's experience on the Perfect Dark (Xbox 360) port is
+  that stick emulation is too coarse. Plan: find the camera/aim yaw and pitch update, add raw mouse deltas to the
+  angles there (scaled by sensitivity), respecting the game's own pitch limits and any aim-assist/lock-on state.
+  The right stick path stays intact for controllers.
 - Real controller always works; keyboard/mouse merges with it.
 - Settings in `settings.toml`: full rebinding (keys and mouse buttons), mouse sensitivity (X/Y), invert Y,
   and alternatives for mice without side buttons (kicks default to keys, e.g. F and G, when Mouse 4/5 are absent;
