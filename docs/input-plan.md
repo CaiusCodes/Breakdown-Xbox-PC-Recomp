@@ -51,3 +51,36 @@ can be reached without a pad. It is replaced by this scheme when it is built.
   and alternatives for mice without side buttons (kicks default to keys, e.g. F and G, when Mouse 4/5 are absent;
   user can rebind).
 - Raw input (WM_INPUT) for mouse, cursor captured only while the game window has focus.
+
+## Findings so far (from the game's code and data, 2026-11-01; not yet confirmed in play)
+
+- The game polls the pad once per frame into a 16-bit button word: the 8 digital buttons, plus A B X Y Black
+  White LT RT each counted as pressed above 30/255. It keeps held / just pressed / released per frame; sticks
+  are kept at reduced precision (value / 128).
+- Pause > CONTROLLER has Button type, Stick type A-D, Invert, Auto Lock-on and Vibration, and draws each
+  layout: that screen is the authoritative source for the original mapping.
+- Player moves are scripts testing buttons by number (e.g. "BTN13" for guard).
+- Melee as found so far: a Punch chain (3 hits), a Kick chain (3 hits), Guard (stamina), a charged kick with a
+  gauge. No separate left/right punch or kick inputs found yet (HighKickL, JumpUpperR look like animation
+  variants). Lock-on exists, including next target.
+- Also present: jump, crouch, grab/throw, grenades, reload, Look (inspect item in hand), use (buttons, doors,
+  ladders, eating, drinking).
+
+### Corrections to the requested defaults (provisional)
+
+- Four independent left/right punch/kick actions: likely not how the game works. Provisional: Punch on left
+  mouse, Kick on right mouse (hold to charge); Mouse 4/5 spare and bindable. Final only after a combat test
+  shows whether hands are chosen by input or alternate automatically.
+- Evasive roll (Alt): only found in enemy AI so far, not for the player. Dropped unless found.
+- Switch hands / weapon (Q): not confirmed yet.
+- Confirmed to exist: Reload (R), Interact (E), Guard (Shift), Lock-on (middle mouse), Pause (Esc).
+- Added: Jump (Space), Crouch (C), Look/inspect (F), Throw (G), next lock-on target (mouse wheel),
+  walk modifier (Ctrl), BACK (Tab).
+
+### Order of work, once gameplay boots with a controller
+
+1. Screenshot every layout on Pause > CONTROLLER.
+2. Log which button bits the player scripts read.
+3. Combat test: do hands alternate on their own?
+4. Finalise bindings here.
+5. Virtual pad merge, then rebinding/settings UI, then the direct camera hook for mouse look.
