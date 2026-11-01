@@ -14,10 +14,10 @@ Milestone words are used strictly: parses, recompiles, links, boots, renders, pl
 | Renders: title screen, main menu | yes | yes (run at e0a7597) |
 | Renders: difficulty screen | yes | highlighted label missing |
 | Renders: in-engine opening credits | yes | yes, some credit text fragmented |
-| Renders: first 3D scene and level (opening, hon_under) | yes, with artifacts (see known-issues) | **no: black screen, memory grows ~18 MB/s** |
+| Renders: first 3D scene and level (opening, hon_under) | yes, with artifacts (see known-issues) | yes, first room scene (4acdfd7); memory flat (0644f4a) |
 | Audio | not audible headless | yes (confirmed by ear) |
 | Input | pad scripts | SDL3 controllers, plus a test keyboard mapping |
-| Gameplay: player moves and turns under pad control | **yes** (controlled A/B run, 2026-11-01) | blocked by the black 3D screen |
+| Gameplay: player moves and turns under pad control | **yes** (controlled A/B run, 2026-11-01) | not yet tested by hand |
 | Playable | no (harness only, reference renderer is slow) | no |
 
 ## 2026-11-01
@@ -60,4 +60,8 @@ Milestone words are used strictly: parses, recompiles, links, boots, renders, pl
 13. **Player control verified** (Linux). Two runs with the same script to frame 6000; one then holds the left stick forward, turns right and strafes. The idle run keeps the same view; the other walks to the wall and turns to the other side of the room (bed, monitors). Captures: frames 6000-6900 of runs r23a/r23b.
 14. **Windows run of e0a7597.** Builds in 60 s with no errors. Movies, title, main menu and the credits render; the 3D scene after the credits is black except one green half-disc, and the process grows by ~18 MB/s up to 6 GB. Under investigation with a per-draw D3D12 frame capture.
 15. **PC runtime work** (shared SDK layer, committed 7721bf6, not yet run on Windows): frame timing statistics, FPS counter and diagnostics overlay, F1 settings menu, frame timing log, and the vertical blank locked to the display refresh.
+16. **Windows run of 4acdfd7 and 0644f4a** (RTX 4070 Ti, Ryzen 7 7700X, Windows 11, windowed 1280x960 on a 100 Hz display). The 3D opening room renders. In play: 30.00 fps, 1% low about 28.5 fps, jitter 0.8-1.0 ms, 0 stalls except at scene changes (max 393 ms at the cut from the credits to the first 3D scene). Host time 1.4-1.6 ms per frame (draw 1.1, present 0.33), about 930 draws, 21k vertices and 1.7 MB of uploads per frame, about 1.1 CPU cores. Memory flat at the menus (376 MB working set over 60 s) and rising only a few MB a minute while new scenes load (398 MB after 3.5 minutes of play); 0 new render targets per frame. Window up 1.6 s after launch.
+17. **Portable package** (release.bat): 175.6 MB, of which 169 MB is the bundled compiler. The setup screen opens in 0.2 s, rejects a folder without default.xbe with a clear message, and validated the user's folder (title ID, SHA-1, 647 files) but rejected it: the profile listed `romdata/area/vsn` as a folder, and it is a 92-byte file. Fixed in cc989b1; the import run is being repeated.
+18. **Menu pacing.** The title menu ran at 56 fps on Windows (17.86 ms) and 58 fps in the harness. The title calls `D3DDevice_BlockUntilVerticalBlank` once a frame, and its HLE was a fixed 16 ms sleep on top of the frame's own work. It now waits for the next emulated blank (37ec08e): harness title menu 60.01 fps, jitter 0.33 ms; play unchanged at 30.00.
+19. **Intermittent crash** (harness, once): a segfault right after `opening.evd` loaded, about 44 s in. Not reproduced in 6 reruns with the same script (2 under gdb). The harness now prints the fault address, thread and backtrace on a crash, and repeated boots are running.
 

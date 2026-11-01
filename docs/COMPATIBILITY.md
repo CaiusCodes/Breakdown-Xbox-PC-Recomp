@@ -7,7 +7,7 @@ renders, playable. "Untested" means nobody has tried it.
 
 | Title | Release (default.xbe SHA-1) | XDK | Milestone | Notes |
 |---|---|---|---|---|
-| Breakdown (USA) | `58ad8f363f20962e7f672c99d3826b33a4958b23`, title ID 4E4D0009, version 3 | 5659 | Linux harness: in-game, player moves and turns. Windows D3D12: boots, renders logos, movies, menus, credits; first 3D scene fixed in 4acdfd7, awaiting a Windows run | See progress.md and known-issues.md |
+| Breakdown (USA) | `58ad8f363f20962e7f672c99d3826b33a4958b23`, title ID 4E4D0009, version 3 | 5659 | Linux harness: in-game, player moves and turns. Windows D3D12: boots, renders logos, movies, menus, credits and the first 3D scene at 30 fps; play not yet tested by hand | See progress.md and known-issues.md |
 | Breakdown (other regions) | unknown | | untested | The setup screen rejects other releases with a clear message; each needs its own symbols check. |
 | Blinx: The Time Sweeper | | read from the XBE | untested | Planned second title. |
 | Blinx 2: Masters of Time and Space | | read from the XBE | untested | |
@@ -47,9 +47,9 @@ A title on another build needs a new folder: start from the nearest build and ve
 |---|---|
 | D3D8 HLE, push buffers (recorded, raw, precompiled vertex arrays) | working for Breakdown so far |
 | NV2A vertex programs and register combiners to HLSL | working for what Breakdown has used so far |
-| Render targets read as textures, including at an offset | implemented (4acdfd7), awaiting a Windows run |
+| Render targets read as textures, including at an offset | working (verified on Windows) |
 | DirectSound HLE with the DSP image, XAudio2 output | working (sound confirmed by ear); some reverb effects not reproduced |
 | XMV movies | working (the title's own recompiled decoder) |
 | Controllers (SDL3) | working; keyboard test mapping in the game layer |
-| FPS counter, diagnostics overlay, F1 settings | implemented (7721bf6), awaiting a Windows run |
-| Display-locked vertical blank | implemented, awaiting a Windows run |
+| FPS counter, diagnostics overlay, F1 settings | working (verified on Windows) |
+| Display-locked vertical blank | implemented; falls back to the timer on displays that are not a multiple of 60 Hz (measured on 100 Hz only) |

@@ -19,7 +19,10 @@ Upstream = gap in the TGP SDK that any title could hit. Game = specific to Break
 | Precompiled push buffers in level data set vertex arrays with raw methods (0x1720/0x1760); the 3D scene was missing | Upstream | arrays decoded from guest memory, every NV2A array type |
 | `SetVertexShaderConstantNotInlineFast` recorded 16 bytes per count (its count is in dwords); crash in the recorder | Upstream | 4 bytes per count |
 | D3D12: a texture inside a render target at an offset (back buffer 16 lines down, 640x448) read stale guest memory; the post pass painted the 3D scene black | Upstream | GPU copy of the region at render scale (found with an F3 capture on Windows) |
-| Memory grew ~15-20 MB/s in play: captured push buffer calls were never reused | Upstream | slots of re-recorded buffers are reused (verify: see progress) |
+| Memory grew ~15-20 MB/s in play: captured push buffer calls were never reused | Upstream | slots of re-recorded buffers are reused; verified flat on Windows |
+| D3D12 made 2 new render targets a frame when one address was used at two sizes | Upstream | the other size is kept aside and reused; 0 new targets a frame on Windows |
+| Setup rejected the real game folder: `romdata/area/vsn` listed as a folder (it is a file) | Project | moved to the required files (cc989b1) |
+| Menus ran at 56-58 fps: `BlockUntilVerticalBlank` HLE slept a fixed 16 ms on top of the frame | Upstream | waits for the next emulated blank (37ec08e) |
 | XBE_PERF and frame timing lines dropped in release builds (Info level) | Upstream | logged at Report level |
 
 ## Open
@@ -37,4 +40,8 @@ Upstream = gap in the TGP SDK that any title could hit. Game = specific to Break
 | Fixed-function draws still use white diffuse when the FVF omits it | Upstream | correct for D3D FVF behaviour as far as known |
 | Harness frames in the first level show dithered (checker) panels on walls and large translucent grey polygons | Unknown | look wrong; may be reference-renderer only, compare with the D3D12 build |
 | Overhead shot before the room scene shows a large black disc | Unknown | seen on both backends; possibly a lens/iris effect drawn wrong |
-| 60.000 Hz emulated vertical blank against 59.94/120/144 Hz displays: periodic hitch expected | Upstream | display-locked vertical blank implemented, needs measuring on Windows |
+| 60.000 Hz emulated vertical blank against 59.94/120/144 Hz displays: periodic hitch expected | Upstream | display-locked vertical blank implemented, needs measuring on a 60/120/144 Hz display |
+| 30 fps play on a 100 Hz display cannot have an even cadence (frames alternate 3 and 4 refreshes) | Display | use VRR (G-Sync Compatible / FreeSync) or a 60/120 Hz mode |
+| Frame-time spikes of 235-393 ms at scene changes | Unknown | loading in the game thread; compare with console behaviour |
+| Green half-disc in front of the door in the first room, cut off at x=640 | Unknown | seen on both backends |
+| Segfault once in the harness right after `opening.evd` loaded | Unknown | not reproduced in 6 reruns; crash handler added |

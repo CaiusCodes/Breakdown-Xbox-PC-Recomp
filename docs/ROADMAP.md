@@ -4,9 +4,9 @@ Ordered by what blocks a person playing the game. Each item ends at a measurable
 
 ## Now: Breakdown playable on Windows
 
-1. First 3D scene on D3D12 (render target read at an offset): fix pushed, check on the user's PC.
-2. Memory growth during play (push buffer captures never reused): fix in progress, check that memory stays flat over
-   30 minutes.
+1. Done: first 3D scene on D3D12 (render target read at an offset), verified on the user's PC.
+2. Done: memory growth during play (push buffer captures never reused), flat on Windows over 3.5 minutes; check a
+   30-minute session.
 3. Play the first level on Windows from start to end; fix each crash or wrong frame.
 4. Rendering artefacts seen in the harness (dithered panels, large translucent grey polygons, black disc in the
    overhead shot): find each with a frame capture and compare with console footage.
