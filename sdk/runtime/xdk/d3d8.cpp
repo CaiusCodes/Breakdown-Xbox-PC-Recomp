@@ -120,6 +120,7 @@ constexpr uint32_t kIndexData = SYM(D3D_IndexData);  // index data base the inli
 constexpr uint32_t kDirtyFlags = SYM(D3D_DirtyFlags);
 constexpr uint32_t kTextureState = SYM(D3D_DeferredTextureState);  // [4][32]
 constexpr uint32_t kRenderState = SYM(D3D_RenderState);            // [166]
+constexpr uint32_t kMCullFaceEnable = 0x308;                       // NV097_SET_CULL_FACE_ENABLE
 constexpr uint32_t kStreams = SYM(D3D_Streams);                    // [16] stride, offset, buffer
 constexpr uint32_t kSimpleEncode = SYM(D3D_SimpleRenderStateEncode);
 
@@ -145,6 +146,11 @@ std::atomic<bool> g_blank_thread{false};
 
 // every write to g_state.simple goes through here or marks it
 void SetSimple(uint32_t method, uint32_t v) {
+    // breakdown-recomp patch: the renderers cull by the CullMode render state, but a title's own push buffers
+    // (RunPushBuffer, or commands it writes) can switch the hardware's culling with CULL_FACE_ENABLE alone. The
+    // hardware then stays unculled until the next SetRenderState_CullMode. Turning it back on restores the mode
+    // the library last set, which the library's table holds.
+    if (method == kMCullFaceEnable) g_state.rs[gpu::kRsCullMode] = v ? R32(kRenderState + gpu::kRsCullMode * 4) : 0;
     g_state.simple[method >> 2] = v;
     gpu::MarkSimple(method >> 2);
 }

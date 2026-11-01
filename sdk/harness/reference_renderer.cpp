@@ -1067,6 +1067,7 @@ void Draw(const State& s, uint32_t prim, uint32_t start, uint32_t count, const u
     uint32_t draw = g_draws++;
     Assembled as;
     if (!Assemble(s, prim, start, count, indices, as) || as.topology != Topology::Triangles) return;
+    if (static const bool dbg_prim = std::getenv("DRAWDBG") != nullptr; dbg_prim) { std::string ix; for (size_t i = 0; i < as.indices.size() && i < 12; i++) ix += std::to_string(as.indices[i]) + " "; LOGI("drawdbg %u prim %u count %u indices %s", draw, prim, count, ix.c_str()); }
     Plane rt = OpenPlane(s.rt);
     Plane zs = s.rs[kRsZEnable] || s.rs[kRsStencilEnable] ? OpenPlane(s.zs) : Plane{};
     if (!rt.ok && !zs.ok) return;
@@ -1219,6 +1220,8 @@ void Draw(const State& s, uint32_t prim, uint32_t start, uint32_t count, const u
                  draw, rt.w, rt.h, rt.format, rt.ok, s.viewport.x, s.viewport.y, s.viewport.w, s.viewport.h, l, t, r, b, program, v.size(),
                  p(0)[0], p(0)[1], p(0)[2], p(0)[3], p(1)[0], p(1)[1], p(2)[0], p(2)[1], g_dbg_frags, s.vs_handle, s.vs != nullptr, s.vs ? s.vs->program.size() : 0, rt.data, [&] { TextureDesc d; return s.textures[0] && Describe(s.textures[0], d) ? d.data : 0u; }(),
                  [&] { const Pixel& t = Watch().trace; uint32_t v = 0; if (rt.ok && t.x >= 0 && uint32_t(t.x) < rt.w && uint32_t(t.y) < rt.h) std::memcpy(&v, rt.At(uint32_t(t.x), uint32_t(t.y)), 4); return v; }());
+            LOGI("drawdbg %u cull rs %X front %X raw enable %X face %X front %X", draw, s.rs[kRsCullMode], s.rs[kRsFrontFace], s.simple[0x308 >> 2], s.simple[0x39C >> 2], s.simple[0x3A0 >> 2]);
+            { std::string ps; char b[48]; for (size_t i = 0; i < v.size() && i < 8; i++) { std::snprintf(b, sizeof b, "(%.1f %.1f) ", v[i].pos[0], v[i].pos[1]); ps += b; } LOGI("drawdbg %u verts %s", draw, ps.c_str()); }
         }
     } dbglog{dbg, draw, verts, rt, s, program, left, top, right, bottom};
     for (size_t ti = 0; ti + 2 < as.indices.size(); ti += 3) {

@@ -26,6 +26,7 @@ Upstream = gap in the TGP SDK that any title could hit. Game = specific to Break
 | Crash about 1 boot in 8 right after `opening.evd` loads (write to guest address 0x10 on the file worker thread): the loader stores the read's buffer only after waking the worker, and the parallel worker finished first | Game (console relies on single-core ordering) | `src/game/hooks.cpp`: the completion waits for the buffer (seen waiting ~120 us in 2 of 4 boots, no crashes) |
 | Packaged first run failed to link: release.bat left out the executable's import library `Breakdown.lib` | Project | copied explicitly (839ecd2) |
 | XBE_PERF and frame timing lines dropped in release builds (Info level) | Upstream | logged at Report level |
+| Green half-disc in front of the door, and no subtitles, health bar or button prompts in play: the HUD quads were culled. The title's own push buffers (RunPushBuffer) switch culling off with the raw CULL_FACE_ENABLE method, and the renderers only looked at the CullMode render state | Upstream | a raw CULL_FACE_ENABLE now overrides the cull mode until the next SetRenderState_CullMode (d3d8.cpp `SetSimple`); harness shows the full prompt icon, health bar and subtitles |
 
 ## Open
 
@@ -45,4 +46,4 @@ Upstream = gap in the TGP SDK that any title could hit. Game = specific to Break
 | 60.000 Hz emulated vertical blank against 59.94/120/144 Hz displays: periodic hitch expected | Upstream | display-locked vertical blank implemented, needs measuring on a 60/120/144 Hz display |
 | 30 fps play on a 100 Hz display cannot have an even cadence (frames alternate 3 and 4 refreshes) | Display | use VRR (G-Sync Compatible / FreeSync) or a 60/120 Hz mode |
 | Frame-time spikes of 235-393 ms at scene changes | Unknown | loading in the game thread; compare with console behaviour |
-| Green half-disc in front of the door in the first room, cut off at x=640 | Unknown | seen on both backends |
+| HUD glyphs and prompt icons drawn with light boxes around them in the harness reference renderer | Unknown | check on the D3D12 build; may be reference-renderer only |

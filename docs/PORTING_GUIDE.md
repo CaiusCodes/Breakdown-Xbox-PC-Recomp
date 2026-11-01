@@ -68,6 +68,12 @@ Done when: logos, movies, menus and the first in-game scene match the console, o
    `XBE_PERF=1`). Find what the simulation is tied to (vertical blank, a clock) before touching frame rates.
 2. Verify input with a controlled A/B harness run: identical scripts, one with movement added; the views must differ.
 3. Play through on Windows; log crashes with the guest stack the crash handler writes.
+4. Expect races the console never showed. The Xbox has one CPU core and a priority scheduler; the recompiled title's
+   threads run in parallel here and disc reads finish instantly. Boot the same script 8 or more times in the harness
+   (it prints the fault address, thread and host backtrace on a crash). A crash that comes and goes is usually a
+   worker finishing before the thread that queued the work has stored its result. Prove it by forcing a short delay
+   at the suspected point (it should then crash every time), then fix it with a hook in `src/<game>/` that restores
+   the console's ordering at that one site. Breakdown's case: `docs/known-issues.md`, the load completion race.
 
 Done when: a person can play the first level start to end on Windows.
 
