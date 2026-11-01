@@ -14,6 +14,7 @@ Upstream = gap in the TGP SDK that any title could hit. Game = specific to Break
 | IDirectSoundBuffer_SetLFO crashed in original code | Upstream | HLE no-op (LFO not reproduced, see below) |
 | BeginPush inside a push buffer recording ran immediately with not-yet-applied state | Upstream | commands go into the recording buffer |
 | Program inputs missing from the vertex format read hard-coded white / (0,0,0,1) | Upstream | NV2A current attribute values (vertex constants 192..207) |
+| Vertex array draws (ARRAY_ELEMENT16/32, DRAW_ARRAYS) in raw pushed commands were dropped | Upstream | drawn from the bound streams; the title's 15 strips per frame now draw |
 | Template target named "Game", built from game.toml only | Project | target Breakdown from main.toml |
 
 ## Open
@@ -22,8 +23,8 @@ Upstream = gap in the TGP SDK that any title could hit. Game = specific to Break
 |---|---|---|
 | DirectSound LFO not reproduced | Upstream | some sound effects may lack a wobble (unverified which) |
 | Push buffer fixups (D3D's own fixup tables) not applied | Upstream | none seen yet |
-| Vertex array draws inside raw pushed commands are not run (logged) | Upstream | none seen yet |
-| 13 of 45 CDevice layout keys unverified for 5659 | Game | wrong state if one is wrong and used |
+
+| Some 5659 layout keys checked only by description (vblank, display flags, DSound effects image, XPP); TextureState_Stage now verified (0x1BF5AB) | Game | wrong state if one is wrong and used |
 | x87 is double precision, not 80-bit | Upstream | none seen yet |
 | `Z:\area\hon_under_chk` probe, directory open of `D:\romdata\area\hon_under` | Game | unknown, not blocking |
 | Windows runtime has no keyboard; test mapping only | Upstream/Project | real KB+M scheme planned (input-plan.md) |

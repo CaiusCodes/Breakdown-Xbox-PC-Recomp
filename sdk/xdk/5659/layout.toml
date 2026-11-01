@@ -35,7 +35,7 @@ CDevice_GammaRamps        = 0x1E04 # D3DDevice_SetGammaRamp 0x49A413 copies to m
 CDevice_GammaPending      = 0x2404 # D3DDevice_SetGammaRamp 0x49A441 sets [miniport + 0x7DC + index * 4]; Black 0x17648F
 # D3D8 globals
 DirtyFlags_Texture    = 0x4800  # D3DDevice_SetTexture 0x49B147 ors it into D3D__DirtyFlags
-TextureState_Stage    = 32      # D3DDevice_SetTextureStageStateNotInline 0x49FA4B: [stage * 32 + type] dwords
+TextureState_Stage    = 32      # verified on 5659: D3DDevice_SetTextureStageStateNotInline 0x1BF5AB shl ecx,5 (stage * 32 + type dwords at D3D_DeferredTextureState 0x1CDEE0)
 Stream_Size           = 12      # D3DDevice_SetStreamSource 0x49E9FA indexes the stream table by n * 12
 Stream_Stride         = 0x0     # D3DDevice_SetStreamSource 0x49EA42 stores Stride
 Stream_Buffer         = 0x8     # D3DDevice_SetStreamSource 0x49EA48 stores the vertex buffer
