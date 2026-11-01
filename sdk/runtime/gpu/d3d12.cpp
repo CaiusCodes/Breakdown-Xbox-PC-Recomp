@@ -95,6 +95,7 @@ struct Perf {
     uint64_t syncs = 0;
     uint64_t psos = 0;
     uint64_t shaders = 0;
+    uint64_t shaders_cached = 0;  // breakdown-recomp patch: loaded from the disk cache
     uint64_t raw = 0;
     uint64_t lates = 0;
 };
@@ -1447,6 +1448,21 @@ void D3D12Backend::Blit(ID3D12Resource* src, DXGI_FORMAT fmt, const float uvrect
     DrawFullScreen(EnsureBlitPipeline(o.rtv, o.over), cb.gpu, slot, si);
 }
 
+// breakdown-recomp patch: compiled shaders are kept on disk (runtime\shaders\<hash>.dxbc). D3DCompile takes
+// milliseconds a shader and a new scene's first frames ask for dozens, which showed as stalls at scene changes; from
+// the second run on they load instead. Empty when the folder cannot be made: no disk cache.
+namespace {
+const std::filesystem::path& ShaderCacheDir() {
+    static const std::filesystem::path dir = [] {
+        std::filesystem::path p = app::Paths().runtime / "shaders";
+        std::error_code ec;
+        std::filesystem::create_directories(p, ec);
+        return ec ? std::filesystem::path() : p;
+    }();
+    return dir;
+}
+}  // namespace
+
 ID3DBlob* D3D12Backend::Compile(const std::string& src, const char* entry, const char* profile, uint64_t& hash) {
     // one source can hold several entry points
     uint64_t profile_seed = Hash(profile, std::strlen(profile));
@@ -1455,6 +1471,26 @@ ID3DBlob* D3D12Backend::Compile(const std::string& src, const char* entry, const
     auto it = blobs_.find(hash);
     if (it != blobs_.end()) return it->second.Get();
     ComPtr<ID3DBlob> code;
+    std::filesystem::path cached;
+    if (!ShaderCacheDir().empty()) {
+        char name[40];
+        std::snprintf(name, sizeof(name), "%016llx.dxbc", static_cast<unsigned long long>(hash));
+        cached = ShaderCacheDir() / name;
+        if (FILE* f = _wfopen(cached.c_str(), L"rb")) {
+            std::fseek(f, 0, SEEK_END);
+            long size = std::ftell(f);
+            std::fseek(f, 0, SEEK_SET);
+            if (size > 0 && SUCCEEDED(D3DCreateBlob(SIZE_T(size), &code)) &&
+                std::fread(code->GetBufferPointer(), 1, size_t(size), f) == size_t(size)) {
+                std::fclose(f);
+                g_perf.shaders_cached++;
+                blobs_[hash] = code;
+                return code.Get();
+            }
+            std::fclose(f);
+            code.Reset();
+        }
+    }
     ComPtr<ID3DBlob> err;
     PerfScope perf_compile{g_perf.compile};
     g_perf.shaders++;
@@ -1465,6 +1501,18 @@ ID3DBlob* D3D12Backend::Compile(const std::string& src, const char* entry, const
         LOGE("%s", src.c_str());
         blobs_[hash] = nullptr;
         return nullptr;
+    }
+    if (!cached.empty()) {
+        // written aside and renamed: a second instance or a crash never leaves half a file under the real name
+        std::filesystem::path tmp = cached;
+        tmp += L".tmp" + std::to_wstring(GetCurrentProcessId());
+        if (FILE* f = _wfopen(tmp.c_str(), L"wb")) {
+            bool ok = std::fwrite(code->GetBufferPointer(), 1, code->GetBufferSize(), f) == code->GetBufferSize();
+            ok = std::fclose(f) == 0 && ok;
+            std::error_code ec;
+            if (ok) std::filesystem::rename(tmp, cached, ec);
+            if (!ok || ec) std::filesystem::remove(tmp, ec);
+        }
     }
     blobs_[hash] = code;
     return code.Get();
@@ -3437,11 +3485,11 @@ void LogPerf() {
              g_perf_sync_late.exchange(0) / n);
         LOGR("perf: per frame %.0f draws (%.0f raw) %.0fk verts %.1f MB upload %.1f overflow | %.0f checks %.2f MB "
              "hashed | %.1f tex uploads %.2f MB, %.1f new tex, %.1f new targets, %.1f target uploads, %.1f shrinks, "
-             "%.1f read-backs %.1f late | %llu shaders %llu psos this second",
+             "%.1f read-backs %.1f late | %llu shaders compiled, %llu from the disk cache, %llu psos this second",
              p.draws / n, p.raw / n, p.verts / n / 1000.0, p.upload / n / 1048576.0, p.overflow / n, p.sigs / n,
              p.sig_bytes / n / 1048576.0, p.texups / n, p.texup_bytes / n / 1048576.0, p.newtex / n,
              p.targets / n, p.rtups / n, p.shrinks / n, p.syncs / n, p.lates / n,
-             (unsigned long long)p.shaders, (unsigned long long)p.psos);
+             (unsigned long long)p.shaders, (unsigned long long)p.shaders_cached, (unsigned long long)p.psos);
         g_perf = Perf{};
         perf_start = PerfClock::now();
         perf_frames = 0;
