@@ -8,6 +8,7 @@
 // - pitch moves in fixed steps (1.17, 1.98, 3.17, 4.77, 6.37, 8.35, 10.37 degrees) whatever the value in a band;
 //   a positive value tilts the view down.
 // - the first frame of a turn moves about 68% of the steady rate; there is no momentum after release.
+// - turning left (negative) is 86.6% as fast as right after the first frame (a fixed share at every value).
 // There is no angle in memory to set: the camera is rebuilt each frame from matrices the scripts rotate. So the mouse
 // writes the value after the cut, solving the measured response for the angle the mouse asks for, and carries what
 // the game could not turn this frame (the cap, the pitch steps) into the next. A real pad's right stick wins.
@@ -52,6 +53,8 @@ constexpr Point kYaw[] = {{72, 0},      {80, 0.115f}, {88, 0.435f}, {96, 1.12f},
                           {112, 2.09f}, {120, 2.56f}, {128, 3.04f}, {144, 4.00f}, {160, 4.97f},
                           {176, 5.92f}, {192, 6.89f}, {208, 7.84f}, {220, 8.56f}};
 constexpr float kFirstFrame = 0.68f;  // share of the steady rate on the first frame of a turn
+constexpr float kLeftRate = 0.866f;   // a negative value (left) turns at this share of the table, after the first frame
+constexpr float kRightRate = 1.04f;   // and a positive one at this (harness: 30 degrees asked turned 31.2 with 1.0)
 // pitch steps: the value written for each, and its degrees per frame
 constexpr Point kPitch[] = {{0, 0},         {100, 1.17f},  {120, 1.98f}, {150, 3.17f},
                             {170, 4.77f},   {200, 6.37f},  {215, 8.35f}, {240, 10.37f}};
@@ -120,7 +123,7 @@ void Apply(uint32_t obj) {
         turning = false;
     } else {
         float turned;
-        int v = YawValue(std::fabs(pend_yaw), turning ? 1.0f : kFirstFrame, turned);
+        int v = YawValue(std::fabs(pend_yaw), turning ? (pend_yaw < 0 ? kLeftRate : kRightRate) : kFirstFrame, turned);
         turning = v != 0;
         if (v) {
             kernel::W32(obj + 0x10, uint32_t(pend_yaw > 0 ? v : -v));
@@ -237,8 +240,10 @@ void MouseMenu() {
         changed = true;
     }
     changed |= ImGui::Checkbox("Invert mouse Y", &g_mouse_invert_y);
-    ImGui::TextDisabled("The mouse turns the view through the game's right stick, finer than a pad allows.\n"
-                        "Up and down move in the game's own steps. The cursor is held while the game is in front.");
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    ImGui::TextWrapped("The mouse turns the view through the game's right stick, finer than a pad allows. Up and down "
+                       "move in the game's own steps. The cursor is held while the game is in front.");
+    ImGui::PopStyleColor();
     if (changed) app::Save();
 #endif
 }
