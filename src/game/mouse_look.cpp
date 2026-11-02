@@ -18,6 +18,8 @@
 // turned (its forward vector, 0x29BC50), not what the tables promise: below the game's smallest step the mouse waits
 // until it has asked half a step, then turns one; a turn past what was asked is paid off by further movement that
 // way, never turned back; and 133 ms after the mouse stops, a leftover under half a step is dropped.
+// Walking, pitch is set exactly instead (DirectPitch below): the mouse still writes the smallest stick value so the
+// scripts decide whether the view may move that way, and the view controller's step is replaced by the angle asked.
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -32,6 +34,10 @@
 
 #if !defined(_WIN32) && __has_include("harness.h")
 #include <cstdio>
+#include <signal.h>
+#include <sys/mman.h>
+#include <ucontext.h>
+#include <unistd.h>
 #include "harness.h"
 #define MOUSE_TEST_AID 1
 #endif
@@ -189,6 +195,80 @@ struct Axis {
     }
 };
 
+// Direct pitch. Walking, the view's pitch is a whole-number angle (65536 a turn) in the player's view controller,
+// player + 0x3A0 (+0x14), which 0x5C610 moves each frame by a velocity the scripts accelerate from the stick: 1.17
+// degree steps at the smallest stick value. While that controller is in its walking mode (+0x0C == 0), the mouse
+// still writes the smallest stick value the way it moves, so the scripts decide whether the view may turn that way
+// (walking they do not let it look up past level), and when they accelerate it, the hook below replaces their step
+// with the exact angle asked. Elsewhere (on the bed, mode 3) the stick model above does all of it.
+struct DirectPitch {
+    uint32_t frames = 0;   // Apply calls, one a frame for player 1
+    uint32_t seen = 0;     // the last frame the player's controller was walking
+    uint32_t asked = 0;    // the frame the mouse wrote a probe value
+    int dir = 0;           // its sign: + down
+    float pending = 0;     // degrees asked and not yet turned
+    uint32_t cam = 0;      // the player's view controller (nearest the camera last frame)
+    uint32_t best = 0;     // this frame's nearest so far
+    float best_d = 0;
+    uint32_t best_frame = 0;
+};
+DirectPitch g_dp;
+constexpr int32_t kPitchProbe = 100;  // the smallest stored value the scripts turn the view by
+
+#ifdef MOUSE_TEST_AID
+// harness diagnostic: WATCH=addr,from,to logs every guest write to addr..addr+7 in those frames with the host code
+// address that made it (resolve with nm against the "watch base" line). The page is made read-only; a write faults,
+// is let through with the page writable for one single-stepped instruction, and the page is protected again.
+uintptr_t g_watch_page = 0;
+uint32_t g_watch_va = 0;
+volatile sig_atomic_t g_watch_on = 0;
+void WatchSegv(int, siginfo_t* si, void* uc) {
+    uintptr_t a = reinterpret_cast<uintptr_t>(si->si_addr);
+    if (a < g_watch_page || a >= g_watch_page + 4096) {
+        signal(SIGSEGV, SIG_DFL);
+        return;
+    }
+    auto* ctx = static_cast<ucontext_t*>(uc);
+    uint32_t va = uint32_t(a - reinterpret_cast<uintptr_t>(kernel::g_base));
+    if (va >= g_watch_va && va < g_watch_va + 8) {
+        char b[96];
+        int n = std::snprintf(b, sizeof b, "watch: write %08X rip %llx frame %ld\n", va,
+                              static_cast<unsigned long long>(ctx->uc_mcontext.gregs[REG_RIP]), long(harness::g_frames.load()));
+        if (n > 0) (void)!write(2, b, size_t(n));
+    }
+    mprotect(reinterpret_cast<void*>(g_watch_page), 4096, PROT_READ | PROT_WRITE);
+    ctx->uc_mcontext.gregs[REG_EFL] |= 0x100;  // trap after this one instruction
+}
+void WatchTrap(int, siginfo_t*, void* uc) {
+    auto* ctx = static_cast<ucontext_t*>(uc);
+    ctx->uc_mcontext.gregs[REG_EFL] &= ~0x100LL;
+    if (g_watch_on) mprotect(reinterpret_cast<void*>(g_watch_page), 4096, PROT_READ);
+}
+void Watch(long frame) {
+    static const char* w = std::getenv("WATCH");
+    static unsigned va = 0;
+    static long from = 0, to = 0;
+    static bool ok = w && std::sscanf(w, "%x,%ld,%ld", &va, &from, &to) == 3;
+    if (!ok) return;
+    if (frame == from && !g_watch_on) {
+        g_watch_va = va;
+        g_watch_page = reinterpret_cast<uintptr_t>(kernel::g_base + va) & ~uintptr_t(4095);
+        struct sigaction sa = {};
+        sa.sa_flags = SA_SIGINFO;
+        sa.sa_sigaction = WatchSegv;
+        sigaction(SIGSEGV, &sa, nullptr);
+        sa.sa_sigaction = WatchTrap;
+        sigaction(SIGTRAP, &sa, nullptr);
+        LOGR("watch base: Apply at %p", reinterpret_cast<void*>(&WatchTrap));
+        g_watch_on = 1;
+        mprotect(reinterpret_cast<void*>(g_watch_page), 4096, PROT_READ);
+    } else if (frame >= to && g_watch_on) {
+        g_watch_on = 0;
+        mprotect(reinterpret_cast<void*>(g_watch_page), 4096, PROT_READ | PROT_WRITE);
+    }
+}
+#endif
+
 void Apply(uint32_t obj) {
     int16_t player = int16_t(kernel::R32(obj + 2) & 0xFFFF);
     if (player != 0) return;
@@ -200,6 +280,7 @@ void Apply(uint32_t obj) {
     static int test_args[4] = {};
     static bool parsed = test && std::sscanf(test, "%d,%d,%d,%d", &test_args[0], &test_args[1], &test_args[2], &test_args[3]) == 4;
     long frame = long(harness::g_frames.load());
+    Watch(frame);
     if (parsed && frame >= test_args[2]) {
         if (frame < test_args[3]) {
             dx = test_args[0];
@@ -222,6 +303,19 @@ void Apply(uint32_t obj) {
                 w(a + 8, -x * sn + z * c);
             }
             LOGR("mouse test: rotated %08X by %.1f at frame %ld", rot_addr, rot_deg, frame);
+        }
+        // POKE=addr,value,frame[;addr,value,frame...]: writes a 32-bit value once at that frame
+        static const char* poke = std::getenv("POKE");
+        for (const char* q = poke; q && *q;) {
+            unsigned pa = 0;
+            int pv = 0;
+            long pf = 0;
+            if (std::sscanf(q, "%x,%d,%ld", &pa, &pv, &pf) == 3 && pf == frame) {
+                kernel::W32(pa, uint32_t(pv));
+                LOGR("mouse test: poked %08X = %d at frame %ld", pa, pv, frame);
+            }
+            q = std::strchr(q, ';');
+            if (q) q++;
         }
         float ty = 0, tp = 0;
         ViewAngles(ty, tp);
@@ -270,9 +364,25 @@ void Apply(uint32_t obj) {
         yaw_axis.Wrote(v, turned);
         if (v) kernel::W32(obj + 0x10, uint32_t(yaw_axis.pending > 0 ? v : -v));
     }
+    g_dp.frames++;
+    bool direct = g_dp.frames - g_dp.seen <= 2;
+    g_dp.asked = 0;
     if (kernel::R32(obj + 0x14) != 0) {
         pitch_axis = {};
+        g_dp.pending = 0;
+    } else if (direct) {
+        // walking: the hook in 0x5C610 turns the exact angle when the scripts let the view move that way
+        g_dp.pending = std::clamp(g_dp.pending + float(dy) * k * (g_mouse_invert_y ? -1.0f : 1.0f), -kMaxPending, kMaxPending);
+        pitch_axis = {};
+        if (std::fabs(g_dp.pending) >= 0.01f) {
+            g_dp.dir = g_dp.pending > 0 ? 1 : -1;
+            g_dp.asked = g_dp.frames;
+            kernel::W32(obj + 0x14, uint32_t(g_dp.dir * kPitchProbe));
+        } else if (dy == 0) {
+            g_dp.pending = 0;
+        }
     } else {
+        g_dp.pending = 0;
         float turned;
         int v = !pitch_axis.Due()   ? 0
                 : pitch_axis.Coarse() ? PitchValue(kPitch[1].deg * fscale, fscale, turned)
@@ -411,6 +521,50 @@ X86_FUNC(sub_00053CA0) {
     breakdown::Apply(obj);
 }
 
+// the view controller step (see DirectPitch)
+X86_EXTERN_FUNC(__imp__sub_0005C610);
+X86_FUNC(sub_0005C610) {
+    using namespace breakdown;
+    auto& dp = g_dp;
+    uint32_t cam = kernel::R32(ctx.esp + 4);
+    int32_t acc = int32_t(kernel::R32(cam + 0xFC)), before = int32_t(kernel::R32(cam + 0x14));
+    __imp__sub_0005C610(ctx, base);
+
+    // the player's controller is the one whose owner stands nearest the camera (first person); decided per frame
+    auto f = [](uint32_t a) { uint32_t u = kernel::R32(a); float x; std::memcpy(&x, &u, 4); return x; };
+    uint32_t owner = cam - 0x3A0;
+    float dx = f(owner) - f(0x29BC60), dz = f(owner + 8) - f(0x29BC68), d = dx * dx + dz * dz;
+    if (dp.best_frame != dp.frames) {
+        dp.cam = dp.best_frame + 1 == dp.frames && dp.best_d < 30.0f * 30.0f ? dp.best : 0;
+        dp.best_frame = dp.frames;
+        dp.best = 0;
+    }
+    if (std::isfinite(d) && (!dp.best || d < dp.best_d)) dp.best = cam, dp.best_d = d;
+#ifdef MOUSE_TEST_AID
+    static const char* e = std::getenv("CAMLOG");
+    static long from = 0, to = 0;
+    static bool ok = e && std::sscanf(e, "%ld,%ld", &from, &to) == 2;
+    long frame = long(harness::g_frames.load());
+    if (ok && frame >= from && frame < to)
+        LOGR("camlog %ld cam %08X player %08X mode %d acc %d a14 %d -> %d asked %d dir %d pending %.3f", frame, cam, dp.cam,
+             int16_t(kernel::R16(cam + 0xC)), acc, before, int32_t(kernel::R32(cam + 0x14)), dp.asked == dp.frames, dp.dir, dp.pending);
+#endif
+    if (cam != dp.cam || kernel::R16(cam + 0xC) != 0) return;
+
+    dp.seen = dp.frames;
+    if (dp.asked != dp.frames || !dp.dir) return;
+    if (acc == 0 || (acc > 0) != (dp.dir > 0)) {
+        dp.pending = 0;  // the scripts do not turn the view that way here
+        return;
+    }
+    int32_t lo = std::max(int32_t(kernel::R32(cam + 0x108)), -0x471C), hi = std::min(int32_t(kernel::R32(cam + 0x10C)), 0x471C);
+    int32_t want = before + int32_t(std::lround(dp.pending * (65536.0f / 360.0f)));
+    int32_t got = std::clamp(want, lo, hi);
+    kernel::W32(cam + 0x14, uint32_t(got));
+    kernel::W32(cam + 0xF8, 0);  // no velocity left to carry on
+    dp.pending = got == want ? dp.pending - float(got - before) * (360.0f / 65536.0f) : 0;
+}
+
 #ifdef MOUSE_TEST_AID
 // harness diagnostic: NATIVELOG=f1,f2,... logs every script native call in those frames with the arguments it reads
 // and the value it returns (int 0xAB8C0, float 0xAB8E0, pointer 0xAB900 read argument i from the script stack;
@@ -442,7 +596,7 @@ X86_FUNC(sub_00096CE0) {
     g_native_frame = long(harness::g_frames.load());
     bool was = g_native_log;
     g_native_log = NativeLogFrame(g_native_frame);
-    if (g_native_log) LOGR("native %ld %u", g_native_frame, index);
+    if (g_native_log) LOGR("native %ld %u vm %08X", g_native_frame, index, kernel::R32(0x382788));
     __imp__sub_00096CE0(ctx, base);
     g_native_log = was;
 }

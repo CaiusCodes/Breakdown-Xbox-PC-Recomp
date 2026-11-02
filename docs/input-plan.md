@@ -136,8 +136,20 @@ angle asked, and carries what could not be turned this frame into the next:
   yaw is lost looking straight down. Where the
   tables hold (walking) the loop takes what the tables predict, so it behaves as before. Windows check pending.
 
-Open: a finer pitch needs the script's pitch step found in the script bytecode (not native code). The bed's 1.5 degree
-floor is the game's own (the pad turns no finer); finer turning there would need the script changed.
+- **Exact pitch while walking** (2026-11-02). The pitch is a whole-number angle (65536 a turn) in the player's view
+  controller at player + 0x3A0, field +0x14 (found by write-watching it in the harness: written by 0x5C610, copied to
+  +0x10 by 0x5C910). 0x5C610 adds a velocity (+0xF8) that the scripts accelerate (+0xFC) from the stick, which is
+  what makes the 1.17 degree steps. While the player's controller is in its walking mode (+0x0C == 0; 3 on the bed)
+  the mouse writes the smallest stick value (100) the way it moves, every frame it has anything to turn, so the
+  scripts still decide whether the view may move that way; when they accelerate it, a hook on 0x5C610 replaces the
+  step with the exact angle asked, inside the controller's limits (+0x108, +0x10C, and +-0x471C). When they do not,
+  the backlog is dropped: in the first walking room they never let the view look up, by mouse or pad. The player's
+  controller is the one whose owner stands nearest the camera (0x29BC60). Harness: pitch 0.12 a frame for 60
+  frames, 7.2 then 7.2 in even 0.12 steps; with yaw 0.48 and pitch 0.24 for 40 frames, yaw 19.2 then 18.9, pitch 9.6
+  then 9.6; the bed is unchanged (19.2 and -9.6 then 18.5 and -9.5 in the game's steps).
+
+Open: the bed's 1.5 degree floor is the game's own (the pad turns no finer). Yaw could be made exact the same way if
+its controller is found; walking it already turns in 0.11 degree steps.
 
 ## Buttons as built (2026-11-02, not yet tested on Windows)
 
