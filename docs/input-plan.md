@@ -123,7 +123,9 @@ angle asked, and carries what could not be turned this frame into the next:
   Harness, on the bed at 30 fps (asked, then turned): yaw 0.12 degrees a frame for 120 frames, 14.4 then 15.2 (one
   step at the end, within 133 ms of the stop); pitch 0.32 a frame for 90 frames, 28.8 then 28.8; yaw 0.48 and pitch
   -0.24 together for 40 frames, 19.2 and -9.6 then 18.6 and -9.3; a 30 degree flick right, 30.3 in 8 frames;
-  20 left and 10 down in one frame, 21.1 and 10.7; nothing moved after the mouse stopped. Where the
+  20 left and 10 down in one frame, 21.1 and 10.7; nothing moved after the mouse stopped. At 60 fps (BD_FPS60=1, the
+  bed at frame 11000) the game's smallest step halves (yaw 0.73, pitch 0.95): yaw 0.12 a frame for 500 frames, 60
+  then 60.1; pitch 0.32 a frame for 175 frames, 56 then 56.4; both then stopped at the bed's 60 degree limit. Where the
   tables hold (walking) the loop takes what the tables predict, so it behaves as before. Windows check pending.
 
 Open: a finer pitch needs the script's pitch step found in the script bytecode (not native code). The bed's 1.5 degree
