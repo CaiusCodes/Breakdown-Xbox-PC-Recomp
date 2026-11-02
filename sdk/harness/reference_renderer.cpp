@@ -1394,16 +1394,25 @@ void Draw(const State& s, uint32_t prim, uint32_t start, uint32_t count, const u
         // clipped against w > near_w: a triangle leaves at most four corners
         Clip poly[4];
         int corners = 0;
+        // breakdown-recomp patch: strips repeat an index to join runs; a degenerate triangle with a corner behind
+        // the camera clipped into two crossings that rounding set apart, and divided by a w near 0 they became a
+        // long sliver across the screen (thin dithered lines and bands near the camera). Such triangles are dropped,
+        // and each crossing is computed from the inside corner, the same way whichever edge order reaches it.
+        if (as.indices[ti] == as.indices[ti + 1] || as.indices[ti + 1] == as.indices[ti + 2] ||
+            as.indices[ti] == as.indices[ti + 2])
+            continue;
         for (int i = 0; i < 3; i++) {
             const Clip &p = tri[i], &q = tri[(i + 1) % 3];
             bool p_in = p.h[3] > near_w, q_in = q.h[3] > near_w;
             if (p_in) poly[corners++] = p;
             if (p_in == q_in) continue;
-            float t = (near_w - p.h[3]) / (q.h[3] - p.h[3]);
+            const Clip &in = p_in ? p : q, &out = p_in ? q : p;
+            float t = (near_w - in.h[3]) / (out.h[3] - in.h[3]);
             Clip& m = poly[corners++];
-            for (int j = 0; j < 4; j++) m.h[j] = p.h[j] + (q.h[j] - p.h[j]) * t;
+            for (int j = 0; j < 4; j++) m.h[j] = in.h[j] + (out.h[j] - in.h[j]) * t;
+            m.h[3] = near_w;
             for (int a = 0; a < kAttrs; a++)
-                for (int j = 0; j < 4; j++) m.attr[a][j] = p.attr[a][j] + (q.attr[a][j] - p.attr[a][j]) * t;
+                for (int j = 0; j < 4; j++) m.attr[a][j] = in.attr[a][j] + (out.attr[a][j] - in.attr[a][j]) * t;
         }
         if (corners < 3) continue;
         Screen sv[4];

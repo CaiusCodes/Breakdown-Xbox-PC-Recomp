@@ -1,6 +1,6 @@
 # Known issues
 
-Upstream = gap in the TGP SDK that any title could hit. Game = specific to Breakdown. Status as of 2026-11-01.
+Upstream = gap in the TGP SDK that any title could hit. Game = specific to Breakdown. Status as of 2026-11-02.
 
 ## Fixed (patches marked `breakdown-recomp patch` in sdk/)
 
@@ -31,6 +31,7 @@ Upstream = gap in the TGP SDK that any title could hit. Game = specific to Break
 | Black triangles and slivers on faces and hair in close-ups: strips the game pushes as index runs mixed with vertex ranges were drawn with the ranges moved to the end, stitching hair strands across the face | Upstream | ranges drawn in the order pushed (progress.md 43); harness close-ups clean, Windows check pending |
 | No real-time shadows, and stray translucent grey polygons and lines in the opening rooms: `D3DDevice_SetVertexShaderInput(Direct)` was not implemented, so the shadow casters and receiver passes read the wrong vertex buffers | Upstream | implemented (progress.md 43); shadow maps drawn in the harness, Windows check pending |
 | Harness reference renderer drew P8 (palettized) textures as grey indices, so HUD glyphs had light boxes | Upstream (harness only) | decoded with the stage palette like the D3D12 backend |
+| Harness frames showed dithered lines, bands and panels near the camera, and one frame of the opening was covered in smeared texture: degenerate strip joins with a corner behind the camera clipped into two crossings that rounding set apart, which at w near 0 projected to a long sliver | Upstream (harness only) | degenerate triangles dropped and each crossing computed from the inside corner (progress.md 45); the D3D12 backend leaves clipping to the GPU |
 | Stalls of 240-400 ms at scene cuts: the D3D12 backend compiled each new shader with D3DCompile on the render thread | Upstream | compiled shaders cached on disk (e60be88): second run 0 stalls, max 35 ms at the same cuts. The very first run still compiles (78 shaders up to the first room) |
 | Crash (null read at 0x1B4C0) after a block preload pak opens, seen 1 in 4 parallel harness boots: the block preloader stores its read handle only after queueing, and the parallel worker's completion (0x2C980) copied the empty slot | Game (console relies on single-core ordering) | `src/game/hooks.cpp`: that completion waits for the handle too (3b78e50); a forced 2 ms delay crashed the boot without it and 0 of 2 boots with it |
 
@@ -47,7 +48,6 @@ Upstream = gap in the TGP SDK that any title could hit. Game = specific to Break
 | Keys and mouse buttons rebindable per pad control (F1 > Controls), defaults from the game's Buttons type A layout; not yet tested on Windows | Project | input-plan.md, Buttons as built |
 | First launch after a rebuild compiles the game DLL (~25 s) and asks to start | Upstream (by design) | none |
 | Fixed-function draws still use white diffuse when the FVF omits it | Upstream | correct for D3D FVF behaviour as far as known |
-| Harness frames in the first level show dithered (checker) panels and bands near the camera | Unknown | the large translucent grey polygons were the SetVertexShaderInput gap (fixed); the dithering may be the game's near-camera fade, compare with the D3D12 build |
 | Overhead shot before the room scene shows a large black disc | Unknown, may be correct | harness frame 3000: draw 997, a 24-vertex strip (vertex program B006C561) with a DXT1 atlas of ceiling lamps (94% transparent black) and a 6-stage pixel shader whose alpha starts from 1 - t0.blue, alpha test 'not equal 0'. Black texels therefore give alpha 1: the renderer does what the state says, so the disc may be a foreground lamp housing. Needs console footage of the shot to decide |
 | 60.000 Hz emulated vertical blank against 59.94/120/144 Hz displays: periodic hitch expected | Upstream | display-locked vertical blank implemented, needs measuring on a 60/120/144 Hz display |
 | 30 or 60 fps play on a 100 Hz display cannot have an even cadence (frames alternate 3 and 4, or 1 and 2, refreshes) | Display | use VRR (G-Sync Compatible / FreeSync) or a 60/120 Hz mode |
