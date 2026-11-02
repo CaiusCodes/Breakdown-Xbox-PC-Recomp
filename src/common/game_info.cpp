@@ -64,4 +64,13 @@ const app::GameInfo app::kGame = {
     .pad = breakdown::KeyboardPad,        // keyboard and mouse buttons as pad 1, rebindable (src/common/keyboard_pad.cpp)
     .rumble = nullptr,                    // changes a rumble before it is set
     .profile = &kProfile,                 // breakdown-recomp: the setup screen's check (portable releases)
+    // breakdown-recomp: the installer's own extras, then its controls summary (the default bindings)
+    .extras = {{L"60 fps gameplay", L"Twice the console's frame rate; the game keeps its normal speed.",
+                &breakdown::g_frame_rate_60},
+               {L"Mouse look", L"Aim the camera with the mouse. The keyboard and a controller always work too.",
+                &breakdown::g_mouse_look}},
+    .controls = L"Mouse look \u00b7 WASD move \u00b7 Left and right click attack \u00b7 Space jump \u00b7 "
+                L"Shift guard \u00b7 C crouch \u00b7 E access \u00b7 Q change weapon \u00b7 G grenade \u00b7 "
+                L"Middle click lock-on \u00b7 Esc pause",
+    .platform_line = L"Original Xbox \u00b7 Title ID 4E4D0009",
 };

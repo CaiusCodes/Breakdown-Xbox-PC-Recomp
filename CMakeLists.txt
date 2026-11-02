@@ -43,3 +43,14 @@ endif()
 # target name = GAME_EXE in build.bat, xbe = GAME_XBE
 # breakdown-recomp: target must match library = "Breakdown.dll" in game.toml, and main.toml pulls in breakdown.toml
 add_xbe_image(Breakdown default.xbe main.toml ${GAME_PARTITIONS} game)
+
+# breakdown-recomp: the icon (res/breakdown.rc), with llvm-rc beside clang or rc.exe through CMake's RC support; a build
+# without a resource compiler still works, without the icon
+include(CheckLanguage)
+check_language(RC)
+if(CMAKE_RC_COMPILER)
+    enable_language(RC)
+    target_sources(Breakdown PRIVATE res/breakdown.rc)
+else()
+    message(WARNING "No resource compiler found: Breakdown.exe is built without its icon")
+endif()

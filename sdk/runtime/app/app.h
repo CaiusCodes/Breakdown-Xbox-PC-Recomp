@@ -73,8 +73,10 @@ struct Folders {
     std::filesystem::path textures;  // replacements and dumps
 };
 const Folders& Paths();
-// first-run setup (setup.cpp): imports the game into Paths().game; false when the player quit
-bool RunSetup(const gameimport::Profile& profile);
+struct GameFiles;
+// first-run setup (setup.cpp), an installer window: imports the game into Paths().game, finds it (FindGame) into game
+// unless have_game, builds the game code, applies the extras the player ticked; false when the player quit
+bool RunSetup(const gameimport::Profile& profile, GameFiles& game, bool have_game);
 // the game in assets (game_files.cpp): its folder and this executable's xbe, from the extracted files or a disc
 // image (.iso), which it mounts as D:; false after telling the player what is missing
 struct GameFiles {
@@ -86,6 +88,23 @@ std::string Sha1(const std::vector<uint8_t>& data);  // lower case hex
 // the recompiled code, <exe>.dll, built from the game in assets when missing or out of date (game_code.cpp) and
 // loaded; false after telling the player why the game cannot start, or when they chose not to start it yet
 bool PrepareGameCode(const GameFiles& game);
+// breakdown-recomp patch: the installer's build of the game code (game_code.cpp, shown by setup.cpp)
+bool GameCodeStale(const GameFiles& game);  // a DLL to build or rebuild
+// starts the build on its own thread; msg is posted to hwnd with wp 1 (built) or 0 (failed or cancelled). Returns
+// what stops it from starting, for the player; empty when it started (or there was nothing to build)
+std::wstring StartGameCodeBuild(const GameFiles& game, void* hwnd, uint32_t msg);
+void CancelGameCodeBuild();
+bool GameCodeBuildCancelled();
+void JoinGameCodeBuild();
+struct GameCodeStatus {
+    std::wstring stage, time_left;
+    float fraction = 0;
+    bool ready = false;
+};
+GameCodeStatus GameCodeProgress();
+std::wstring GameCodeFailure();  // what failed, with the end of logs\compile.log
+uint64_t CompilerFolderBytes();
+void DeleteCompilerFolder();
 int Instance();  // --instance N on the command line, 0 without: a second copy on this PC for system link tests
 void* Window();  // HWND
 // boot splash: GameInfo::splash .bmp or .png beside the exe, up before the game window
@@ -133,6 +152,16 @@ struct GameInfo {
     void (*rumble)(int port, uint16_t& left, uint16_t& right);
     // breakdown-recomp patch: what the setup screen accepts (core/game_import.h); null: no setup screen
     const gameimport::Profile* profile = nullptr;
+    // breakdown-recomp patch: the installer's optional extras beyond its own (fullscreen, shortcut, compiler), each a
+    // settings flag ticked or not; and the controls summary on its last page
+    struct Extra {
+        const wchar_t* label;
+        const wchar_t* detail;
+        bool* flag;
+    };
+    std::vector<Extra> extras = {};
+    const wchar_t* controls = nullptr;
+    const wchar_t* platform_line = nullptr;  // under the installer's buttons, e.g. the title ID
 };
 extern const GameInfo kGame;
 

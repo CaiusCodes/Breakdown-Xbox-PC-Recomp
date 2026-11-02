@@ -746,7 +746,64 @@ bool BuildWithWindow(std::vector<Target>& targets) {
     return ok && g_start;
 }
 
+// breakdown-recomp patch: the installer's build (setup.cpp), the same steps without this file's window
+std::vector<Image> g_installer_images;
+std::vector<Target> g_installer_targets;
+std::thread g_installer_worker;
+
 }  // namespace
+
+bool GameCodeStale(const GameFiles& game) {
+    std::vector<Image> images = Images();
+    return !StaleTargets(game, images).empty();
+}
+
+std::wstring StartGameCodeBuild(const GameFiles& game, void* hwnd, uint32_t msg) {
+    JoinGameCodeBuild();
+    ResetProgress();
+    g_installer_images = Images();
+    g_installer_targets = StaleTargets(game, g_installer_images);
+    if (g_installer_targets.empty()) {
+        g_progress.stage = Stage::Ready;
+        PostMessageW(HWND(hwnd), msg, 1, 0);
+        return {};
+    }
+    if (std::wstring blocker = Blocker(g_installer_targets); !blocker.empty()) return blocker;
+    for (const Target& target : g_installer_targets) LOGR("Game code: building %ls.dll", target.image->exe.c_str());
+    g_installer_worker = std::thread([hwnd, msg] {
+        SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);  // no sleep while it works
+        bool ok = Build(g_installer_targets);
+        if (ok) g_progress.stage = Stage::Ready;
+        SetThreadExecutionState(ES_CONTINUOUS);
+        PostMessageW(HWND(hwnd), msg, ok, 0);
+    });
+    return {};
+}
+
+void CancelGameCodeBuild() { g_progress.cancel = true; }
+bool GameCodeBuildCancelled() { return g_progress.cancel; }
+
+void JoinGameCodeBuild() {
+    if (g_installer_worker.joinable()) g_installer_worker.join();
+}
+
+GameCodeStatus GameCodeProgress() {
+    GameCodeStatus s;
+    s.ready = g_progress.stage == Stage::Ready;
+    s.stage = s.ready ? std::wstring(L"Built for this PC") : StageText();
+    s.time_left = TimeLeftText();
+    s.fraction = Fraction();
+    return s;
+}
+
+std::wstring GameCodeFailure() {
+    std::wstring text = L"Preparing the game failed. " + g_failure;
+    if (std::wstring tail = CompileLogTail(); !tail.empty()) text += L"\n\nThe last lines of the log:\n\n" + tail;
+    return text + L"\n\nThe full details are in logs\\compile.log.";
+}
+
+uint64_t CompilerFolderBytes() { return CompilerBytes(); }
+void DeleteCompilerFolder() { DeleteCompiler(); }
 
 bool PrepareGameCode(const GameFiles& game) {
     // one build at a time: a second copy of the game started meanwhile waits for it, then finds the DLL current

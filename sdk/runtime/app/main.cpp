@@ -262,13 +262,22 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     if (relaunched && !logx::kVerbose) LOGR("Relaunched: %s", IMAGE_XBE);
     else app::LogSystem();
 
-    // breakdown-recomp patch: a portable release without its game imported opens the setup screen first
-    if (const gameimport::Profile* profile = app::kGame.profile; profile && app::Paths().portable &&
-                                                                 !gameimport::Imported(app::Paths().game, *profile)) {
-        if (!app::RunSetup(*profile)) return 0;
-    }
+    // breakdown-recomp patch: a portable release opens its installer while the game is not imported or its code not
+    // built for this exe (the first start, an update)
     app::GameFiles game;
-    if (!app::FindGame(game)) return 1;
+    bool have_game = false;
+    if (const gameimport::Profile* profile = app::kGame.profile; profile && app::Paths().portable) {
+        bool imported = gameimport::Imported(app::Paths().game, *profile);
+        if (imported) {
+            if (!app::FindGame(game)) return 1;
+            have_game = true;
+        }
+        if (!imported || app::GameCodeStale(game)) {
+            if (!app::RunSetup(*profile, game, have_game)) return 0;
+            have_game = true;
+        }
+    }
+    if (!have_game && !app::FindGame(game)) return 1;
     if (!app::PrepareGameCode(game)) return 1;
 
     bool splash = app::OpenSplash(), handover = app::StartHandover();
