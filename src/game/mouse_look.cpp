@@ -107,14 +107,16 @@ float FrameScale() {
 
 float Wrap(float deg) { return std::remainder(deg, 360.0f); }
 
-// the view's yaw and pitch (degrees) as the last frame drew it, from the camera's forward vector; false when it is
-// not a direction (no 3D view yet)
+// the view's yaw and pitch (degrees) as the last frame drew it, from the camera's rows (0x29BC30 right, 0x29BC50
+// forward); false when they are not directions (no 3D view yet). Yaw comes from the right row, which stays level, so
+// it holds looking straight up or down, where the forward row's x and z vanish.
 bool ViewAngles(float& yaw, float& pitch) {
     auto f = [](uint32_t a) { uint32_t u = kernel::R32(a); float x; std::memcpy(&x, &u, 4); return x; };
+    float rx = f(0x29BC30), ry = f(0x29BC34), rz = f(0x29BC38);
     float x = f(0x29BC50), y = f(0x29BC54), z = f(0x29BC58);
-    float len = x * x + y * y + z * z;
-    if (!std::isfinite(len) || std::fabs(len - 1) > 0.1f) return false;
-    yaw = std::atan2(x, z) * 57.29578f;
+    float len = x * x + y * y + z * z, rlen = rx * rx + ry * ry + rz * rz;
+    if (!std::isfinite(len) || !std::isfinite(rlen) || std::fabs(len - 1) > 0.1f || std::fabs(rlen - 1) > 0.1f) return false;
+    yaw = std::atan2(-rz, rx) * 57.29578f;
     pitch = std::asin(std::clamp(y, -1.0f, 1.0f)) * 57.29578f;
     return true;
 }
@@ -221,8 +223,9 @@ void Apply(uint32_t obj) {
             }
             LOGR("mouse test: rotated %08X by %.1f at frame %ld", rot_addr, rot_deg, frame);
         }
-        LOGR("mouse test: frame %ld dx %d yaw %.3f pitch %.3f", frame, dx, std::atan2(f(0x29BC50), f(0x29BC58)) * 57.29578f,
-             std::asin(std::clamp(f(0x29BC54), -1.0f, 1.0f)) * 57.29578f);
+        float ty = 0, tp = 0;
+        ViewAngles(ty, tp);
+        LOGR("mouse test: frame %ld dx %d yaw %.3f pitch %.3f", frame, dx, ty, tp);
     }
 #endif
     static Axis yaw_axis, pitch_axis;

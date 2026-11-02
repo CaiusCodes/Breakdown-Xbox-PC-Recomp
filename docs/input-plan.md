@@ -125,7 +125,15 @@ angle asked, and carries what could not be turned this frame into the next:
   -0.24 together for 40 frames, 19.2 and -9.6 then 18.6 and -9.3; a 30 degree flick right, 30.3 in 8 frames;
   20 left and 10 down in one frame, 21.1 and 10.7; nothing moved after the mouse stopped. At 60 fps (BD_FPS60=1, the
   bed at frame 11000) the game's smallest step halves (yaw 0.73, pitch 0.95): yaw 0.12 a frame for 500 frames, 60
-  then 60.1; pitch 0.32 a frame for 175 frames, 56 then 56.4; both then stopped at the bed's 60 degree limit. Where the
+  then 60.1; pitch 0.32 a frame for 175 frames, 56 then 56.4; both then stopped at the bed's 60 degree limit.
+
+  Walking (the next room, through the first door: the newgame script plus `8800 LS 90`, tests from frame 9300), at
+  30 fps: the game's smallest yaw step there is about 0.11 degrees, so a slow mouse turns every frame; yaw 0.12 a frame
+  for 120 frames, 14.4 then 14.4; pitch down 0.24 a frame for 40 frames, 9.6 then 9.3 (1.17 degree steps); yaw 0.8
+  and pitch 2.4 a frame together for 40 frames, yaw 32 then 32.1 while pitch reached the game's limit of 90 (looking
+  at the feet); a 30 degree flick, 30.1 in 5 frames. The view does not look up past level there (the pad's right
+  stick does not either). Yaw is read from the camera's right row (0x29BC30), which stays level: the forward row's
+  yaw is lost looking straight down. Where the
   tables hold (walking) the loop takes what the tables predict, so it behaves as before. Windows check pending.
 
 Open: a finer pitch needs the script's pitch step found in the script bytecode (not native code). The bed's 1.5 degree
