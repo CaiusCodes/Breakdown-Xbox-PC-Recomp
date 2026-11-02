@@ -13,6 +13,8 @@ namespace breakdown {
 void KeyboardPad(int port, input::Pad& pad) {
 #ifdef _WIN32
     if (port != 0) return;
+    // the keyboard stays plugged in while another window has focus: no "reconnect the controller" pause on alt-tab
+    pad.connected = true;
     HWND fg = GetForegroundWindow();
     DWORD pid = 0;
     if (!fg || !GetWindowThreadProcessId(fg, &pid) || pid != GetCurrentProcessId()) return;

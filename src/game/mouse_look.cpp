@@ -3,6 +3,7 @@
 // The game turns the view in its scripts, from a right stick value the controller code (0x53CA0) stores per player
 // as a whole number: obj+0x10 right X, obj+0x14 right Y, about -255..255, after cutting it to multiples of 32. The
 // scripts read it through natives that scale it by 1/220. Measured in the harness (yaw and pitch per 30 fps frame):
+// (all per frame at 30 fps; the game scales them by its measured frame time, so at 60 fps they halve: FrameScale)
 // - yaw is continuous in the stored value: nothing up to 72, a ramp to 96, then 0.06 degrees per unit up to a cap of
 //   8.56 degrees at 220. Only the controller code's cut to multiples of 32 makes stick turning coarse.
 // - pitch moves in fixed steps (1.17, 1.98, 3.17, 4.77, 6.37, 8.35, 10.37 degrees) whatever the value in a band;
@@ -77,12 +78,22 @@ int YawValue(float deg, float scale, float& turned) {
     return int(kYaw[std::size(kYaw) - 1].v);
 }
 
-int PitchValue(float deg, float& turned) {
+int PitchValue(float deg, float frame, float& turned) {
     size_t best = 0;
     for (size_t i = 1; i < std::size(kPitch); i++)
-        if (std::fabs(kPitch[i].deg - deg) < std::fabs(kPitch[best].deg - deg)) best = i;
-    turned = kPitch[best].deg;
+        if (std::fabs(kPitch[i].deg * frame - deg) < std::fabs(kPitch[best].deg * frame - deg)) best = i;
+    turned = kPitch[best].deg * frame;
     return int(kPitch[best].v);
+}
+
+// this frame's length over a 30 fps frame: the game steps its turns by the frame time it measured (0x29BD3C, seconds),
+// and the tables above were measured at 30 fps (frame_rate.cpp)
+float FrameScale() {
+    uint32_t u = kernel::R32(0x29BD3C);
+    float dt;
+    std::memcpy(&dt, &u, 4);
+    if (!(dt > 0)) return 1;
+    return std::clamp(dt * 30.0f, 0.25f, 2.0f);
 }
 
 void Apply(uint32_t obj) {
@@ -112,7 +123,7 @@ void Apply(uint32_t obj) {
         pend_yaw = pend_pitch = 0;
         return;
     }
-    float k = 0.04f * float(g_mouse_sensitivity) / 100.0f;
+    float k = 0.04f * float(g_mouse_sensitivity) / 100.0f, fscale = FrameScale();
     pend_yaw = std::clamp(pend_yaw + float(dx) * k, -kMaxPending, kMaxPending);
     // pend_pitch > 0 looks down: a positive stored value tilts the view down (the key/pad up stores a negative one)
     pend_pitch = std::clamp(pend_pitch + float(dy) * k * (g_mouse_invert_y ? -1.0f : 1.0f), -kMaxPending, kMaxPending);
@@ -123,7 +134,7 @@ void Apply(uint32_t obj) {
         turning = false;
     } else {
         float turned;
-        int v = YawValue(std::fabs(pend_yaw), turning ? (pend_yaw < 0 ? kLeftRate : kRightRate) : kFirstFrame, turned);
+        int v = YawValue(std::fabs(pend_yaw), fscale * (turning ? (pend_yaw < 0 ? kLeftRate : kRightRate) : kFirstFrame), turned);
         turning = v != 0;
         if (v) {
             kernel::W32(obj + 0x10, uint32_t(pend_yaw > 0 ? v : -v));
@@ -134,7 +145,7 @@ void Apply(uint32_t obj) {
         pend_pitch = 0;
     } else {
         float turned;
-        int v = PitchValue(std::fabs(pend_pitch), turned);
+        int v = PitchValue(std::fabs(pend_pitch), fscale, turned);
         if (v) {
             kernel::W32(obj + 0x14, uint32_t(pend_pitch > 0 ? v : -v));
             pend_pitch -= pend_pitch > 0 ? turned : -turned;

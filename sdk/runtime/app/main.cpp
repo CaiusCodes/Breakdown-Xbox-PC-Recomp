@@ -131,6 +131,11 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_KEYDOWN:
             if (wp == VK_F3) DumpThreads();
             if (wp == VK_F1 && !(lp & 0x40000000)) ToggleMenu();  // breakdown-recomp patch: settings menu, not on repeats
+            // breakdown-recomp patch: F2 steps the performance overlay: off, FPS counter, counter and diagnostics
+            if (wp == VK_F2 && !(lp & 0x40000000)) {
+                Get().perf_overlay = (Get().perf_overlay + 1) % 3;
+                Save();
+            }
             return 0;
         case WM_ACTIVATE:
             if (LOWORD(wp) == WA_INACTIVE) {
