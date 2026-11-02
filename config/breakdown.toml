@@ -11,6 +11,7 @@ D3DDevice_EndPush = 0x1C0920
 D3DDevice_SetPalette = 0x1BE370
 
 D3DDevice_InsertCallback      = 0x1C0890  # XbSDB; pushes method 0x1D8C callback, context; the engine passes 0x18E870
+D3DDevice_SetVertexShaderInput = 0x1C2BC0  # XbSDB; stdcall, 3 args; SetVertexShaderInputDirect 0x1C25C0 jumps to it
 IDirectSoundBuffer_SetLFO     = 0x1D2724  # XbSDB; .XTLID B006D. xbe_symbols took it for SetFilter (ambiguous)
 
 [data]

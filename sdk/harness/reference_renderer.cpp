@@ -983,6 +983,15 @@ const Probes& Watch() {
 }
 
 uint32_t g_draws = 0;  // this frame's
+// DRAWMAP: per colour target, the last kDrawMapDepth draws (numbered as WIDEDBG numbers them, newest first) that
+// stored each pixel; saved next to each capture as ref_<frame>_<target>.ids (kDrawMapDepth uint32 per pixel, top row
+// first)
+constexpr size_t kDrawMapDepth = 8;
+std::map<uint32_t, std::vector<uint32_t>> g_drawmap;
+bool DrawMapOn() {
+    static const bool on = std::getenv("DRAWMAP") != nullptr;
+    return on;
+}
 uint32_t g_dbg_frags = 0;
 
 // triangles
@@ -1012,6 +1021,7 @@ std::vector<uint32_t> g_rt_data;    // breakdown-recomp patch: colour targets dr
 void BeginFrame() {
     g_images.clear();
     g_draws = 0;
+    g_drawmap.clear();
     g_frame++;
     gpu::wide::SetView(app::WideView());
 }
@@ -1127,6 +1137,21 @@ void Draw(const State& s, uint32_t prim, uint32_t start, uint32_t count, const u
     auto input = [&](uint32_t v, int r) { return &as.vertices[(size_t(v) * regs + slot[r]) * 4]; };
     uint32_t gw = rt.ok ? rt.w : zs.w, gh = rt.ok ? rt.h : zs.h;
     std::vector<Shaded> verts(as.vertex_count);
+    if (static const bool dbg_in = std::getenv("DRAWDBG") != nullptr; dbg_in && program) {
+        // each input register's range over the draw's vertices, and the first vertex
+        for (int r = 0; r < 16; r++) {
+            if (slot[r] < 0) continue;
+            float lo[4] = {1e30f, 1e30f, 1e30f, 1e30f}, hi[4] = {-1e30f, -1e30f, -1e30f, -1e30f};
+            for (uint32_t vi = 0; vi < as.vertex_count; vi++)
+                for (int j = 0; j < 4; j++) {
+                    lo[j] = std::min(lo[j], input(vi, r)[j]);
+                    hi[j] = std::max(hi[j], input(vi, r)[j]);
+                }
+            const float* f = input(0, r);
+            LOGI("drawdbg %u in v%d first %g %g %g %g range %g..%g %g..%g %g..%g %g..%g", draw, r, f[0], f[1], f[2], f[3], lo[0], hi[0],
+                 lo[1], hi[1], lo[2], hi[2], lo[3], hi[3]);
+        }
+    }
     for (uint32_t vi = 0; vi < as.vertex_count; vi++) {
         VertexProgram vp{s};
         for (int r = 0; r < 16; r++) {
@@ -1182,6 +1207,37 @@ void Draw(const State& s, uint32_t prim, uint32_t start, uint32_t count, const u
         if (!s.rs[kRsSpecularEnable]) o.attr[kD1] = o.attr[kB1] = V(0, 0, 0, 1);
     }
 
+    // DRAWDUMP: every draw of the captured frames to cap/draws_<frame>.bin: u32 draw, regs, vertex count, index count,
+    // 192 constants (float4), then per vertex the 16 input registers (float4, absent ones zero), the shaded position
+    // and t0 (float4 each), then the triangle list's indices (u32)
+    if (static const bool dump = std::getenv("DRAWDUMP") != nullptr; dump) {
+        static uint64_t file_frame = ~0ull;
+        static FILE* f = nullptr;
+        if (file_frame != g_frame) {
+            if (f) std::fclose(f);
+            char name[64];
+            std::snprintf(name, sizeof name, "cap/draws_%llu.bin", (unsigned long long)g_frame);
+            f = std::fopen((app::ExeDir() / name).string().c_str(), "wb");
+            file_frame = g_frame;
+        }
+        if (f) {
+            uint32_t head[4] = {draw + 1, as.regs, as.vertex_count, uint32_t(as.indices.size())};
+            std::fwrite(head, 4, 4, f);
+            std::fwrite(s.vsc.data(), 16, 192, f);
+            std::vector<float> row(16 * 4 + 8);
+            for (uint32_t vi = 0; vi < as.vertex_count; vi++) {
+                std::fill(row.begin(), row.end(), 0.0f);
+                for (int r = 0; r < 16; r++)
+                    if (slot[r] >= 0) std::copy(input(vi, r), input(vi, r) + 4, &row[size_t(r) * 4]);
+                std::copy(verts[vi].pos.c, verts[vi].pos.c + 4, &row[64]);
+                std::copy(verts[vi].attr[kT0].c, verts[vi].attr[kT0].c + 4, &row[68]);
+                std::fwrite(row.data(), 4, row.size(), f);
+            }
+            std::fwrite(as.indices.data(), 4, as.indices.size(), f);
+            std::fflush(f);
+        }
+    }
+
     // breakdown-recomp patch: true widescreen, flat vertices squeezed back to 4:3 (gpu/widescreen.h)
     {
         // as Describe gives a texture's data, the way the D3D12 renderer matches targets
@@ -1213,6 +1269,18 @@ void Draw(const State& s, uint32_t prim, uint32_t start, uint32_t count, const u
             }
             TextureDesc t0;
             if (!s.textures[0] || !Describe(s.textures[0], t0)) t0 = {};
+            // vertices the program sent to w = 0 (rcc's 2^64) or past the float range
+            uint32_t bad = 0;
+            for (uint32_t vi = 0; vi < verts.size(); vi++) {
+                const Shaded& o = verts[vi];
+                if (std::isfinite(o.pos[0]) && std::fabs(o.pos[3]) < 1e18f) continue;
+                if (bad++ < 3 && slot[0] >= 0) {
+                    const float* v0 = input(vi, 0);
+                    LOGI("widedbg   bad vertex %u of %zu: pos %g %g w %g, v0 %g %g %g %g", vi, verts.size(), o.pos[0], o.pos[1],
+                         o.pos[3], v0[0], v0[1], v0[2], v0[3]);
+                }
+            }
+            if (bad) LOGI("widedbg   %u bad vertices, regs %X", bad, as.regs);
             for (int i = 1; i < 4; i++) {
                 TextureDesc ti;
                 if (s.textures[size_t(i)] && Describe(s.textures[size_t(i)], ti))
@@ -1439,6 +1507,15 @@ void Draw(const State& s, uint32_t prim, uint32_t start, uint32_t count, const u
                                  shaded[1], shaded[2], shaded[3], col[0], col[1], col[2], col[3], unsigned(blend), src_factor, dst_factor, cmask);
                         }
                     rt.Store(uint32_t(x), uint32_t(y), col, cmask);
+                    if (DrawMapOn() && !rt.swizzled) {
+                        std::vector<uint32_t>& m = g_drawmap[rt.data];
+                        m.resize(size_t(rt.w) * rt.h * kDrawMapDepth);
+                        uint32_t* h = &m[(size_t(y) * rt.w + uint32_t(x)) * kDrawMapDepth];
+                        if (h[0] != draw + 1) {
+                            std::copy_backward(h, h + kDrawMapDepth - 1, h + kDrawMapDepth);
+                            h[0] = draw + 1;
+                        }
+                    }
                 }
         }
     }
@@ -1465,6 +1542,20 @@ bool WriteTga(const Surface& s, const char* path) {
         std::fwrite(row.data(), 1, row.size(), f);
     }
     std::fclose(f);
+    if (DrawMapOn()) {
+        // every target of the frame, named by its data address and width (the shown one is p.data)
+        for (const auto& [data, m] : g_drawmap) {
+            std::string ids = path;
+            if (ids.size() <= 4 || m.empty()) continue;
+            char tail[48];
+            std::snprintf(tail, sizeof tail, "_%08X%s.ids", data, data == p.data ? "_shown" : "");
+            ids.replace(ids.size() - 4, 4, tail);
+            if (FILE* g = std::fopen(ids.c_str(), "wb")) {
+                std::fwrite(m.data(), 4, m.size(), g);
+                std::fclose(g);
+            }
+        }
+    }
     return true;
 }
 

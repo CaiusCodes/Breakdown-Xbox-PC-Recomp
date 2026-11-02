@@ -1274,10 +1274,18 @@ HLE_STDCALL(D3DDevice_SetPixelShaderConstant, 3) {
 
 // drawing
 
+namespace d3d {
+namespace {
+// breakdown-recomp patch: while SetVertexShaderInput is in effect, draws read the attributes from where it points
+bool DrawWithInput(uint32_t prim, uint32_t start, uint32_t count, const uint8_t* indices);
+}  // namespace
+}  // namespace d3d
+
 HLE_STDCALL(D3DDevice_DrawVertices, 3) {
     std::lock_guard<std::recursive_mutex> lock(g_lock);
     Walk(Dev(kDevPush));  // a visibility test begun since the last draw counts this one
     SyncDeferred();
+    if (DrawWithInput(a[0], a[1], a[2], nullptr)) return 0;
     if (g_backend) g_backend->Draw(g_state, a[0], a[1], a[2], nullptr);
     return 0;
 }
@@ -1287,6 +1295,7 @@ HLE_STDCALL(D3DDevice_DrawIndexedVertices, 3) {
     Walk(Dev(kDevPush));
     SyncDeferred();
     const uint8_t* indices = a[2] ? static_cast<const uint8_t*>(HostPtr(a[2])) : nullptr;
+    if (DrawWithInput(a[0], 0, a[1], indices)) return 0;
     if (g_backend) g_backend->Draw(g_state, a[0], 0, a[1], indices);
     return 0;
 }
@@ -1520,6 +1529,32 @@ struct RawArrays {
     }
 };
 
+// breakdown-recomp patch: D3DDevice_SetVertexShaderInput(Direct) points each attribute straight into vertex buffers,
+// as the hardware's vertex array offsets and formats, until it is called again with no shader. Breakdown's shadow
+// and light passes draw this way (the shadow maps' casters too) with a shader declared for other buffers; drawn from
+// the declaration and stream sources instead, their vertices landed anywhere: stray grey triangles and lines across
+// rooms, shadow maps never drawn, receiver passes that changed no pixels.
+RawArrays g_input;
+
+bool DrawWithInput(uint32_t prim, uint32_t start, uint32_t count, const uint8_t* indices) {
+    if (!g_input.valid || !count) return false;
+    // an address past the console's memory is a stale input: drop the draw rather than read outside the guest
+    for (int s = 0; s < 16; s++)
+        if ((g_input.Mask() >> s & 1) && (g_input.offset[s] & 0x7FFFFFFF) >= 0x08000000) {
+            LOG_FIRST(8, "d3d: SetVertexShaderInput attribute %d at %08X, draw dropped", s, g_input.offset[s]);
+            return true;
+        }
+    static std::vector<uint32_t> idx;
+    idx.resize(count);
+    for (uint32_t i = 0; i < count; i++) {
+        uint16_t v = 0;
+        if (indices) std::memcpy(&v, indices + size_t(i) * 2, 2);
+        idx[i] = indices ? v : start + i;
+    }
+    g_input.DrawIndexed(prim, idx.data(), count);
+    return true;
+}
+
 // a begin/end or vertex data method opens, feeds or draws the immediate primitive; false for any other method
 bool ApplyImmediate(uint32_t m, uint32_t v) {
     float f;
@@ -1625,6 +1660,43 @@ void Walk(uint32_t end) {
 }  // namespace
 }  // namespace d3d
 
+// breakdown-recomp patch: SetVertexShaderInput(handle, stream count, D3DSTREAM_INPUT {buffer, stride, offset}[]):
+// the shader's attributes (stream, offset, format; SetVertexShaderInputDirect copies its own into a library shader
+// object and calls this) read from the given buffers. No shader: back to the declaration and stream sources.
+#if HAS_D3DDevice_SetVertexShaderInput
+HLE_STDCALL(D3DDevice_SetVertexShaderInput, 3) {
+    std::lock_guard<std::recursive_mutex> lock(g_lock);
+    uint32_t handle = a[0], count = a[1], inputs = a[2];
+    RawArrays& in = g_input;
+    in = {};
+    if (!handle) return 0;
+    auto it = g_vs.find(handle);
+    for (uint32_t s = 0; s < 16; s++) {
+        uint32_t stream, offset, format;
+        if (it != g_vs.end()) {
+            const auto& i = it->second->inputs[s];
+            if (i.stream < 0) continue;
+            stream = uint32_t(i.stream);
+            offset = i.offset;
+            format = i.type;
+        } else {
+            uint32_t at = (handle & ~1u) + 0x14 + s * 16;  // the library's shader object: stream, offset, format
+            stream = R32(at);
+            offset = R32(at + 4);
+            format = R32(at + 8) & 0xFF;
+        }
+        if (!RawArrays::Components(format) || !RawArrays::Bytes(format) || stream >= count) continue;
+        uint32_t si = inputs + stream * 12, vb = R32(si);
+        if (!vb) continue;
+        in.offset[s] = offset + R32(vb + 4) + R32(si + 8);
+        in.format[s] = R32(si + 4) << 8 | format;
+        in.valid = true;
+    }
+    LOG_FIRST(8, "d3d: SetVertexShaderInput %08X, %u streams, attributes %04X", handle, count, in.Mask());
+    return 0;
+}
+#endif
+
 HLE_STDCALL(D3DDevice_DrawVerticesUP, 4) {
     std::lock_guard<std::recursive_mutex> lock(g_lock);
     Walk(Dev(kDevPush));
@@ -1673,31 +1745,40 @@ static void DrawInline(uint32_t prim, const std::vector<uint32_t>& vertices) {
 // indices per dword), ARRAY_ELEMENT32 (0x1808), DRAW_ARRAYS (0x1810, start | (count - 1) << 24). Breakdown pushes
 // index pairs for strips this way.
 struct ArrayDraws {
+    // one primitive's vertices in the order pushed: Breakdown mixes index runs and ranges within one strip (its hair
+    // and face strips: elements 0 1 2 3 3 4 4 5 0 1 1 6, then vertices 6 to 22, then elements again), so a range
+    // appends its vertices where it comes; drawing the ranges after all the indices stitched strips across the face
     std::vector<uint32_t> indices;
-    std::vector<std::pair<uint32_t, uint32_t>> ranges;
+    uint32_t ranges = 0, range_start = 0, range_count = 0;
+    bool elements = false;
     bool Add(uint32_t m, uint32_t v) {
         if (m >= 0x1800 && m < 0x1808) {
             indices.push_back(v & 0xFFFF);
             indices.push_back(v >> 16);
+            elements = true;
         } else if (m >= 0x1808 && m < 0x1810) {
             indices.push_back(v);
+            elements = true;
         } else if (m >= 0x1810 && m < 0x1818) {
-            ranges.push_back({v & 0xFFFFFF, (v >> 24) + 1});
+            uint32_t start = v & 0xFFFFFF, count = (v >> 24) + 1;
+            if (!ranges++) range_start = start, range_count = count;
+            for (uint32_t i = 0; i < count; i++) indices.push_back(start + i);
         } else {
             return false;
         }
         return true;
     }
     void Flush(uint32_t prim, const RawArrays& raw) {
-        if (prim && g_backend && raw.valid && (!indices.empty() || !ranges.empty())) {
-            static std::vector<uint32_t> idx;
-            idx.assign(indices.begin(), indices.end());
-            for (auto [start, count] : ranges)
-                for (uint32_t i = 0; i < count; i++) idx.push_back(start + i);
-            raw.DrawIndexed(prim, idx.data(), uint32_t(idx.size()));
-        } else if (prim && g_backend && (!indices.empty() || !ranges.empty())) {
+        if (prim && !indices.empty())
+            LOG_FIRST(8, "d3d: pushed array draw, prim %u, %zu vertices (%u ranges%s), %s", prim, indices.size(), ranges,
+                      elements ? " and index runs" : "", raw.valid ? "pushed arrays" : "the D3D streams");
+        if (prim && g_backend && raw.valid && !indices.empty()) {
+            raw.DrawIndexed(prim, indices.data(), uint32_t(indices.size()));
+        } else if (prim && g_backend && !indices.empty()) {
             SyncDeferred();
-            if (!indices.empty()) {
+            if (!elements && ranges == 1) {
+                g_backend->Draw(g_state, prim, range_start, range_count, nullptr);
+            } else {
                 // the backend copies 16 bit indices
                 static std::vector<uint16_t> i16;
                 i16.clear();
@@ -1707,10 +1788,10 @@ struct ArrayDraws {
                 }
                 g_backend->Draw(g_state, prim, 0, uint32_t(i16.size()), reinterpret_cast<const uint8_t*>(i16.data()));
             }
-            for (auto [start, count] : ranges) g_backend->Draw(g_state, prim, start, count, nullptr);
         }
         indices.clear();
-        ranges.clear();
+        ranges = range_start = range_count = 0;
+        elements = false;
     }
 };
 static void RunCommands(uint32_t begin, uint32_t end) {
@@ -1744,12 +1825,13 @@ static void RunCommands(uint32_t begin, uint32_t end) {
                 if (prim) vertices.push_back(v);
             } else if (m == kBeginEnd) {
                 if (!v && prim && !(raw.valid && raw.DrawInline(prim, vertices))) DrawInline(prim, vertices);
-                if (!v) arrays.Flush(prim, raw);
+                if (!v) arrays.Flush(prim, raw.valid || !g_input.valid ? raw : g_input);
                 prim = v;
                 vertices.clear();
                 ApplyImmediate(m, v);
             } else if (prim && arrays.Add(m, v)) {
             } else if (raw.Method(m, v)) {
+                if (m < 0x1760) LOG_FIRST(8, "d3d: pushed array offset %04X = %08X (formats in this run: %d)", m, v, raw.valid ? 1 : 0);
             } else if ((m >= kArrayOffsets && m < kArrayFormatsEnd) || (m >= kArrayDraws && m < kInlineArray)) {
                 LOG_FIRST(16, "d3d: pushed commands draw from vertex arrays (method %04X = %08X), which is not run", m, v);
             } else if (!ApplyConstant(m, v) && !ApplyImmediate(m, v) && m >> 2 < g_state.simple.size()) {
@@ -1816,6 +1898,7 @@ const std::unordered_map<std::string_view, std::vector<PtrArg>>& PointerArgs() {
         {"hle_D3DDevice_SetVertexShaderConstant1Fast", {{101, 16, -1}}},
         {"hle_D3DDevice_SetVertexShaderConstant4", {{101, 64, -1}}},
         {"hle_D3DDevice_SetVertexShaderConstantNotInlineFast", {{101, 4, 0}}},  // count in dwords
+        {"hle_D3DDevice_SetVertexShaderInput", {{2, 12, 1}}},  // D3DSTREAM_INPUT per stream
     };
     return k;
 }
@@ -1863,6 +1946,18 @@ bool Record(X86Context& ctx, uint8_t*, const char* name, X86Func* self, int pops
             SetArgAt(c.regs, c.stack, p.loc, dst);
             c.copies.push_back(dst);
         }
+    // breakdown-recomp patch: a library shader object's attributes (SetVertexShaderInputDirect writes the next call's
+    // over them) are kept as they are now
+    if (std::string_view(name) == "hle_D3DDevice_SetVertexShaderInput") {
+        uint32_t handle = ArgAt(ctx, 0);
+        if (handle && !g_vs.count(handle)) {
+            constexpr uint32_t kObjectBytes = 0x14 + 16 * 16;
+            uint32_t dst = mem::AllocSystem(kObjectBytes, 16);
+            std::memcpy(HostPtr(dst), HostPtr(handle & ~1u), kObjectBytes);
+            SetArgAt(c.regs, c.stack, 0, dst | 1);
+            c.copies.push_back(dst);
+        }
+    }
     if (std::string_view(name) == "hle_D3DDevice_DrawVerticesUP") {
         // (type, vertex count, data, stride)
         uint32_t bytes = ArgAt(ctx, 1) * ArgAt(ctx, 3), src = ArgAt(ctx, 2);
@@ -1958,12 +2053,13 @@ void Execute(X86Context& ctx, uint32_t begin, uint32_t stop) {
                 if (prim) vertices.push_back(v);
             } else if (m == kBeginEnd) {
                 if (!v && prim && !(raw.valid && raw.DrawInline(prim, vertices))) DrawInline(prim, vertices);
-                if (!v) arrays.Flush(prim, raw);
+                if (!v) arrays.Flush(prim, raw.valid || !g_input.valid ? raw : g_input);
                 prim = v;
                 vertices.clear();
                 ApplyImmediate(m, v);
             } else if (prim && arrays.Add(m, v)) {
             } else if (raw.Method(m, v)) {
+                if (m < 0x1760) LOG_FIRST(8, "d3d: pushed array offset %04X = %08X (formats in this run: %d)", m, v, raw.valid ? 1 : 0);
             } else if ((m >= kArrayOffsets && m < kArrayFormatsEnd) || (m >= kArrayDraws && m < kInlineArray)) {
                 LOG_FIRST(16, "d3d: pushed commands draw from vertex arrays (method %04X = %08X), which is not run", m, v);
             } else if (!ApplyConstant(m, v) && !ApplyImmediate(m, v) && m >> 2 < g_state.simple.size()) {
