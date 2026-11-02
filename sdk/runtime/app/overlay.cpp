@@ -302,10 +302,22 @@ void Menu() {
                 s.height = cur.h;
                 Changed(true);
             }
-            // breakdown-recomp patch: Breakdown draws 4:3 whatever the console reports, so the wider shapes stretch it
+            // breakdown-recomp patch: Breakdown draws 4:3 whatever the console reports: Widescreen widens its camera
+            // (src/game/widescreen.cpp), the stretched shapes stretch the 4:3 picture
             if (Choice<uint32_t>("Aspect ratio", s.aspect_ratio,
-                                 {{"4:3, as the game draws it", 0}, {"16:9, stretched", 1}, {"Fill the screen, stretched", 2}}))
+                                 {{"Widescreen (fits your screen)", kAspectWide},
+                                  {"4:3, as on the Xbox", kAspect43},
+                                  {"16:9, stretched", kAspect169},
+                                  {"Fill the screen, stretched", kAspectFill}}))
                 Changed();
+            if (s.aspect_ratio == kAspectWide)
+            {
+                ImGui::PushTextWrapPos(0);
+                ImGui::TextDisabled("Shows more of the scene at the sides in your screen's shape, up to 32:9. The HUD, "
+                                    "menus and movies stay 4:3. A change can take until the next scene to reach the "
+                                    "3D view.");
+                ImGui::PopTextWrapPos();
+            }
             // breakdown-recomp patch: Fullscreen can switch the display to a rate 60 fps divides evenly
             if (s.display_mode == DisplayMode::Fullscreen) {
                 static std::vector<uint32_t> rates;

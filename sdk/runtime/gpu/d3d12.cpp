@@ -39,6 +39,7 @@
 #include "gpu/texture.h"
 #include "gpu/texturedumper.h"
 #include "gpu/vertex.h"
+#include "gpu/widescreen.h"  // breakdown-recomp patch
 #include "kernel/kernel.h"
 
 using Microsoft::WRL::ComPtr;
@@ -2673,6 +2674,14 @@ void D3D12Backend::UploadConstants(const State& s, const DrawShaders& sh, const 
     if (ext_) ext_->Constants(reinterpret_cast<float(*)[4]>(vsc), c.ext, bound_rt_, k.blend ? k.src : 1);
     FillDepthConstants(s, sh, k, c);
     FillTextureConstants(s, sh, stages, c);
+    // breakdown-recomp patch: true widescreen (gpu/widescreen.h)
+    bool reads_target = false;
+    for (int i = 0; i < 4; i++) reads_target |= stages.rt[i] || (stages.info[i].flags & kTexTarget) != 0;
+    c.wide[0] = gpu::wide::Factor(size.w, size.h, reads_target);
+    if (c.wide[0] != 1.0f) {
+        TextureDesc movie;
+        c.wide[1] = s.textures[0] && Describe(s.textures[0], movie) && gpu::wide::MovieFormat(movie.format) ? 1.0f : 0.0f;
+    }
     if (sh.fixed_transform) {
         FillTransformConstants(s, size, c);
         FillLightConstants(s, sh.fk, c);
@@ -3628,6 +3637,7 @@ void D3D12Backend::Present(const Surface& front) {
         StartCapture();
     }
     ResizeSwap();
+    gpu::wide::SetView(app::WideView());  // breakdown-recomp patch: the next frame's draws
     Target* t = EnsureTarget(front, false);
     if (t && LatchCpuWrite(*t)) UploadTarget(*t, front);
     if (t) Resolve(*t);

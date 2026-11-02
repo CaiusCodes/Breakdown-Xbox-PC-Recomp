@@ -61,7 +61,7 @@ void Load() {
     s.vblank_sync = std::min(t["vblank_sync"].value_or(s.vblank_sync), 1u);
     s.anti_aliasing = std::min(t["anti_aliasing"].value_or(s.anti_aliasing), 1u);
     s.refresh_hz = std::min(t["refresh_rate"].value_or(s.refresh_hz), 1000u);
-    s.aspect_ratio = std::min(t["aspect_ratio"].value_or(s.aspect_ratio), 2u);
+    s.aspect_ratio = std::min(t["aspect_ratio"].value_or(s.aspect_ratio), kAspectFill);
     for (const Option& o : kGame.options) {
         if (o.flag) *o.flag = t[o.key].value_or(*o.flag);
         else *o.value = t[o.key].value_or(*o.value);
@@ -135,7 +135,7 @@ Mode Output() {
 
 bool Widescreen() {
     const Settings& s = Get();
-    if (s.aspect_ratio != 2) return s.aspect_ratio == 1;
+    if (s.aspect_ratio != kAspectFill) return s.aspect_ratio == kAspect169;
     // asked per frame: the desktop mode lookup only runs when the resolution setting changes
     static std::atomic<uint64_t> key{~0ull};
     static std::atomic<bool> wide{true};
@@ -149,8 +149,9 @@ bool Widescreen() {
 
 float PictureAspect() {
     switch (Get().aspect_ratio) {
-        case 1: return 16.0f / 9.0f;
-        case 2: return 0;
+        case kAspectWide: return 4.0f / 3.0f * WideView();
+        case kAspect169: return 16.0f / 9.0f;
+        case kAspectFill: return 0;
         default: return 4.0f / 3.0f;
     }
 }
@@ -175,6 +176,14 @@ Mode CachedOutput() {
         mode = Output();
     }
     return mode;
+}
+
+float WideView() {
+    if (Get().aspect_ratio != kAspectWide) return 1;
+    Mode m = CachedOutput();
+    if (!m.width || !m.height) return 1;
+    // up to 32:9; a display narrower than 4:3 (5:4) keeps the 4:3 view
+    return std::clamp(float(m.width) / float(m.height) / (4.0f / 3.0f), 1.0f, 8.0f / 3.0f);
 }
 
 float RenderScale(uint32_t guest_height) {

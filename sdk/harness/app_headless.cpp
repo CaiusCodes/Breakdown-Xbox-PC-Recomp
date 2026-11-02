@@ -19,7 +19,16 @@ void ApplyDisplay() {}
 Mode Desktop() { return {1280, 720}; }
 Mode Output() { return Desktop(); }
 float RenderScale(uint32_t) { return 1.0f; }
-float PictureAspect() { return 4.0f / 3.0f; }
+// WIDE=<display aspect>, e.g. 1.7778: true widescreen as on a display of that shape
+float WideView() {
+    static const float k = [] {
+        const char* e = std::getenv("WIDE");
+        float a = e ? float(std::atof(e)) : 0.0f;
+        return a > 4.0f / 3.0f ? a / (4.0f / 3.0f) : 1.0f;
+    }();
+    return k;
+}
+float PictureAspect() { return 4.0f / 3.0f * WideView(); }
 // WIDESCREEN=0: the console reports a 4:3 TV
 bool Widescreen() {
     static const bool wide = [] {

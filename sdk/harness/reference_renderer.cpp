@@ -20,6 +20,8 @@
 #include "gpu/shaders.h"
 #include "gpu/texture.h"
 #include "gpu/vertex.h"
+#include "gpu/widescreen.h"  // breakdown-recomp patch
+#include "app/app.h"         // breakdown-recomp patch
 #include "kernel/kernel.h"
 #include "kernel/memory.h"
 
@@ -1004,9 +1006,14 @@ struct Screen {
 
 }  // namespace
 
+uint64_t g_frame = 0;               // breakdown-recomp patch: frames begun
+std::vector<uint32_t> g_rt_data;    // breakdown-recomp patch: colour targets drawn to, newest last
+
 void BeginFrame() {
     g_images.clear();
     g_draws = 0;
+    g_frame++;
+    gpu::wide::SetView(app::WideView());
 }
 
 void Clear(const State& s, uint32_t count, const uint8_t* rects, uint32_t flags, uint32_t color, float z, uint32_t stencil) {
@@ -1173,6 +1180,44 @@ void Draw(const State& s, uint32_t prim, uint32_t start, uint32_t count, const u
         for (int a : {kD0, kD1, kB0, kB1})
             for (int j = 0; j < 4; j++) o.attr[a][j] = Sat(o.attr[a][j]);
         if (!s.rs[kRsSpecularEnable]) o.attr[kD1] = o.attr[kB1] = V(0, 0, 0, 1);
+    }
+
+    // breakdown-recomp patch: true widescreen, flat vertices squeezed back to 4:3 (gpu/widescreen.h)
+    {
+        if (rt.ok && (g_rt_data.empty() || g_rt_data.back() != s.rt.data)) {
+            std::erase(g_rt_data, s.rt.data);
+            g_rt_data.push_back(s.rt.data);
+            if (g_rt_data.size() > 64) g_rt_data.erase(g_rt_data.begin());
+        }
+        bool reads_target = false;
+        for (int i = 0; i < 4; i++) {
+            TextureDesc d;
+            if (s.textures[size_t(i)] && Describe(s.textures[size_t(i)], d) &&
+                std::find(g_rt_data.begin(), g_rt_data.end(), d.data) != g_rt_data.end())
+                reads_target = true;
+        }
+        float k = gpu::wide::Factor(gw, gh, reads_target);
+        static const bool dbg_wide = std::getenv("WIDEDBG") != nullptr;  // every draw of the drawn frames
+        if (dbg_wide) {
+            float x0 = 1e30f, x1 = -1e30f, w0 = 1e30f, w1 = -1e30f;
+            for (const Shaded& o : verts) {
+                x0 = std::min(x0, o.pos[0]);
+                x1 = std::max(x1, o.pos[0]);
+                w0 = std::min(w0, o.pos[3]);
+                w1 = std::max(w1, o.pos[3]);
+            }
+            TextureDesc t0;
+            if (!s.textures[0] || !Describe(s.textures[0], t0)) t0 = {};
+            LOGI("widedbg %llu draw %u rt %ux%u %s%s%s verts %u x %.1f..%.1f w %.4f..%.4f tex %08X %ux%u fmt %X %08X k %.3f",
+                 (unsigned long long)g_frame, g_draws, gw, gh,
+                 program ? "program" : as.pretransformed ? "screen" : "fixed", reads_target ? " reads-target" : "",
+                 simple(kMBlendEnable) ? " blend" : "", as.vertex_count, x0, x1, w0, w1, s.textures[0], t0.width,
+                 t0.height, t0.format, s.textures[1], k);
+        }
+        TextureDesc movie;
+        bool edges = s.textures[0] && Describe(s.textures[0], movie) && gpu::wide::MovieFormat(movie.format);
+        if (k != 1.0f)
+            for (Shaded& o : verts) o.pos[0] = gpu::wide::SqueezeX(o.pos[0], o.pos[3], float(gw), k, edges);
     }
 
     // raster and output state

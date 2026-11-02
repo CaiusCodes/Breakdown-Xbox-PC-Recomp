@@ -105,6 +105,8 @@ struct DrawConstants {
     float lt[8][7][4];   // per light: diffuse, specular, ambient, position range, direction falloff, attenuation, cos theta/2 phi/2
     float rtshift[4];    // per kTexTarget stage: host pixels its reads move along x and y, negative up and left
     float zparams[4];    // ReversedDepthHlsl: a w buffer's scale (0 for a z buffer), its far w, the polygon offset
+    float wide[4];       // breakdown-recomp patch: x scales flat vertices toward the middle, y set: edges too
+                         // (gpu/widescreen.h); x 0 or 1 none
 };
 
 }  // namespace gpu

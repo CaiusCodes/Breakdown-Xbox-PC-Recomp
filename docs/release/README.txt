@@ -26,8 +26,10 @@ Render scale 1x is the Xbox's own 640x480; 2x, 3x and 4x draw at 2, 3 or 4 times
 display's resolution is supersampling: the extra detail is averaged down, which smooths edges further.
 Anti-aliasing (FXAA, on by default) and anisotropic filtering (sharper floors and walls at an angle) are in
 F1 > Rendering.
-Breakdown draws a 4:3 picture, shown with black bars at the sides on a wide screen. F1 > Display > Aspect ratio
-can stretch it to 16:9 or to the whole screen instead.
+Widescreen: on a wide screen (16:9, 16:10, 21:9 ultrawide, up to 32:9) the game shows more of the scene at the
+sides, nothing stretched; the HUD, menus and movies stay 4:3 in the middle. F1 > Display > Aspect ratio can switch
+back to the Xbox's 4:3 picture, or stretch the 4:3 picture instead. At 21:9 a higher render scale keeps the picture
+sharp, since the game's image is widened from a 4:3 one.
 60 fps is perfectly even on a 60, 120, 180 or 240 Hz display, or any display with G-Sync or FreeSync. At other rates
 (100, 144, 165 Hz) frames can't all show for the same time; set Windows to 120 Hz or 60 Hz, or pick Fullscreen in
 F1 > Display and a refresh rate marked "even 60 fps".

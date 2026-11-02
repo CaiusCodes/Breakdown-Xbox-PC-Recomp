@@ -18,6 +18,8 @@ namespace app {
 
 enum class DisplayMode : uint32_t { Fullscreen, Borderless, Windowed };
 inline constexpr uint32_t kFpsCapRefresh = 1;  // fps_cap: the monitor's refresh rate
+// breakdown-recomp patch: aspect_ratio values
+inline constexpr uint32_t kAspect43 = 0, kAspectWide = 1, kAspect169 = 2, kAspectFill = 3;
 
 struct Settings {
     DisplayMode display_mode = DisplayMode::Borderless;
@@ -37,8 +39,9 @@ struct Settings {
     uint32_t vblank_sync = 0;        // 0: the console's blank follows the display's where it can (vblank.cpp); 1: timer
     uint32_t anti_aliasing = 1;      // 0 off, 1 FXAA on the finished frame (render scale above the display supersamples)
     uint32_t refresh_hz = 0;         // Fullscreen mode's refresh rate, 0 the desktop's (60 or 120 Hz shows 60 fps evenly)
-    uint32_t aspect_ratio = 0;       // the picture: 0 4:3, 1 16:9, 2 the display's shape (wider ones also tell the
-                                     // title it is on a widescreen TV; Breakdown ignores that, so they stretch it)
+    uint32_t aspect_ratio = kAspectWide;  // the picture: kAspect43, kAspectWide (a wider view in the display's shape,
+                                          // WideView), kAspect169 or kAspectFill (the 4:3 picture stretched; they
+                                          // also tell the title it is on a widescreen TV)
 };
 inline constexpr uint32_t kMaxRenderScale = 4;
 // breakdown-recomp patch: the PC settings menu (overlay.cpp) is open: the title gets no pad input
@@ -65,6 +68,10 @@ float RenderScale(uint32_t guest_height);
 bool Widescreen();
 // breakdown-recomp patch: the shape the frame is shown in, width over height; 0 fills the window
 float PictureAspect();
+// breakdown-recomp patch: true widescreen for a title that only draws 4:3 (aspect_ratio kAspectWide): how many times
+// wider than 4:3 the display is, 1 when off. The title's camera is widened by that much (its hooks), the frame is
+// shown in the display's shape and flat draws (HUD, menus) are squeezed back to 4:3 (gpu/widescreen.h).
+float WideView();
 
 std::filesystem::path ExeDir();
 // breakdown-recomp patch: where things go. A release with a resources folder beside the exe keeps everything under
