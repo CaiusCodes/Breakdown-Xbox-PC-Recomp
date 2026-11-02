@@ -1589,8 +1589,14 @@ bool ApplyConstant(uint32_t m, uint32_t v) {
     return true;
 }
 
+// breakdown-recomp patch: the render state methods, alpha test enable to normalize enable. Breakdown's engine pushes
+// some material states itself (alpha test, blend, depth write) instead of calling SetRenderState; they were skipped
+// here, so the next draws kept whatever the library calls had set last.
+constexpr uint32_t kMRenderStateFirst = 0x300;
+constexpr uint32_t kMRenderStateEnd = 0x3A8;
+
 // reads the commands pushed since the last call: vertex data between a begin and an end is drawn, visibility tests
-// are run, constants are stored, the rest is skipped
+// are run, constants and render states are stored, the rest is skipped
 void Walk(uint32_t end) {
     if (!g_walk || end < g_walk || end > g_scratch_push + g_scratch_size) return;
     for (uint32_t p = g_walk; p + 4 <= end;) {
@@ -1602,7 +1608,10 @@ void Walk(uint32_t end) {
             uint32_t m = head & 0x40000000 ? method : method + i * 4;
             uint32_t v = R32(p);
             ApplyVisibilityMethod(m, v);
-            if (!ApplyConstant(m, v)) ApplyImmediate(m, v);
+            if (!ApplyConstant(m, v) && !ApplyImmediate(m, v) && m >= kMRenderStateFirst && m < kMRenderStateEnd) {
+                LOG_FIRST(8, "d3d: pushed render state %04X = %08X", m, v);
+                SetSimple(m, v);
+            }
         }
     }
     g_walk = end;
