@@ -57,6 +57,34 @@ std::vector<Resolution> Resolutions() {
     return out;
 }
 
+// breakdown-recomp patch: the refresh rates the monitor has at this size, highest first
+std::vector<uint32_t> RefreshRates(uint32_t w, uint32_t h) {
+    MONITORINFOEXW mi{};
+    mi.cbSize = sizeof(mi);
+    GetMonitorInfoW(MonitorFromWindow(static_cast<HWND>(Window()), MONITOR_DEFAULTTOPRIMARY), &mi);
+    DEVMODEW dm{};
+    dm.dmSize = sizeof(dm);
+    if (!w || !h) {
+        EnumDisplaySettingsW(mi.szDevice, ENUM_REGISTRY_SETTINGS, &dm);
+        w = dm.dmPelsWidth;
+        h = dm.dmPelsHeight;
+    }
+    std::vector<uint32_t> out;
+    for (DWORD i = 0; EnumDisplaySettingsW(mi.szDevice, i, &dm); i++)
+        if (dm.dmPelsWidth == w && dm.dmPelsHeight == h && dm.dmDisplayFrequency > 1 &&
+            std::find(out.begin(), out.end(), dm.dmDisplayFrequency) == out.end())
+            out.push_back(dm.dmDisplayFrequency);
+    std::sort(out.rbegin(), out.rend());
+    return out;
+}
+
+// a whole multiple of 60 Hz (59 and 119 Hz modes too): every 60 fps frame shows for the same time
+bool EvenFor60(uint32_t hz) {
+    for (uint32_t k = 1; k <= 4; k++)
+        if (hz + 1 >= 60 * k && hz <= 60 * k + 1) return true;
+    return false;
+}
+
 uint32_t RefreshHz() {
     MONITORINFOEXW mi{};
     mi.cbSize = sizeof(mi);
@@ -274,6 +302,32 @@ void Menu() {
                 s.height = cur.h;
                 Changed(true);
             }
+            // breakdown-recomp patch: Fullscreen can switch the display to a rate 60 fps divides evenly
+            if (s.display_mode == DisplayMode::Fullscreen) {
+                static std::vector<uint32_t> rates;
+                static uint64_t rates_for = ~0ull;
+                uint64_t key = uint64_t(s.width) << 32 | s.height;
+                if (ImGui::IsWindowAppearing() || key != rates_for) {
+                    rates = RefreshRates(s.width, s.height);
+                    rates_for = key;
+                }
+                std::vector<std::pair<std::string, uint32_t>> hz{{"Desktop's", 0}};
+                for (uint32_t r : rates)
+                    hz.push_back({std::to_string(r) + " Hz" + (EvenFor60(r) ? "  (even 60 fps)" : ""), r});
+                if (Choice<uint32_t>("Refresh rate", s.refresh_hz, hz)) Changed(true);
+            }
+            if (uint32_t now_hz = RefreshHz(); now_hz > 1) {
+                ImGui::PushTextWrapPos(0);
+                if (VBlankEvery() > 0)
+                    ImGui::TextDisabled("60 fps is locked to your display's %u Hz: every frame shows for the same time.",
+                                        now_hz);
+                else if (!EvenFor60(now_hz))
+                    ImGui::TextDisabled("Your display runs at %u Hz, which 60 fps doesn't divide evenly, so motion can "
+                                       "judder slightly. For the smoothest play use G-Sync or FreeSync, set Windows to "
+                                       "60 or 120 Hz, or use Fullscreen with a refresh rate marked even.",
+                                       now_hz);
+                ImGui::PopTextWrapPos();
+            }
             bool vsync = s.vsync;
             if (ImGui::Checkbox("V-Sync", &vsync)) {
                 s.vsync = vsync;
@@ -299,6 +353,8 @@ void Menu() {
             if (Choice<uint32_t>("Anisotropic filtering", s.aniso,
                                  {{"As the game asks", 0}, {"2x", 2}, {"4x", 4}, {"8x", 8}, {"16x", 16}}))
                 Changed();
+            if (Choice<uint32_t>("Anti-aliasing", s.anti_aliasing, {{"Off", 0}, {"FXAA", 1}})) Changed();
+            ImGui::TextDisabled("A render scale above your display's resolution also smooths edges (supersampling).");
         }
         if (ImGui::CollapsingHeader("Performance", ImGuiTreeNodeFlags_DefaultOpen)) {
             if (Choice<uint32_t>("Performance overlay", s.perf_overlay,
@@ -324,6 +380,8 @@ void Menu() {
             s.aniso = d.aniso;
             s.perf_overlay = d.perf_overlay;
             s.diagnostics_log = d.diagnostics_log;
+            s.anti_aliasing = d.anti_aliasing;
+            s.refresh_hz = d.refresh_hz;
             Changed(true);
         }
         ImGui::SameLine();

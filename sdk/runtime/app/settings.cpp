@@ -59,6 +59,8 @@ void Load() {
     s.perf_overlay = std::min(t["perf_overlay"].value_or(s.perf_overlay), 2u);
     s.diagnostics_log = t["diagnostics_log"].value_or(s.diagnostics_log);
     s.vblank_sync = std::min(t["vblank_sync"].value_or(s.vblank_sync), 1u);
+    s.anti_aliasing = std::min(t["anti_aliasing"].value_or(s.anti_aliasing), 1u);
+    s.refresh_hz = std::min(t["refresh_rate"].value_or(s.refresh_hz), 1000u);
     for (const Option& o : kGame.options) {
         if (o.flag) *o.flag = t[o.key].value_or(*o.flag);
         else *o.value = t[o.key].value_or(*o.value);
@@ -85,7 +87,9 @@ toml::table Table() {
                   {"render_scale", int64_t(s.render_scale)},
                   {"perf_overlay", int64_t(s.perf_overlay)},
                   {"diagnostics_log", s.diagnostics_log},
-                  {"vblank_sync", int64_t(s.vblank_sync)}};
+                  {"vblank_sync", int64_t(s.vblank_sync)},
+                  {"anti_aliasing", int64_t(s.anti_aliasing)},
+                  {"refresh_rate", int64_t(s.refresh_hz)}};
     for (const Option& o : kGame.options) {
         if (o.flag) t.insert(o.key, *o.flag);
         else t.insert(o.key, int64_t(*o.value));

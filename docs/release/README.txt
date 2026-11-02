@@ -20,10 +20,21 @@ First start
 
 Later starts go straight into the game. After an update the setup window opens once more to rebuild the game code.
 
+Picture and smoothness
+----------------------
+Render scale 1x is the Xbox's own 640x480; 2x, 3x and 4x draw at 2, 3 or 4 times that. A scale above your
+display's resolution is supersampling: the extra detail is averaged down, which smooths edges further.
+Anti-aliasing (FXAA, on by default) and anisotropic filtering (sharper floors and walls at an angle) are in
+F1 > Rendering.
+60 fps is perfectly even on a 60, 120, 180 or 240 Hz display, or any display with G-Sync or FreeSync. At other rates
+(100, 144, 165 Hz) frames can't all show for the same time; set Windows to 120 Hz or 60 Hz, or pick Fullscreen in
+F1 > Display and a refresh rate marked "even 60 fps".
+
 Keys
 ----
-F1      settings: display, resolution, V-Sync, frame-rate limit, render scale, texture filtering, FPS counter,
-        60 fps gameplay, mouse look and sensitivity, and every key and mouse button (Controls)
+F1      settings: display, resolution, refresh rate, V-Sync, frame-rate limit, render scale, texture filtering,
+        anti-aliasing, FPS counter, 60 fps gameplay, mouse look and sensitivity, and every key and mouse button
+        (Controls)
 F3      saves a thread dump to the log (for bug reports)
 Controller: any XInput/SDL controller, as on the Xbox. Hold Back and press Start for the settings (A changes,
         B closes).

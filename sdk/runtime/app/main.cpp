@@ -96,14 +96,30 @@ void ApplyNow() {
     desktop.dmSize = sizeof(desktop);
     EnumDisplaySettingsW(mi.szDevice, ENUM_REGISTRY_SETTINGS, &desktop);
     // the desktop's own size is no mode change: switching to it anyway blanks the screen for nothing
-    if (s.display_mode == DisplayMode::Fullscreen && s.width && s.height &&
-        (s.width != desktop.dmPelsWidth || s.height != desktop.dmPelsHeight)) {
+    // breakdown-recomp patch: nor its own refresh rate; another (refresh_hz) is a mode change at any size
+    uint32_t want_w = s.width && s.height ? s.width : desktop.dmPelsWidth;
+    uint32_t want_h = s.width && s.height ? s.height : desktop.dmPelsHeight;
+    bool other_hz = s.refresh_hz && s.refresh_hz != desktop.dmDisplayFrequency;
+    if (s.display_mode == DisplayMode::Fullscreen &&
+        (want_w != desktop.dmPelsWidth || want_h != desktop.dmPelsHeight || other_hz)) {
         DEVMODEW dm{};
         dm.dmSize = sizeof(dm);
-        dm.dmPelsWidth = s.width;
-        dm.dmPelsHeight = s.height;
+        dm.dmPelsWidth = want_w;
+        dm.dmPelsHeight = want_h;
         dm.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT;
+        if (other_hz) {
+            dm.dmDisplayFrequency = s.refresh_hz;
+            dm.dmFields |= DM_DISPLAYFREQUENCY;
+        }
         g_mode_changed = ChangeDisplaySettingsExW(mi.szDevice, &dm, nullptr, CDS_FULLSCREEN, nullptr) == DISP_CHANGE_SUCCESSFUL;
+        if (!g_mode_changed && other_hz) {
+            // breakdown-recomp patch: a rate this size doesn't have: the size alone, at the display's choice of rate
+            LOGR("display: no %u Hz at %ux%u, keeping the display's rate", s.refresh_hz, want_w, want_h);
+            dm.dmFields &= ~DWORD(DM_DISPLAYFREQUENCY);
+            if (want_w != desktop.dmPelsWidth || want_h != desktop.dmPelsHeight)
+                g_mode_changed =
+                    ChangeDisplaySettingsExW(mi.szDevice, &dm, nullptr, CDS_FULLSCREEN, nullptr) == DISP_CHANGE_SUCCESSFUL;
+        }
         GetMonitorInfoW(mon, &mi);
     }
     if (s.display_mode == DisplayMode::Windowed) {
@@ -149,7 +165,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                     g_mode_changed = false;
                     ShowWindow(hwnd, SW_MINIMIZE);
                 }
-            } else if (Get().display_mode == DisplayMode::Fullscreen && Get().width && Get().height && !g_mode_changed &&
+            } else if (Get().display_mode == DisplayMode::Fullscreen &&
+                       ((Get().width && Get().height) || Get().refresh_hz) && !g_mode_changed &&
                        IsWindowVisible(hwnd) && !g_apply_posted) {
                 // once: restoring the window activates it again from inside the apply, and a second apply switched
                 // the mode back and forth, after which presents were not taken for a while (the game stood still

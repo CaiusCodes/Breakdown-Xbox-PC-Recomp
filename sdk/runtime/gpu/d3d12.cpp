@@ -142,6 +142,68 @@ float4 psmain(O i) : SV_Target {
 }
 )";
 
+// breakdown-recomp patch: post-process anti-aliasing on the finished frame, at the render scale, before it is scaled
+// to the window: FXAA's method (Lottes): a luma contrast test, the edge's direction, a search along it for its ends,
+// and a blend across it by where the pixel sits on the edge, plus a little sub-pixel smoothing
+const char* kFxaaHlsl = R"(
+cbuffer B : register(b1) { float4 p0; float4 p1; };
+Texture2D img : register(t0);
+SamplerState ls : register(s0);
+struct O { float4 p : SV_Position; float2 uv : TEXCOORD0; };
+O vs(uint id : SV_VertexID) {
+    O o;
+    float2 t = float2((id << 1) & 2, id & 2);
+    o.p = float4(t * float2(2, -2) + float2(-1, 1), 0, 1);
+    o.uv = t;
+    return o;
+}
+float L(float2 uv) { return dot(img.SampleLevel(ls, uv, 0).rgb, float3(0.299, 0.587, 0.114)); }
+float4 psmain(O i) : SV_Target {
+    float2 r = p0.xy, uv = i.uv;
+    float4 cm = img.SampleLevel(ls, uv, 0);
+    float m = dot(cm.rgb, float3(0.299, 0.587, 0.114));
+    float n = L(uv + float2(0, -r.y)), s = L(uv + float2(0, r.y));
+    float w = L(uv + float2(-r.x, 0)), e = L(uv + float2(r.x, 0));
+    float hi = max(m, max(max(n, s), max(w, e))), lo = min(m, min(min(n, s), min(w, e)));
+    float range = hi - lo;
+    if (range < max(0.0312, hi * 0.125)) return cm;
+    float nw = L(uv - r), se = L(uv + r), ne = L(uv + float2(r.x, -r.y)), sw = L(uv + float2(-r.x, r.y));
+    float eh = abs(nw + sw - 2 * w) + 2 * abs(n + s - 2 * m) + abs(ne + se - 2 * e);
+    float ev = abs(nw + ne - 2 * n) + 2 * abs(w + e - 2 * m) + abs(sw + se - 2 * s);
+    bool horz = eh >= ev;
+    float l1 = horz ? n : w, l2 = horz ? s : e;
+    float g1 = l1 - m, g2 = l2 - m;
+    bool first = abs(g1) >= abs(g2);
+    float grad = 0.25 * max(abs(g1), abs(g2));
+    float stp = horz ? r.y : r.x;
+    float avg = 0.5 * ((first ? l1 : l2) + m);
+    if (first) stp = -stp;
+    float2 cur = uv;
+    if (horz) cur.y += stp * 0.5; else cur.x += stp * 0.5;
+    float2 off = horz ? float2(r.x, 0) : float2(0, r.y);
+    float2 u1 = cur - off, u2 = cur + off;
+    float e1 = L(u1) - avg, e2 = L(u2) - avg;
+    bool d1 = abs(e1) >= grad, d2 = abs(e2) >= grad;
+    static const float kSteps[10] = {1, 1, 1, 1, 1.5, 2, 2, 2, 4, 8};
+    [loop] for (int k = 0; k < 10 && !(d1 && d2); k++) {
+        if (!d1) { u1 -= off * kSteps[k]; e1 = L(u1) - avg; d1 = abs(e1) >= grad; }
+        if (!d2) { u2 += off * kSteps[k]; e2 = L(u2) - avg; d2 = abs(e2) >= grad; }
+    }
+    float a = horz ? uv.x - u1.x : uv.y - u1.y;
+    float b = horz ? u2.x - uv.x : u2.y - uv.y;
+    bool nearer1 = a < b;
+    float edge = 0.5 - min(a, b) / (a + b);
+    bool ok = ((nearer1 ? e1 : e2) < 0) != (m < avg);
+    float blend = ok ? edge : 0;
+    float mean = (2 * (n + s + w + e) + nw + ne + sw + se) / 12;
+    float sub = saturate(abs(mean - m) / range);
+    sub = (-2 * sub + 3) * sub * sub;
+    blend = max(blend, sub * sub * 0.75);
+    if (horz) uv.y += blend * stp; else uv.x += blend * stp;
+    return float4(img.SampleLevel(ls, uv, 0).rgb, cm.a);
+}
+)";
+
 // Depth is reversed in a 32 bit float buffer: 1 at the near clip, 0 at the far one, where a float keeps its finest
 // steps; a 24 bit buffer storing z / w lost the steps that told distant surfaces apart
 constexpr DXGI_FORMAT kDepthTypeless = DXGI_FORMAT_R32G8X24_TYPELESS;
@@ -621,7 +683,10 @@ private:
     void ResizeSwap();
     void UploadGammaRamp();
     void DrawFrame(Target* t, uint32_t bi);
-    void BlitFrame(Target& t);
+    void BlitFrame(ID3D12Resource* res, DXGI_FORMAT fmt, uint32_t h);
+    // breakdown-recomp patch: the anti-aliased copy of the frame, null when off or unavailable
+    ID3D12Resource* AntiAlias(Target& t);
+    bool EnsureAaTarget(uint32_t w, uint32_t h);
     void RenderUi();
     void ReleaseOldTextures();
     void ResetFrame();
@@ -767,6 +832,9 @@ private:
     std::vector<CapTex> cap_tex_;
     ComPtr<ID3D12Resource> lut_;
     D3D12_RESOURCE_STATES lut_state_ = D3D12_RESOURCE_STATE_COPY_DEST;
+    ComPtr<ID3D12Resource> aa_;  // breakdown-recomp patch: the anti-aliased frame
+    D3D12_RESOURCE_STATES aa_state_ = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+    uint32_t aa_w_ = 0, aa_h_ = 0, aa_rtv_ = UINT32_MAX;
     uint8_t ramp_[768] = {};
     bool ramp_dirty_ = false;
     bool gamma_ = false;
@@ -3377,7 +3445,8 @@ void D3D12Backend::UploadGammaRamp() {
     cl_->CopyTextureRegion(&dl, 0, 0, 0, &sl, nullptr);
 }
 
-void D3D12Backend::BlitFrame(Target& t) {
+// res: the frame, h tall, in the pixel shader resource state
+void D3D12Backend::BlitFrame(ID3D12Resource* res, DXGI_FORMAT fmt, uint32_t h_src) {
     // 16:9 when the console reports a widescreen display, else 4:3
     bool wide = app::Widescreen();
     float aspect = wide ? 16.0f / 9.0f : 4.0f / 3.0f;
@@ -3391,8 +3460,49 @@ void D3D12Backend::BlitFrame(Target& t) {
     cl_->RSSetViewports(1, &vp);
     cl_->RSSetScissorRects(1, &scissor);
     binds_ = {};
+    // breakdown-recomp patch: a frame rendered taller than the window is averaged down (n x n samples a pixel), so a
+    // render scale above the display's resolution is supersampling, not skipped pixels
+    uint32_t taps = std::clamp<uint32_t>(uint32_t(std::ceil(float(h_src) / std::max(vh, 1.0f) - 0.05f)), 1, 4);
+    Blit(res, fmt, uv, {.gamma = gamma_, .taps = taps});
+}
+
+// breakdown-recomp patch: FXAA at the frame's own size into aa_
+bool D3D12Backend::EnsureAaTarget(uint32_t w, uint32_t h) {
+    if (aa_ && aa_w_ == w && aa_h_ == h) return true;
+    if (aa_) CurrentFrame().garbage.push_back(aa_);
+    aa_.Reset();
+    if (aa_rtv_ == UINT32_MAX) {
+        if (free_rtv_.empty()) return false;
+        aa_rtv_ = free_rtv_.back();
+        free_rtv_.pop_back();
+    }
+    D3D12_HEAP_PROPERTIES hp{D3D12_HEAP_TYPE_DEFAULT};
+    D3D12_RESOURCE_DESC td = Texture2DDesc(kBgra, w, h);
+    td.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+    aa_state_ = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+    if (FAILED(dev_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &td, aa_state_, nullptr, IID_PPV_ARGS(&aa_)))) {
+        LOG_FIRST(1, "d3d12: no %ux%u target for anti-aliasing", w, h);
+        return false;
+    }
+    dev_->CreateRenderTargetView(aa_.Get(), nullptr, Cpu(rtv_heap_.Get(), aa_rtv_, rtv_inc_));
+    aa_w_ = w;
+    aa_h_ = h;
+    return true;
+}
+
+ID3D12Resource* D3D12Backend::AntiAlias(Target& t) {
+    if (app::Get().anti_aliasing != 1 || !t.res) return nullptr;
+    D3D12_RESOURCE_DESC d = t.res->GetDesc();
+    uint32_t w = uint32_t(d.Width), h = d.Height;
+    if (!w || !h || !EnsureAaTarget(w, h)) return nullptr;
     Transition(t.res.Get(), t.state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-    Blit(t.res.Get(), t.fmt, uv, {.gamma = gamma_});
+    Transition(aa_.Get(), aa_state_, D3D12_RESOURCE_STATE_RENDER_TARGET);
+    ID3D12Resource* src[3] = {t.res.Get(), nullptr, nullptr};
+    DXGI_FORMAT fmt[3] = {t.fmt, kBgra, kBgra};
+    float p[8] = {1.0f / float(w), 1.0f / float(h), 0, 0, 0, 0, 0, 0};
+    Pass(kFxaaHlsl, "psmain", kBgra, Cpu(rtv_heap_.Get(), aa_rtv_, rtv_inc_), w, h, src, fmt, p, -1);
+    Transition(aa_.Get(), aa_state_, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    return aa_.Get();
 }
 
 void D3D12Backend::RenderUi() {
@@ -3409,6 +3519,16 @@ void D3D12Backend::RenderUi() {
 }
 
 void D3D12Backend::DrawFrame(Target* t, uint32_t bi) {
+    ID3D12Resource* frame = nullptr;
+    DXGI_FORMAT frame_fmt = kBgra;
+    if (t) {
+        frame = AntiAlias(*t);  // before the back buffer is bound: it draws to its own target
+        if (!frame) {
+            Transition(t->res.Get(), t->state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+            frame = t->res.Get();
+            frame_fmt = t->fmt;
+        }
+    }
     D3D12_RESOURCE_STATES bs = D3D12_RESOURCE_STATE_PRESENT;
     Transition(bb_[bi].Get(), bs, D3D12_RESOURCE_STATE_RENDER_TARGET);
     D3D12_CPU_DESCRIPTOR_HANDLE rh = Cpu(rtv_heap_.Get(), kRtvCount + bi, rtv_inc_);
@@ -3416,7 +3536,7 @@ void D3D12Backend::DrawFrame(Target* t, uint32_t bi) {
     cl_->ClearRenderTargetView(rh, black, 0, nullptr);
     cl_->OMSetRenderTargets(1, &rh, FALSE, nullptr);
     bound_rt_ = bound_ds_ = nullptr;
-    if (t) BlitFrame(*t);
+    if (frame) BlitFrame(frame, frame_fmt, frame->GetDesc().Height);
     RenderUi();
     Transition(bb_[bi].Get(), bs, D3D12_RESOURCE_STATE_PRESENT);
 }
