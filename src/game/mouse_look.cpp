@@ -13,12 +13,18 @@
 // There is no angle in memory to set: the camera is rebuilt each frame from matrices the scripts rotate. So the mouse
 // writes the value after the cut, solving the measured response for the angle the mouse asks for, and carries what
 // the game could not turn this frame (the cap, the pitch steps) into the next. A real pad's right stick wins.
+// The tables only hold in some states: lying on the bed in the first room any value turns at least about 1.5 degrees
+// a frame (1.9 for pitch), and the view only goes so far. So the backlog is kept against what the camera really
+// turned (its forward vector, 0x29BC50), not what the tables promise: below the game's smallest step the mouse waits
+// until it has asked half a step, then turns one; a turn past what was asked is paid off by further movement that
+// way, never turned back; and 133 ms after the mouse stops, a leftover under half a step is dropped.
 #include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <string>
 
 #include "core/log.h"
 #include "kernel/kernel.h"
@@ -62,6 +68,7 @@ constexpr float kRightRate = 1.04f;   // and a positive one at this (harness: 30
 constexpr Point kPitch[] = {{0, 0},         {100, 1.17f},  {120, 1.98f}, {150, 3.17f},
                             {170, 4.77f},   {200, 6.37f},  {215, 8.35f}, {240, 10.37f}};
 constexpr float kMaxPending = 90;  // degrees the mouse may run ahead of the view
+constexpr float kIdleFrames = 4;   // 30 fps frames (133 ms) without movement after which a leftover is dropped
 
 // the value that turns by deg this frame (deg >= 0), and what it turns by
 int YawValue(float deg, float scale, float& turned) {
@@ -98,6 +105,88 @@ float FrameScale() {
     return std::clamp(dt * 30.0f, 0.25f, 2.0f);
 }
 
+float Wrap(float deg) { return std::remainder(deg, 360.0f); }
+
+// the view's yaw and pitch (degrees) as the last frame drew it, from the camera's forward vector; false when it is
+// not a direction (no 3D view yet)
+bool ViewAngles(float& yaw, float& pitch) {
+    auto f = [](uint32_t a) { uint32_t u = kernel::R32(a); float x; std::memcpy(&x, &u, 4); return x; };
+    float x = f(0x29BC50), y = f(0x29BC54), z = f(0x29BC58);
+    float len = x * x + y * y + z * z;
+    if (!std::isfinite(len) || std::fabs(len - 1) > 0.1f) return false;
+    yaw = std::atan2(x, z) * 57.29578f;
+    pitch = std::asin(std::clamp(y, -1.0f, 1.0f)) * 57.29578f;
+    return true;
+}
+
+// One axis of mouse look. The game's response to a stored value depends on what the player is doing (lying on the
+// bed in the first room the view turns at least 1.5 degrees a frame and only so far; elsewhere it follows the
+// tables), so what the view really turned is taken off what the mouse asked, not what the tables promise: a slow
+// mouse then turns in the game's smallest steps at the speed it moves, instead of the smallest step every frame.
+struct Axis {
+    float pending = 0;    // degrees asked and not yet turned (mouse right or down positive)
+    float debt = 0;       // degrees the game turned past what was asked, paid off by further movement that way
+    float predicted = 0;  // what last frame's written value should turn, signed; 0 when nothing was written
+    float smallest = 0;   // the smallest turn a written value has made lately: the game will not turn less
+    int stuck = 0;        // frames in a row a written value turned nothing: the view is at its limit
+    float idle = 0;       // 30 fps frames since the mouse last moved this way
+    bool turning = false;
+    // the mouse stopped: a leftover below the game's smallest step is dropped rather than turned later by itself,
+    // and an overshoot is forgiven, so the next movement starts from what the player sees
+    void Tick(bool moved, float frame) {
+        idle = moved ? 0 : idle + frame;
+        if (idle >= kIdleFrames && !Due()) pending = debt = 0;
+    }
+    void Ask(float deg) {
+        if (debt && deg && (deg > 0) != (debt > 0)) {
+            // more movement the way the view overshot: it pays the overshoot off first
+            float left = debt + deg;
+            if ((left > 0) == (debt > 0)) {
+                debt = left;
+                return;
+            }
+            debt = 0;
+            deg = left;
+        } else if (deg) {
+            debt = 0;  // the other way: start afresh
+        }
+        pending = std::clamp(pending + deg, -kMaxPending, kMaxPending);
+    }
+    // the view turned by deg since last frame; cap: the most a frame can turn (0: deg is the prediction, unchecked)
+    void Turned(float deg, float cap) {
+        smallest *= 0.995f;  // forget a coarse response slowly, in case the game turns finer again
+        if (!predicted) return;
+        float credit = predicted;
+        if (cap > 0 && std::fabs(deg) <= cap * 1.5f) {
+            // only movement the way it was asked counts; the camera can also move by itself
+            credit = (deg > 0) == (predicted > 0) ? deg : 0;
+            if (std::fabs(credit) < 0.01f) {
+                if (++stuck >= 2) pending = 0;
+            } else {
+                stuck = 0;
+                if (std::fabs(credit) > std::fabs(predicted) * 1.25f && std::fabs(credit) > smallest)
+                    smallest = std::fabs(credit);
+            }
+        }
+        float before = pending;
+        pending -= credit;
+        if ((pending > 0) != (before > 0) || !before) {
+            // turned past what was asked: no turning back, the next movement this way pays it off
+            debt += pending;
+            pending = 0;
+        }
+        predicted = 0;
+    }
+    // turn this frame: the backlog is at least half the smallest step the game is making
+    bool Due() const { return pending && std::fabs(pending) >= smallest * 0.5f; }
+    // below the game's smallest step, the smallest value: it turns that step whatever is asked
+    bool Coarse() const { return std::fabs(pending) < smallest; }
+    void Wrote(int v, float turned) {
+        turning = v != 0;
+        predicted = v ? (pending > 0 ? turned : -turned) : 0;
+    }
+};
+
 void Apply(uint32_t obj) {
     int16_t player = int16_t(kernel::R32(obj + 2) & 0xFFFF);
     if (player != 0) return;
@@ -115,44 +204,86 @@ void Apply(uint32_t obj) {
             dy = test_args[1];
         }
         auto f = [](uint32_t a) { uint32_t u = kernel::R32(a); float x; std::memcpy(&x, &u, 4); return x; };
+        // ROT_TEST=addr,degrees,frame: turns the 3x3 rows at addr about the world's up axis once at that frame
+        static const char* rot = std::getenv("ROT_TEST");
+        static unsigned rot_addr = 0;
+        static float rot_deg = 0;
+        static long rot_frame = 0;
+        static bool rot_ok = rot && std::sscanf(rot, "%x,%f,%ld", &rot_addr, &rot_deg, &rot_frame) == 3;
+        if (rot_ok && frame == rot_frame) {
+            float c = std::cos(rot_deg / 57.29578f), sn = std::sin(rot_deg / 57.29578f);
+            auto w = [](uint32_t a, float x) { uint32_t u; std::memcpy(&u, &x, 4); kernel::W32(a, u); };
+            for (int r = 0; r < 3; r++) {
+                uint32_t a = rot_addr + uint32_t(r) * 16;
+                float x = f(a), z = f(a + 8);
+                w(a, x * c + z * sn);
+                w(a + 8, -x * sn + z * c);
+            }
+            LOGR("mouse test: rotated %08X by %.1f at frame %ld", rot_addr, rot_deg, frame);
+        }
         LOGR("mouse test: frame %ld dx %d yaw %.3f pitch %.3f", frame, dx, std::atan2(f(0x29BC50), f(0x29BC58)) * 57.29578f,
              std::asin(std::clamp(f(0x29BC54), -1.0f, 1.0f)) * 57.29578f);
     }
 #endif
-    static float pend_yaw = 0, pend_pitch = 0;
-    static bool turning = false;
+    static Axis yaw_axis, pitch_axis;
+    static float last_yaw = 0, last_pitch = 0;
+    static bool have_last = false;
     if (!g_mouse_look) {
-        pend_yaw = pend_pitch = 0;
+        yaw_axis = pitch_axis = {};
         return;
     }
     float k = 0.04f * float(g_mouse_sensitivity) / 100.0f, fscale = FrameScale();
-    pend_yaw = std::clamp(pend_yaw + float(dx) * k, -kMaxPending, kMaxPending);
-    // pend_pitch > 0 looks down: a positive stored value tilts the view down (the key/pad up stores a negative one)
-    pend_pitch = std::clamp(pend_pitch + float(dy) * k * (g_mouse_invert_y ? -1.0f : 1.0f), -kMaxPending, kMaxPending);
+    // pitch > 0 looks down: a positive stored value tilts the view down (the key/pad up stores a negative one)
+    yaw_axis.Ask(float(dx) * k);
+    pitch_axis.Ask(float(dy) * k * (g_mouse_invert_y ? -1.0f : 1.0f));
+
+    // what last frame's values turned: the view's change since then, mouse right and down positive
+    float yaw = 0, pitch = 0;
+    bool seen = ViewAngles(yaw, pitch);
+    if (seen && have_last) {
+        yaw_axis.Turned(-Wrap(yaw - last_yaw), kYaw[std::size(kYaw) - 1].deg * fscale);
+        // the camera's vector at 0x29BC50 points back: its pitch rises as the view tilts down
+        pitch_axis.Turned(pitch - last_pitch, kPitch[std::size(kPitch) - 1].deg * fscale);
+    } else {
+        yaw_axis.Turned(yaw_axis.predicted, 0);
+        pitch_axis.Turned(pitch_axis.predicted, 0);
+    }
+    yaw_axis.Tick(dx != 0, fscale);
+    pitch_axis.Tick(dy != 0, fscale);
+    have_last = seen;
+    last_yaw = yaw;
+    last_pitch = pitch;
 
     // the pad's own right stick wins; the mouse's backlog is dropped
     if (kernel::R32(obj + 0x10) != 0) {
-        pend_yaw = 0;
-        turning = false;
+        yaw_axis = {};
     } else {
         float turned;
-        int v = YawValue(std::fabs(pend_yaw), fscale * (turning ? (pend_yaw < 0 ? kLeftRate : kRightRate) : kFirstFrame), turned);
-        turning = v != 0;
-        if (v) {
-            kernel::W32(obj + 0x10, uint32_t(pend_yaw > 0 ? v : -v));
-            pend_yaw -= pend_yaw > 0 ? turned : -turned;
-        }
+        float rate = fscale * (yaw_axis.turning ? (yaw_axis.pending < 0 ? kLeftRate : kRightRate) : kFirstFrame);
+        int v = !yaw_axis.Due()   ? 0
+                : yaw_axis.Coarse() ? YawValue(kYaw[1].deg * rate, rate, turned)
+                                    : YawValue(std::fabs(yaw_axis.pending), rate, turned);
+        if (v && yaw_axis.Coarse()) turned = yaw_axis.smallest;
+        yaw_axis.Wrote(v, turned);
+        if (v) kernel::W32(obj + 0x10, uint32_t(yaw_axis.pending > 0 ? v : -v));
     }
     if (kernel::R32(obj + 0x14) != 0) {
-        pend_pitch = 0;
+        pitch_axis = {};
     } else {
         float turned;
-        int v = PitchValue(std::fabs(pend_pitch), fscale, turned);
-        if (v) {
-            kernel::W32(obj + 0x14, uint32_t(pend_pitch > 0 ? v : -v));
-            pend_pitch -= pend_pitch > 0 ? turned : -turned;
-        }
+        int v = !pitch_axis.Due()   ? 0
+                : pitch_axis.Coarse() ? PitchValue(kPitch[1].deg * fscale, fscale, turned)
+                                      : PitchValue(std::fabs(pitch_axis.pending), fscale, turned);
+        if (v && pitch_axis.Coarse()) turned = pitch_axis.smallest;
+        pitch_axis.Wrote(v, turned);
+        if (v) kernel::W32(obj + 0x14, uint32_t(pitch_axis.pending > 0 ? v : -v));
     }
+#ifdef MOUSE_TEST_AID
+    if (parsed && frame >= test_args[2])
+        LOGR("mouse test: frame %ld pending %.2f %.2f debt %.2f %.2f smallest %.2f %.2f wrote %d %d", frame, yaw_axis.pending,
+             pitch_axis.pending, yaw_axis.debt, pitch_axis.debt, yaw_axis.smallest, pitch_axis.smallest, int32_t(kernel::R32(obj + 0x10)),
+             int32_t(kernel::R32(obj + 0x14)));
+#endif
 }
 
 #ifdef _WIN32
@@ -276,3 +407,74 @@ X86_FUNC(sub_00053CA0) {
     __imp__sub_00053CA0(ctx, base);
     breakdown::Apply(obj);
 }
+
+#ifdef MOUSE_TEST_AID
+// harness diagnostic: NATIVELOG=f1,f2,... logs every script native call in those frames with the arguments it reads
+// and the value it returns (int 0xAB8C0, float 0xAB8E0, pointer 0xAB900 read argument i from the script stack;
+// 0xAB920 and 0xAB930 set the int or float result), to find the natives the scripts turn the view with
+namespace {
+bool g_native_log = false;
+long g_native_frame = 0;
+bool NativeLogFrame(long frame) {
+    static const char* frames = std::getenv("NATIVELOG");
+    if (!frames) return false;
+    static std::string list = std::string(",") + frames + ",";
+    char key[24];
+    std::snprintf(key, sizeof key, ",%ld,", frame);
+    return list.find(key) != std::string::npos;
+}
+uint32_t ScriptArg(uint32_t i) {
+    uint32_t vm = kernel::R32(0x382788);
+    return kernel::R32(vm + (kernel::R32(vm + 0x800) + i) * 4);
+}
+float AsFloat(uint32_t u) {
+    float f;
+    std::memcpy(&f, &u, 4);
+    return f;
+}
+}  // namespace
+X86_EXTERN_FUNC(__imp__sub_00096CE0);
+X86_FUNC(sub_00096CE0) {
+    uint32_t index = kernel::R32(ctx.esp + 4);
+    g_native_frame = long(harness::g_frames.load());
+    bool was = g_native_log;
+    g_native_log = NativeLogFrame(g_native_frame);
+    if (g_native_log) LOGR("native %ld %u", g_native_frame, index);
+    __imp__sub_00096CE0(ctx, base);
+    g_native_log = was;
+}
+X86_EXTERN_FUNC(__imp__sub_000AB8C0);
+X86_FUNC(sub_000AB8C0) {
+    if (g_native_log) {
+        uint32_t i = kernel::R32(ctx.esp + 4), u = ScriptArg(i);
+        LOGR("native %ld   arg%u int %d (%g)", g_native_frame, i, int32_t(u), AsFloat(u));
+    }
+    __imp__sub_000AB8C0(ctx, base);
+}
+X86_EXTERN_FUNC(__imp__sub_000AB8E0);
+X86_FUNC(sub_000AB8E0) {
+    if (g_native_log) {
+        uint32_t i = kernel::R32(ctx.esp + 4), u = ScriptArg(i);
+        LOGR("native %ld   arg%u float %g", g_native_frame, i, AsFloat(u));
+    }
+    __imp__sub_000AB8E0(ctx, base);
+}
+X86_EXTERN_FUNC(__imp__sub_000AB900);
+X86_FUNC(sub_000AB900) {
+    if (g_native_log) {
+        uint32_t i = kernel::R32(ctx.esp + 4), u = ScriptArg(i);
+        LOGR("native %ld   arg%u ptr %08X", g_native_frame, i, u);
+    }
+    __imp__sub_000AB900(ctx, base);
+}
+X86_EXTERN_FUNC(__imp__sub_000AB920);
+X86_FUNC(sub_000AB920) {
+    if (g_native_log) LOGR("native %ld   = int %d", g_native_frame, int32_t(kernel::R32(ctx.esp + 4)));
+    __imp__sub_000AB920(ctx, base);
+}
+X86_EXTERN_FUNC(__imp__sub_000AB930);
+X86_FUNC(sub_000AB930) {
+    if (g_native_log) LOGR("native %ld   = float %g", g_native_frame, AsFloat(kernel::R32(ctx.esp + 4)));
+    __imp__sub_000AB930(ctx, base);
+}
+#endif

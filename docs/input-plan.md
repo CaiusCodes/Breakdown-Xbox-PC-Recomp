@@ -105,8 +105,29 @@ angle asked, and carries what could not be turned this frame into the next:
   land in 1.17 degree steps. Harness: 30 degrees asked gave 30.4. A positive stored value tilts the view down (fixed after the first Windows test, which found mouse up looking down).
 - The first frame of a turn moves about 68% of the steady rate; this is modelled.
 - A real pad's right stick wins over the mouse in the same frame.
+- **The tables do not hold everywhere** (2026-11-02, after j said the mouse "doesn't quite feel natural"). Lying on
+  the bed in the first room, any stored value past the dead zone turns the view at least about 1.5 degrees a frame
+  (pitch 1.9), and the view only turns so far. The table model asked for 0.12 degrees and got 1.5 every frame, so
+  slow movements spun the view about 12 times too fast and then turned it back. The pad has the same floor there.
+  Since then the backlog is kept against what the camera really turned (its forward vector at 0x29BC50; yaw from
+  x and z, pitch from y, which rises as the view tilts down), and the tables only choose the value to write:
+  - below the game's smallest step (learned from the turns it makes, forgotten slowly) the mouse waits until it has
+    asked for half a step, then writes the smallest value, so the view turns in the game's steps at the mouse's
+    speed;
+  - a turn past what was asked is paid off by further movement that way and never turned back; movement the other
+    way starts afresh;
+  - when a written value turns nothing two frames running (the view at its limit) the backlog is dropped;
+  - 133 ms after the mouse stops, a leftover under half a step and any overshoot are dropped, so the view never
+    moves by itself after the hand stops.
 
-Open: a finer pitch needs the script's pitch step found in the script bytecode (not native code).
+  Harness, on the bed at 30 fps (asked, then turned): yaw 0.12 degrees a frame for 120 frames, 14.4 then 15.2 (one
+  step at the end, within 133 ms of the stop); pitch 0.32 a frame for 90 frames, 28.8 then 28.8; yaw 0.48 and pitch
+  -0.24 together for 40 frames, 19.2 and -9.6 then 18.6 and -9.3; a 30 degree flick right, 30.3 in 8 frames;
+  20 left and 10 down in one frame, 21.1 and 10.7; nothing moved after the mouse stopped. Where the
+  tables hold (walking) the loop takes what the tables predict, so it behaves as before. Windows check pending.
+
+Open: a finer pitch needs the script's pitch step found in the script bytecode (not native code). The bed's 1.5 degree
+floor is the game's own (the pad turns no finer); finer turning there would need the script changed.
 
 ## Buttons as built (2026-11-02, not yet tested on Windows)
 
