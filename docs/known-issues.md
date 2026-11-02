@@ -42,7 +42,7 @@ Upstream = gap in the TGP SDK that any title could hit. Game = specific to Break
 | Some 5659 layout keys checked only by description (vblank, display flags, DSound effects image, XPP); TextureState_Stage now verified (0x1BF5AB) | Game | wrong state if one is wrong and used |
 | x87 is double precision, not 80-bit | Upstream | none seen yet |
 | `Z:\area\hon_under_chk` probe, directory open of `D:\romdata\area\hon_under` | Game | unknown, not blocking |
-| Keyboard is a test mapping only; mouse look done, buttons and rebinding not yet | Project | input-plan.md |
+| Keys and mouse buttons rebindable per pad control (F1 > Controls), defaults from the game's Buttons type A layout; not yet tested on Windows | Project | input-plan.md, Buttons as built |
 | First launch after a rebuild compiles the game DLL (~25 s) and asks to start | Upstream (by design) | none |
 | Fixed-function draws still use white diffuse when the FVF omits it | Upstream | correct for D3D FVF behaviour as far as known |
 | Harness frames in the first level show dithered (checker) panels on walls and large translucent grey polygons | Unknown | look wrong; may be reference-renderer only, compare with the D3D12 build |
@@ -53,4 +53,4 @@ Upstream = gap in the TGP SDK that any title could hit. Game = specific to Break
 | Light shafts, floor light pools and the Rehab Room ceiling glow drew as solid grey or white shapes with blocky edges once the camera was inside their corridor | Upstream | likely fixed by 8432c7a (render states the title pushes itself were skipped, see the fixed table); Windows check pending. One new tall bright strip at the right edge of a harness frame (4200 of the r77 script) needs a look on Windows |
 | The scene's shadow passes (vertex program 001D08E9, depth EQUAL, multiply blend, three shadow-map compares) change no pixels | Unknown | their three depth textures (022AC000, 0232C000, 023AC000) are only cleared in the captured frames, so every compare reads "lit" and the alpha test drops the pixel. If the console renders those shadow maps by a path we skip, dynamic shadows are missing |
 | 60 fps play (fbe1e4b) tested in the harness only | Project | Windows check pending: speed of walking, cutscenes and animations against 30 fps |
-| Looking down in the first room shows the player's legs semi-transparent with inner faces visible | Unknown | may be an intended first-person body fade; compare with console footage |
+| Looking down in the first room showed the player's legs semi-transparent with inner faces visible | Upstream | solid in the harness since 8432c7a (pushed render states); Windows check pending |

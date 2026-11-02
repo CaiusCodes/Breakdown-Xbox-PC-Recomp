@@ -1,6 +1,6 @@
 # Planned enhancement: keyboard and mouse controls
 
-Status: **mouse look implemented (2026-11-01, see "Mouse look as built"); buttons and rebinding planned.** Requested by j on 2026-11-01. Implementation waits until the game boots
+Status: **mouse look implemented (2026-11-01, see "Mouse look as built"); keys and mouse buttons rebindable per pad control (2026-11-02, see "Buttons as built"), not yet tested on Windows.** Requested by j on 2026-11-01. Implementation waits until the game boots
 into gameplay and the existing controller inputs work correctly (Phase 5 rule: original behaviour first).
 
 The current `src/common/keyboard_pad.cpp` is a *test aid* only (Enter START, Space A, arrows d-pad) so menus
@@ -107,3 +107,36 @@ angle asked, and carries what could not be turned this frame into the next:
 - A real pad's right stick wins over the mouse in the same frame.
 
 Open: a finer pitch needs the script's pitch step found in the script bytecode (not native code).
+
+## Buttons as built (2026-11-02, not yet tested on Windows)
+
+The game's own layout, read in the harness from pause > Options > Controller Settings (Buttons type A, the
+default; types B to D move the face-button actions around):
+
+| Pad control | Action (type A) | Default key or button |
+|---|---|---|
+| Right trigger | Attack 1 | Left mouse |
+| Left trigger | Attack 2 | Right mouse |
+| A | Lock-on | Middle mouse, Enter (menus confirm with A) |
+| B | Cancel | Backspace |
+| X | Access | E |
+| Y | Change weapon | Q |
+| Black | Jump | Space |
+| White | Grenade | G |
+| Left stick click | Guard | Left Shift |
+| Right stick click | Crouch | C, Left Ctrl |
+| D-pad | Change weapon | arrow keys |
+| Start | Pause | Escape |
+| Back | (not labelled) | Tab |
+| Left stick | Move | W A S D |
+| Right stick | Look | mouse; I J K L |
+
+`src/common/keyboard_pad.cpp` binds up to two keys or mouse buttons to each pad control and merges them with a real
+pad on port 1, so every action keeps the game's own timing. F1 > Controls > Keys and mouse buttons: click a binding
+and press a key or mouse button (5 s to cancel), right-click to clear, and a reset button. F1 to F3 cannot be bound.
+Saved in settings.toml as `[bindings]`, by control (`a`, `right_trigger`, `move_forward`, ...), each an array of
+key names (`"W"`, `"Mouse1"`, `"LShift"`). The pause menu also has Turn Speed 1-5 (default 3), Auto Targeting,
+Auto Center and Captions under Game Options; mouse look was measured at the default turn speed.
+
+Changed from the requested scheme: no separate left/right punch and kick (the game has Attack 1 and Attack 2), no
+evasive roll, and Mouse 4/5 and the wheel are left free. A walk modifier is not built (the keys give full stick).

@@ -240,6 +240,8 @@ bool MouseMessage(void* hwnd_, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t
     return false;
 }
 
+void BindingsMenu();  // src/common/keyboard_pad.cpp
+
 // the F1 menu's Controls section
 void MouseMenu() {
 #ifdef _WIN32
@@ -256,6 +258,7 @@ void MouseMenu() {
                        "move in the game's own steps. The cursor is held while the game is in front.");
     ImGui::PopStyleColor();
     if (changed) app::Save();
+    BindingsMenu();
 #endif
 }
 

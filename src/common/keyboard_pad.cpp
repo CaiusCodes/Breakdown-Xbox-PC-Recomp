@@ -1,14 +1,172 @@
-// breakdown-recomp: keyboard as controller port 1 while the game window has focus, for testing without a pad.
-// Enter START, Backspace BACK, arrows d-pad, Space/Z A, Escape/X B, C X, V Y, WASD left stick, IJKL right stick,
-// Q/E left/right trigger. Merged with a real pad on that port. The planned keyboard and mouse scheme is docs/input-plan.md.
+// breakdown-recomp: keyboard and mouse buttons as controller port 1, rebindable in the F1 menu's Controls section.
+// Each control of the Xbox pad (buttons, triggers, d-pad, stick directions) takes up to two keys or mouse buttons,
+// merged with a real pad on that port. The defaults follow the game's own Buttons type A layout (pause > Options >
+// Controller Settings, read in the harness 2026-11-02): RT Attack 1, LT Attack 2, X Access, Y Change Weapon,
+// B Cancel, A Lock-on, Black Jump, White Grenade, left stick click Guard, right stick click Crouch, d-pad Change
+// Weapon. Mouse look is src/game/mouse_look.cpp. Settings: the [bindings] table of settings.toml, by control name,
+// each an array of key names ("W", "Mouse1", "LShift", ...).
+#include <atomic>
+#include <cfloat>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <string>
+
 #include "core/input.h"
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <imgui.h>
+#include <toml++/toml.hpp>
+#include "app/app.h"
 #endif
 
 namespace breakdown {
+
+namespace {
+
+enum Control : int {
+    kA, kB, kX, kY, kBlack, kWhite, kLT, kRT,  // pad.analog order
+    kStart, kBack, kL3, kR3,
+    kDUp, kDDown, kDLeft, kDRight,
+    kMoveUp, kMoveDown, kMoveLeft, kMoveRight,
+    kLookUp, kLookDown, kLookLeft, kLookRight,
+    kControls
+};
+
+struct ControlInfo {
+    const char* key;    // settings name
+    const char* label;  // F1 menu, the game's action for Buttons type A
+};
+constexpr ControlInfo kInfo[kControls] = {
+    {"a", "Lock-on (A)"},
+    {"b", "Cancel (B)"},
+    {"x", "Access (X)"},
+    {"y", "Change weapon (Y)"},
+    {"black", "Jump (Black)"},
+    {"white", "Grenade (White)"},
+    {"left_trigger", "Attack 2 (left trigger)"},
+    {"right_trigger", "Attack 1 (right trigger)"},
+    {"start", "Pause (Start)"},
+    {"back", "Back"},
+    {"left_thumb", "Guard (left stick click)"},
+    {"right_thumb", "Crouch (right stick click)"},
+    {"dpad_up", "D-pad up"},
+    {"dpad_down", "D-pad down"},
+    {"dpad_left", "D-pad left"},
+    {"dpad_right", "D-pad right"},
+    {"move_forward", "Move forward"},
+    {"move_back", "Move back"},
+    {"move_left", "Move left"},
+    {"move_right", "Move right"},
+    {"look_up", "Look up"},
+    {"look_down", "Look down"},
+    {"look_left", "Look left"},
+    {"look_right", "Look right"},
+};
+
+constexpr int kSlots = 2;
+
+#ifdef _WIN32
+// Windows virtual-key codes; the mouse buttons are VK_LBUTTON (1), VK_RBUTTON (2), VK_MBUTTON (4), VK_XBUTTON1/2 (5, 6)
+constexpr uint8_t kDefaults[kControls][kSlots] = {
+    {VK_MBUTTON, VK_RETURN},  // A: lock-on, and Enter to confirm in menus
+    {VK_BACK, 0},             // B
+    {'E', 0},                 // X
+    {'Q', 0},                 // Y
+    {VK_SPACE, 0},            // Black
+    {'G', 0},                 // White
+    {VK_RBUTTON, 0},          // LT
+    {VK_LBUTTON, 0},          // RT
+    {VK_ESCAPE, 0},           // Start
+    {VK_TAB, 0},              // Back
+    {VK_LSHIFT, 0},           // L3
+    {'C', VK_LCONTROL},       // R3
+    {VK_UP, 0},
+    {VK_DOWN, 0},
+    {VK_LEFT, 0},
+    {VK_RIGHT, 0},
+    {'W', 0},
+    {'S', 0},
+    {'A', 0},
+    {'D', 0},
+    {'I', 0},
+    {'K', 0},
+    {'J', 0},
+    {'L', 0},
+};
+
+std::atomic<uint8_t> g_bind[kControls][kSlots];
+
+void ResetBindings() {
+    for (int c = 0; c < kControls; c++)
+        for (int s = 0; s < kSlots; s++) g_bind[c][s] = kDefaults[c][s];
+}
+const bool g_reset = (ResetBindings(), true);
+
+// names in the settings file and the menu
+struct KeyName {
+    uint8_t vk;
+    const char* name;
+};
+constexpr KeyName kNames[] = {
+    {VK_LBUTTON, "Mouse1"},  {VK_RBUTTON, "Mouse2"},  {VK_MBUTTON, "Mouse3"},     {VK_XBUTTON1, "Mouse4"},
+    {VK_XBUTTON2, "Mouse5"}, {VK_BACK, "Backspace"},  {VK_TAB, "Tab"},            {VK_RETURN, "Enter"},
+    {VK_PAUSE, "Pause"},     {VK_CAPITAL, "CapsLock"}, {VK_ESCAPE, "Escape"},     {VK_SPACE, "Space"},
+    {VK_PRIOR, "PageUp"},    {VK_NEXT, "PageDown"},   {VK_END, "End"},            {VK_HOME, "Home"},
+    {VK_LEFT, "Left"},       {VK_UP, "Up"},           {VK_RIGHT, "Right"},        {VK_DOWN, "Down"},
+    {VK_INSERT, "Insert"},   {VK_DELETE, "Delete"},   {VK_NUMPAD0, "Num0"},       {VK_NUMPAD1, "Num1"},
+    {VK_NUMPAD2, "Num2"},    {VK_NUMPAD3, "Num3"},    {VK_NUMPAD4, "Num4"},       {VK_NUMPAD5, "Num5"},
+    {VK_NUMPAD6, "Num6"},    {VK_NUMPAD7, "Num7"},    {VK_NUMPAD8, "Num8"},       {VK_NUMPAD9, "Num9"},
+    {VK_MULTIPLY, "Num*"},   {VK_ADD, "Num+"},        {VK_SUBTRACT, "Num-"},      {VK_DECIMAL, "Num."},
+    {VK_DIVIDE, "Num/"},     {VK_F4, "F4"},           {VK_F5, "F5"},              {VK_F6, "F6"},
+    {VK_F7, "F7"},           {VK_F8, "F8"},           {VK_F9, "F9"},              {VK_F10, "F10"},
+    {VK_F11, "F11"},         {VK_F12, "F12"},         {VK_LSHIFT, "LShift"},      {VK_RSHIFT, "RShift"},
+    {VK_LCONTROL, "LCtrl"},  {VK_RCONTROL, "RCtrl"},  {VK_LMENU, "LAlt"},         {VK_RMENU, "RAlt"},
+    {VK_OEM_1, ";"},         {VK_OEM_PLUS, "="},      {VK_OEM_COMMA, ","},        {VK_OEM_MINUS, "-"},
+    {VK_OEM_PERIOD, "."},    {VK_OEM_2, "/"},         {VK_OEM_3, "`"},            {VK_OEM_4, "["},
+    {VK_OEM_5, "\\"},        {VK_OEM_6, "]"},         {VK_OEM_7, "'"},
+};
+
+// F1 to F3 belong to the settings menu, the FPS counter and frame capture; the plain Shift, Ctrl and Alt codes
+// stand for either side, and their sided codes are offered instead
+bool Bindable(int vk) {
+    if (vk <= 0 || vk > 0xFE || vk == VK_F1 || vk == VK_F2 || vk == VK_F3) return false;
+    if (vk == VK_SHIFT || vk == VK_CONTROL || vk == VK_MENU || vk == VK_LWIN || vk == VK_RWIN || vk == VK_CANCEL)
+        return false;
+    return true;
+}
+
+std::string Name(uint8_t vk) {
+    if (!vk) return "";
+    if ((vk >= '0' && vk <= '9') || (vk >= 'A' && vk <= 'Z')) return std::string(1, char(vk));
+    for (const KeyName& k : kNames)
+        if (k.vk == vk) return k.name;
+    char s[8];
+    std::snprintf(s, sizeof(s), "VK%02X", vk);
+    return s;
+}
+
+uint8_t Parse(const std::string& s) {
+    if (s.size() == 1 && ((s[0] >= '0' && s[0] <= '9') || (s[0] >= 'A' && s[0] <= 'Z'))) return uint8_t(s[0]);
+    if (s.size() == 1 && s[0] >= 'a' && s[0] <= 'z') return uint8_t(s[0] - 'a' + 'A');
+    for (const KeyName& k : kNames)
+        if (_stricmp(s.c_str(), k.name) == 0) return k.vk;
+    unsigned v = 0;
+    if (std::sscanf(s.c_str(), "VK%2X", &v) == 1 && Bindable(int(v))) return uint8_t(v);
+    return 0;
+}
+
+bool Down(int vk) { return vk && (GetAsyncKeyState(vk) & 0x8000) != 0; }
+bool Held(int c) {
+    for (int s = 0; s < kSlots; s++)
+        if (Down(g_bind[c][s])) return true;
+    return false;
+}
+#endif
+
+}  // namespace
 
 void KeyboardPad(int port, input::Pad& pad) {
 #ifdef _WIN32
@@ -18,29 +176,133 @@ void KeyboardPad(int port, input::Pad& pad) {
     HWND fg = GetForegroundWindow();
     DWORD pid = 0;
     if (!fg || !GetWindowThreadProcessId(fg, &pid) || pid != GetCurrentProcessId()) return;
-    auto down = [](int vk) { return (GetAsyncKeyState(vk) & 0x8000) != 0; };
     // buttons: dpad up/down/left/right, start, back, left thumb, right thumb
-    const int kButtons[] = {VK_UP, VK_DOWN, VK_LEFT, VK_RIGHT, VK_RETURN, VK_BACK};
-    uint16_t held = 0;
-    for (int i = 0; i < 6; i++)
-        if (down(kButtons[i])) held |= uint16_t(1u << i);
-    // analog: A B X Y
-    const bool face[4] = {down(VK_SPACE) || down('Z'), down(VK_ESCAPE) || down('X'), down('C'), down('V')};
-    pad.connected = true;
-    pad.buttons |= held;
-    for (int i = 0; i < 4; i++)
-        if (face[i]) pad.analog[i] = 0xFF;
-    if (down('Q')) pad.analog[6] = 0xFF;
-    if (down('E')) pad.analog[7] = 0xFF;
+    const int kButtons[] = {kDUp, kDDown, kDLeft, kDRight, kStart, kBack, kL3, kR3};
+    for (int i = 0; i < 8; i++)
+        if (Held(kButtons[i])) pad.buttons |= uint16_t(1u << i);
+    // analog: A B X Y black white left trigger right trigger
+    for (int i = 0; i < 8; i++)
+        if (Held(kA + i)) pad.analog[i] = 0xFF;
     // sticks: full deflection, only where the real pad is centred
-    auto axis = [&](int minus, int plus) { return int16_t((down(plus) ? 32767 : 0) - (down(minus) ? 32767 : 0)); };
-    if (int16_t v = axis('A', 'D')) pad.lx = v;
-    if (int16_t v = axis('S', 'W')) pad.ly = v;
-    if (int16_t v = axis('J', 'L')) pad.rx = v;
-    if (int16_t v = axis('K', 'I')) pad.ry = v;
+    auto axis = [](int minus, int plus) { return int16_t((Held(plus) ? 32767 : 0) - (Held(minus) ? 32767 : 0)); };
+    if (int16_t v = axis(kMoveLeft, kMoveRight)) pad.lx = v;
+    if (int16_t v = axis(kMoveDown, kMoveUp)) pad.ly = v;
+    if (int16_t v = axis(kLookLeft, kLookRight)) pad.rx = v;
+    if (int16_t v = axis(kLookDown, kLookUp)) pad.ry = v;
 #else
     (void)port;
     (void)pad;
+#endif
+}
+
+// settings.toml [bindings]: a control missing there keeps its default; an empty array leaves it unbound
+void LoadBindings(const void* table) {
+#ifdef _WIN32
+    const toml::table& t = *static_cast<const toml::table*>(table);
+    const toml::table* b = t["bindings"].as_table();
+    if (!b) return;
+    for (int c = 0; c < kControls; c++) {
+        const toml::array* keys = (*b)[kInfo[c].key].as_array();
+        if (!keys) continue;
+        for (int s = 0; s < kSlots; s++) {
+            uint8_t vk = 0;
+            if (s < int(keys->size()))
+                if (auto name = (*keys)[size_t(s)].value<std::string>()) vk = Parse(*name);
+            g_bind[c][s] = vk;
+        }
+    }
+#else
+    (void)table;
+#endif
+}
+
+void SaveBindings(void* table) {
+#ifdef _WIN32
+    toml::table b;
+    for (int c = 0; c < kControls; c++) {
+        toml::array keys;
+        for (int s = 0; s < kSlots; s++)
+            if (uint8_t vk = g_bind[c][s]) keys.push_back(Name(vk));
+        b.insert(kInfo[c].key, std::move(keys));
+    }
+    static_cast<toml::table*>(table)->insert_or_assign("bindings", std::move(b));
+#else
+    (void)table;
+#endif
+}
+
+// the F1 menu's Controls section, under the mouse settings: click a binding, then press a key or mouse button
+void BindingsMenu() {
+#ifdef _WIN32
+    static int listen_control = -1, listen_slot = 0;
+    static bool released = false;  // every key up since listening began, so the click that started it is not taken
+    static double listen_start = 0;
+    if (!ImGui::TreeNodeEx("Keys and mouse buttons", ImGuiTreeNodeFlags_DefaultOpen)) {
+        listen_control = -1;
+        return;
+    }
+    // listening: the first key or mouse button pressed after all were released; nothing for 5 seconds cancels
+    bool just_bound = false;  // a right-click that was just bound is not also a clear
+    if (listen_control >= 0) {
+        int pressed = 0;
+        bool any = false;
+        for (int vk = 1; vk <= 0xFE; vk++) {
+            if (!Bindable(vk) || !Down(vk)) continue;
+            any = true;
+            if (!pressed) pressed = vk;
+        }
+        if (!released) {
+            released = !any;
+        } else if (pressed) {
+            g_bind[listen_control][listen_slot] = uint8_t(pressed);
+            listen_control = -1;
+            just_bound = true;
+            app::Save();
+        }
+        if (listen_control >= 0 && ImGui::GetTime() - listen_start > 5) listen_control = -1;
+    }
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    ImGui::TextWrapped("Click a binding, then press a key or mouse button. Right-click a binding to clear it. Actions are "
+                       "named for the game's Buttons type A (pause > Options > Controller Settings).");
+    ImGui::PopStyleColor();
+    if (ImGui::BeginTable("##bindings", 3, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg)) {
+        ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthStretch, 2.0f);
+        ImGui::TableSetupColumn("Key", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+        ImGui::TableSetupColumn("Alternative", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+        ImGui::TableHeadersRow();
+        for (int c = 0; c < kControls; c++) {
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(kInfo[c].label);
+            for (int s = 0; s < kSlots; s++) {
+                ImGui::TableNextColumn();
+                ImGui::PushID(c * kSlots + s);
+                bool listening = listen_control == c && listen_slot == s;
+                std::string text = listening ? "press a key..." : Name(g_bind[c][s]);
+                if (text.empty()) text = "-";
+                if (ImGui::Button(text.c_str(), ImVec2(-FLT_MIN, 0)) && !listening) {
+                    listen_control = c;
+                    listen_slot = s;
+                    released = false;
+                    listen_start = ImGui::GetTime();
+                }
+                if (!just_bound && ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
+                    g_bind[c][s] = 0;
+                    if (listening) listen_control = -1;
+                    app::Save();
+                }
+                ImGui::PopID();
+            }
+        }
+        ImGui::EndTable();
+    }
+    if (ImGui::Button("Reset keys and mouse buttons")) {
+        ResetBindings();
+        listen_control = -1;
+        app::Save();
+    }
+    ImGui::TreePop();
 #endif
 }
 

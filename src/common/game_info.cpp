@@ -4,6 +4,8 @@
 
 namespace breakdown {
 void KeyboardPad(int port, input::Pad& pad);
+void LoadBindings(const void* table);
+void SaveBindings(void* table);
 void MouseWindow(void* hwnd);
 bool MouseMessage(void* hwnd, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* result);
 void GameMenu();
@@ -51,15 +53,15 @@ const app::GameInfo app::kGame = {
                 {"mouse_look", &breakdown::g_mouse_look, nullptr},
                 {"mouse_sensitivity", nullptr, &breakdown::g_mouse_sensitivity},  // percent, 100 = 0.04 degrees a count
                 {"mouse_invert_y", &breakdown::g_mouse_invert_y, nullptr}},
-    .load = nullptr,                      // reads more from the settings file's toml::table
-    .save = nullptr,                      // writes more into it
+    .load = breakdown::LoadBindings,      // [bindings]: keys and mouse buttons (src/common/keyboard_pad.cpp)
+    .save = breakdown::SaveBindings,      // writes them back
     .init = nullptr,                      // after the settings load, before the window and boot
     .loaded = nullptr,                    // image in memory, before its entry point runs
     .window = breakdown::MouseWindow,     // the game window is up: raw mouse input (src/game/mouse_look.cpp)
     .message = breakdown::MouseMessage,   // window messages first; true takes one
     .ui = nullptr,                        // ImGui drawing each frame
     .menu = breakdown::GameMenu,          // the F1 menu's Gameplay and Controls sections (src/game/frame_rate.cpp)
-    .pad = breakdown::KeyboardPad,        // keyboard as pad 1 (src/common/keyboard_pad.cpp)
+    .pad = breakdown::KeyboardPad,        // keyboard and mouse buttons as pad 1, rebindable (src/common/keyboard_pad.cpp)
     .rumble = nullptr,                    // changes a rumble before it is set
     .profile = &kProfile,                 // breakdown-recomp: the setup screen's check (portable releases)
 };
