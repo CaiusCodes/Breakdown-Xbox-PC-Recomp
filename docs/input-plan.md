@@ -127,7 +127,7 @@ angle asked, and carries what could not be turned this frame into the next:
   bed at frame 11000) the game's smallest step halves (yaw 0.73, pitch 0.95): yaw 0.12 a frame for 500 frames, 60
   then 60.1; pitch 0.32 a frame for 175 frames, 56 then 56.4; both then stopped at the bed's 60 degree limit.
 
-  Walking (the next room, through the first door: the newgame script plus `8800 LS 90`, tests from frame 9300), at
+  Walking (the next room, through the first door: scripts/pad_walk.txt, tests from frame 9300), at
   30 fps: the game's smallest yaw step there is about 0.11 degrees, so a slow mouse turns every frame; yaw 0.12 a frame
   for 120 frames, 14.4 then 14.4; pitch down 0.24 a frame for 40 frames, 9.6 then 9.3 (1.17 degree steps); yaw 0.8
   and pitch 2.4 a frame together for 40 frames, yaw 32 then 32.1 while pitch reached the game's limit of 90 (looking

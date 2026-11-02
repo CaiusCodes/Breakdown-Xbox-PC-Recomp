@@ -1,0 +1,9 @@
+# harness pad script: New Game, then walk through the first door when the left-stick prompt shows; free walking in the next room from ~frame 9300
+900 START 6
+1400 START 6
+1500 START 6
+1700 A 6
+1850 A 6
+2000 A 6
+2150 A 6
+8800 LS 90

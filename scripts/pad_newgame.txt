@@ -1,0 +1,8 @@
+# harness pad script: New Game, then the opening plays (bed close-up ~frame 4400, bed look-around ~7000)
+900 START 6
+1400 START 6
+1500 START 6
+1700 A 6
+1850 A 6
+2000 A 6
+2150 A 6
