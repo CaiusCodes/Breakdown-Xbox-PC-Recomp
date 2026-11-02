@@ -22,15 +22,15 @@ Later starts go straight into the game. After an update the setup window opens o
 
 Picture and smoothness
 ----------------------
-Render scale 1x is the Xbox's own 640x480; 2x, 3x and 4x draw at 2, 3 or 4 times that. A scale above your
-display's resolution is supersampling: the extra detail is averaged down, which smooths edges further.
-Anti-aliasing (FXAA, on by default) and anisotropic filtering (sharper floors and walls at an angle) are in
-F1 > Rendering.
-Widescreen: on a wide screen (16:9, 16:10, 21:9 ultrawide, up to 32:9) the game shows more of the scene at the
-sides, nothing stretched; the HUD, menus and movies stay 4:3 in the middle. F1 > Display > Aspect ratio can switch
-back to the Xbox's 4:3 picture, or stretch the 4:3 picture instead. Render scale Auto (the default) draws as many
-pixels as the picture gets across your screen, so ultrawide stays sharp; a fixed 1x-4x scale is widened from a 4:3
-image and looks softer at 21:9.
+The game starts as the Xbox showed it: render scale 1x (the Xbox's own 640x480), 4:3, no anti-aliasing, at your
+display's native resolution. F1 changes any of it. 2x, 3x and 4x draw at 2, 3 or 4 times the Xbox's resolution; a
+scale above your display's resolution is supersampling, which smooths edges further, and Auto draws as many pixels as
+the picture gets on your screen. Anti-aliasing (FXAA) and anisotropic filtering (sharper floors and walls at an
+angle) are in F1 > Rendering.
+Widescreen: F1 > Display > Aspect ratio > Widescreen shows more of the scene at the sides on a wide screen (16:9,
+16:10, 21:9 ultrawide, up to 32:9), nothing stretched; the HUD, menus and movies stay 4:3 in the middle. Use render
+scale Auto with it on an ultrawide, since a fixed scale is widened from a 4:3 image. The other choices stretch the
+4:3 picture to 16:9 or to the whole screen.
 60 fps is perfectly even on a 60, 120, 180 or 240 Hz display, or any display with G-Sync or FreeSync. At other rates
 (100, 144, 165 Hz) frames can't all show for the same time; set Windows to 120 Hz or 60 Hz, or pick Fullscreen in
 F1 > Display and a refresh rate marked "even 60 fps".
