@@ -507,6 +507,7 @@ struct DrawShaders {
     uint64_t vh = 0;
     uint64_t pkey = 0;
     uint64_t ph = 0;
+    uint32_t sampled = 0xF;  // breakdown-recomp patch: SampledStages of the pixel shader
     ID3DBlob* vs_code = nullptr;
     ID3DBlob* ps_code = nullptr;
 };
@@ -2676,7 +2677,9 @@ void D3D12Backend::UploadConstants(const State& s, const DrawShaders& sh, const 
     FillTextureConstants(s, sh, stages, c);
     // breakdown-recomp patch: true widescreen (gpu/widescreen.h)
     bool reads_target = false;
-    for (int i = 0; i < 4; i++) reads_target |= stages.rt[i] || (stages.info[i].flags & kTexTarget) != 0;
+    // only stages the shader reads: the HUD keeps a glow buffer bound that it never samples
+    for (int i = 0; i < 4; i++)
+        reads_target |= ((sh.sampled >> i) & 1) && (stages.rt[i] || (stages.info[i].flags & kTexTarget) != 0);
     c.wide[0] = gpu::wide::Factor(size.w, size.h, reads_target);
     if (c.wide[0] != 1.0f) {
         TextureDesc movie;
@@ -3059,6 +3062,7 @@ void D3D12Backend::Draw(const State& s, uint32_t prim, uint32_t start, uint32_t 
     PixelKey pk = MakePixelKey(s, stages.info);
     pk.quad = sh.quad;
     sh.pkey = Hash(&pk, sizeof(pk));
+    sh.sampled = SampledStages(pk);
     EnsurePixelShader(pk, sh);
     if (!sh.vs_code || !sh.ps_code) return;
 

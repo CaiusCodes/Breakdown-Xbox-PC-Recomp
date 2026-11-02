@@ -28,8 +28,9 @@ Anti-aliasing (FXAA, on by default) and anisotropic filtering (sharper floors an
 F1 > Rendering.
 Widescreen: on a wide screen (16:9, 16:10, 21:9 ultrawide, up to 32:9) the game shows more of the scene at the
 sides, nothing stretched; the HUD, menus and movies stay 4:3 in the middle. F1 > Display > Aspect ratio can switch
-back to the Xbox's 4:3 picture, or stretch the 4:3 picture instead. At 21:9 a higher render scale keeps the picture
-sharp, since the game's image is widened from a 4:3 one.
+back to the Xbox's 4:3 picture, or stretch the 4:3 picture instead. Render scale Auto (the default) draws as many
+pixels as the picture gets across your screen, so ultrawide stays sharp; a fixed 1x-4x scale is widened from a 4:3
+image and looks softer at 21:9.
 60 fps is perfectly even on a 60, 120, 180 or 240 Hz display, or any display with G-Sync or FreeSync. At other rates
 (100, 144, 165 Hz) frames can't all show for the same time; set Windows to 120 Hz or 60 Hz, or pick Fullscreen in
 F1 > Display and a refresh rate marked "even 60 fps".

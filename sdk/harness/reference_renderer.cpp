@@ -1184,15 +1184,20 @@ void Draw(const State& s, uint32_t prim, uint32_t start, uint32_t count, const u
 
     // breakdown-recomp patch: true widescreen, flat vertices squeezed back to 4:3 (gpu/widescreen.h)
     {
-        if (rt.ok && (g_rt_data.empty() || g_rt_data.back() != s.rt.data)) {
-            std::erase(g_rt_data, s.rt.data);
-            g_rt_data.push_back(s.rt.data);
+        // as Describe gives a texture's data, the way the D3D12 renderer matches targets
+        uint32_t rt_data = mem::VirtualFromPhysical(s.rt.data);
+        if (rt.ok && (g_rt_data.empty() || g_rt_data.back() != rt_data)) {
+            std::erase(g_rt_data, rt_data);
+            g_rt_data.push_back(rt_data);
             if (g_rt_data.size() > 64) g_rt_data.erase(g_rt_data.begin());
         }
         bool reads_target = false;
+        // WIDE_ALLSTAGES=1: every bound stage counts, as the D3D12 renderer did before SampledStages
+        static const bool wide_all = std::getenv("WIDE_ALLSTAGES") != nullptr;
+        uint32_t sampled = wide_all ? 0xF : gpu::SampledStages(mat.key);
         for (int i = 0; i < 4; i++) {
             TextureDesc d;
-            if (s.textures[size_t(i)] && Describe(s.textures[size_t(i)], d) &&
+            if (((sampled >> i) & 1) && s.textures[size_t(i)] && Describe(s.textures[size_t(i)], d) &&
                 std::find(g_rt_data.begin(), g_rt_data.end(), d.data) != g_rt_data.end())
                 reads_target = true;
         }
@@ -1208,8 +1213,13 @@ void Draw(const State& s, uint32_t prim, uint32_t start, uint32_t count, const u
             }
             TextureDesc t0;
             if (!s.textures[0] || !Describe(s.textures[0], t0)) t0 = {};
-            LOGI("widedbg %llu draw %u rt %ux%u %s%s%s verts %u x %.1f..%.1f w %.4f..%.4f tex %08X %ux%u fmt %X %08X k %.3f",
-                 (unsigned long long)g_frame, g_draws, gw, gh,
+            for (int i = 1; i < 4; i++) {
+                TextureDesc ti;
+                if (s.textures[size_t(i)] && Describe(s.textures[size_t(i)], ti))
+                    LOGI("widedbg   stage %d tex %08X data %08X %ux%u fmt %X", i, s.textures[size_t(i)], ti.data, ti.width, ti.height, ti.format);
+            }
+            LOGI("widedbg %llu draw %u rt %08X %ux%u %s%s%s verts %u x %.1f..%.1f w %.4f..%.4f tex %08X %ux%u fmt %X %08X k %.3f",
+                 (unsigned long long)g_frame, g_draws, s.rt.data, gw, gh,
                  program ? "program" : as.pretransformed ? "screen" : "fixed", reads_target ? " reads-target" : "",
                  simple(kMBlendEnable) ? " blend" : "", as.vertex_count, x0, x1, w0, w1, s.textures[0], t0.width,
                  t0.height, t0.format, s.textures[1], k);

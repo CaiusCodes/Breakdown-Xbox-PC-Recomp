@@ -189,7 +189,12 @@ float WideView() {
 float RenderScale(uint32_t guest_height) {
     // breakdown-recomp patch: an integer multiple of the title's own resolution
     if (uint32_t n = Get().render_scale) return float(std::min(n, kMaxRenderScale));
-    float h = CachedOutput().height * (Get().render_percent / 100.0f);
+    // Auto: as many pixels as the picture gets on screen. Widescreen and the stretched modes show the 4:3 render
+    // wider than tall, so the shown width decides (3440x1440 renders 3440x2580 and is shrunk to the height)
+    Mode m = CachedOutput();
+    float aspect = PictureAspect();
+    float shown_w = aspect > 0 ? std::min(float(m.width), m.height * aspect) : float(m.width);
+    float h = std::max(float(m.height), shown_w * 0.75f) * (Get().render_percent / 100.0f);
     return guest_height ? std::max(h / guest_height, 0.1f) : 1.0f;
 }
 

@@ -680,6 +680,46 @@ PixelKey MakePixelKey(const State& s, const TexInfo tex[4]) {
     return k;
 }
 
+// breakdown-recomp patch: stages whose texture the pixel shader can read, bit per stage. Generous: a register a
+// combiner writes before it reads still counts, as does every stage before a dependent read
+uint32_t SampledStages(const PixelKey& k) {
+    uint32_t mask = 0;
+    if (k.programmable) {
+        uint32_t regs = 0;  // combiner registers read, bit per register
+        auto add = [&](uint32_t inputs, int first) {
+            for (int b = first; b < 4; b++) regs |= 1u << ((inputs >> (b * 8)) & 0xF);
+        };
+        uint32_t n = std::min<uint32_t>(k.count & 0xFF, 8);
+        for (uint32_t st = 0; st < n; st++) {
+            add(k.rgb_in[st], 0);
+            add(k.a_in[st], 0);
+        }
+        // the final combiner's E F G sit above its flags byte
+        if (k.final_abcd || k.final_efg) {
+            add(k.final_abcd, 0);
+            add(k.final_efg, 1);
+        }
+        for (int i = 0; i < 4; i++) {
+            uint32_t m = (k.tex_modes >> (i * 5)) & 0x1F;
+            bool fetch = m && m != 4 && m != 5 && m != 0xA && m != 0x11;
+            // stage 0's alpha starts r0
+            if (fetch && (i == 0 || ((regs >> (8 + i)) & 1))) mask |= 1u << i;
+            // a dependent read: the stages before feed it
+            if (m >= 6 && m != 0x11) mask |= ((1u << i) - 1) | (fetch ? 1u << i : 0);
+        }
+        return mask;
+    }
+    for (int i = 0; i < 4; i++) {
+        const uint32_t* f = k.ff[i];
+        if (f[0] <= 1) break;
+        if (ReadsTexture(f[0], f + 1, false) || (f[4] > 1 && ReadsTexture(f[4], f + 5, true))) mask |= 1u << i;
+        // premodulate reads the next stage's texture, bump mapping its own
+        if (f[0] == 17 && i < 3) mask |= 2u << i;
+        if (f[0] >= 25) mask |= 1u << i;
+    }
+    return mask;
+}
+
 constexpr uint32_t kMuxConstant = 3;
 constexpr uint32_t kViewportOffsetConstant = 59;  // c-37: constants start at c-96
 

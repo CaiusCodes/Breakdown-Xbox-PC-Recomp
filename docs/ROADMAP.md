@@ -24,7 +24,7 @@ Ordered by what blocks a person playing the game. Each item ends at a measurable
 
 1. Keyboard and mouse: reverse the game's action mapping, then map keys at the pad level and the mouse to a camera
    hook (docs/input-plan.md), with rebinding in the settings menu.
-2. Widescreen 16:9 and 21:9: projection hook plus HUD, menu and cutscene placement; verify each screen. Built (progress.md 41), harness-verified to the first room; Windows check and the rest of the game pending. Next: render wider host targets so 21:9 keeps full horizontal detail.
+2. Widescreen 16:9 and 21:9: projection hook plus HUD, menu and cutscene placement; verify each screen. Built (progress.md 41), harness-verified to the first room; Windows (progress.md 42): 3D, movies and menus right, the HUD fix and the width-based Auto render scale awaiting a re-test; the rest of the game pending.
 3. Anti-aliasing (MSAA with resolves before the title reads its targets) and FSR upscaling; measure the cost.
 4. Higher frame rates only if the simulation can be decoupled from the vertical blank without changing timing.
 
