@@ -90,9 +90,9 @@ enum Hit {
 
 struct Fonts {
     HFONT title = nullptr, tab = nullptr, play = nullptr, heading = nullptr, body = nullptr, bold = nullptr,
-          small = nullptr, mono = nullptr;
+          caption = nullptr, mono = nullptr;
     void Free() {
-        for (HFONT f : {title, tab, play, heading, body, bold, small, mono})
+        for (HFONT f : {title, tab, play, heading, body, bold, caption, mono})
             if (f) DeleteObject(f);
         *this = {};
     }
@@ -167,7 +167,7 @@ void MakeFonts() {
     g->fonts.heading = MakeFont(L"Segoe UI", 21, FW_NORMAL);
     g->fonts.body = MakeFont(L"Segoe UI", 14, FW_NORMAL);
     g->fonts.bold = MakeFont(L"Segoe UI Semibold", 14, FW_SEMIBOLD);
-    g->fonts.small = MakeFont(L"Segoe UI", 12, FW_NORMAL);
+    g->fonts.caption = MakeFont(L"Segoe UI", 12, FW_NORMAL);
     g->fonts.mono = MakeFont(L"Consolas", 12, FW_NORMAL);
 }
 
@@ -249,7 +249,7 @@ int Check(HDC dc, int id, int x, int y, int right, bool on, const std::wstring& 
     int tx = x + box + S(12);
     Text(dc, {tx, y, right, y + S(22)}, label, g->fonts.body, enabled ? kBone : kAsh);
     int h = S(22);
-    if (!detail.empty()) h += Paragraph(dc, {tx, y + S(21), right, y + S(60)}, detail, g->fonts.small, kAsh);
+    if (!detail.empty()) h += Paragraph(dc, {tx, y + S(21), right, y + S(60)}, detail, g->fonts.caption, kAsh);
     if (enabled) AddHit(id, {x, y, right, y + h});
     return h;
 }
@@ -350,7 +350,7 @@ void PaintGame(HDC dc, int x, int y, int right) {
     std::wstring hint = g->source == Source::Bad && !g->fix.empty()
                             ? g->fix
                             : L"An .iso, a full disc dump, an xiso or the extracted folder. Your files are only read.";
-    if (!imported) Paragraph(dc, {in, cy, inr, top + h - S(6)}, hint, g->fonts.small, kAsh);
+    if (!imported) Paragraph(dc, {in, cy, inr, top + h - S(6)}, hint, g->fonts.caption, kAsh);
     y = top + h + S(18);
 
     Label(dc, x, y, right, L"Optional extras · applied when you press Play");
@@ -409,7 +409,7 @@ void PaintPrepare(HDC dc, int x, int y, int right) {
     }
     y = top + h + S(16);
     Paragraph(dc, {x, y, right, y + S(40)},
-              L"You can close the window: what is done is kept, and the next start carries on.", g->fonts.small, kAsh);
+              L"You can close the window: what is done is kept, and the next start carries on.", g->fonts.caption, kAsh);
 }
 
 void PaintPlay(HDC dc, int x, int y, int right) {
@@ -445,7 +445,7 @@ void PaintPlay(HDC dc, int x, int y, int right) {
         Box(dc, {x, top, right, top + h}, kCard, kLineHi);
         Paragraph(dc, {in, top + S(14), inr, top + S(14) + ch}, c, g->fonts.body, kBone);
         Paragraph(dc, {in, top + S(14) + ch + S(10), inr, top + h},
-                  L"Change any of these in the settings (F1). Later starts go straight into the game.", g->fonts.small,
+                  L"Change any of these in the settings (F1). Later starts go straight into the game.", g->fonts.caption,
                   kAsh);
     }
 }
@@ -507,7 +507,7 @@ void Paint(HDC dc, const RECT& client) {
     RECT close{play.left - S(12) - S(104), play.top, play.left - S(12), play.bottom};
     Button(dc, kClose, close, Busy() && g->step != Step::Checking ? L"Stop" : L"Close", g->step != Step::Checking);
     if (kGame.platform_line)
-        Text(dc, {x, play.top, close.left - S(12), play.bottom}, kGame.platform_line, g->fonts.small, kAsh);
+        Text(dc, {x, play.top, close.left - S(12), play.bottom}, kGame.platform_line, g->fonts.caption, kAsh);
 }
 
 void PaintWindow(HWND hwnd) {
