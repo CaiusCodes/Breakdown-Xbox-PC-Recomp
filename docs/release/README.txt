@@ -30,7 +30,7 @@ Controller: any XInput/SDL controller, as on the Xbox. Hold Back and press Start
 Keyboard and mouse (defaults, all rebindable in F1 > Controls):
   WASD move, mouse look (or IJKL), left click attack 1, right click attack 2, middle click or Enter lock-on,
   Backspace cancel, E access, Q change weapon, Space jump, G grenade, Left Shift guard, C or Left Ctrl crouch,
-  arrows D-pad, Esc pause (Start), Tab Back.
+  arrows or the mouse wheel D-pad (the wheel moves through menus and changes weapon), Esc pause (Start), Tab Back.
 
 Folders
 -------

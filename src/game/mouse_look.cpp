@@ -39,6 +39,8 @@
 
 namespace breakdown {
 
+void OnWheel(int delta);  // src/common/keyboard_pad.cpp: the wheel as d-pad presses
+
 // settings.toml: mouse_look, mouse_sensitivity (percent; 100 = 0.04 degrees per count), mouse_invert_y
 bool g_mouse_look = true;
 uint32_t g_mouse_sensitivity = 100;
@@ -221,6 +223,9 @@ bool MouseMessage(void* hwnd_, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t
             break;
         case WM_KEYDOWN:
             if (wp == VK_F1) Release();  // the settings menu opens: the cursor is the menu's
+            break;
+        case WM_MOUSEWHEEL:
+            OnWheel(GET_WHEEL_DELTA_WPARAM(wp));  // d-pad presses (keyboard_pad.cpp); ImGui has had it already
             break;
         case WM_KILLFOCUS:
         case WM_DESTROY:

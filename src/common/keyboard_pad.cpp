@@ -5,11 +5,13 @@
 // B Cancel, A Lock-on, Black Jump, White Grenade, left stick click Guard, right stick click Crouch, d-pad Change
 // Weapon. Mouse look is src/game/mouse_look.cpp. Settings: the [bindings] table of settings.toml, by control name,
 // each an array of key names ("W", "Mouse1", "LShift", ...).
+#include <algorithm>
 #include <atomic>
 #include <cfloat>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <mutex>
 #include <string>
 
 #include "core/input.h"
@@ -70,6 +72,8 @@ constexpr int kSlots = 2;
 
 #ifdef _WIN32
 // Windows virtual-key codes; the mouse buttons are VK_LBUTTON (1), VK_RBUTTON (2), VK_MBUTTON (4), VK_XBUTTON1/2 (5, 6)
+// the mouse wheel as two keys on codes Windows leaves unassigned: each notch is a short press
+constexpr uint8_t kWheelUp = 0x0E, kWheelDown = 0x0F;
 constexpr uint8_t kDefaults[kControls][kSlots] = {
     {VK_MBUTTON, VK_RETURN},  // A: lock-on, and Enter to confirm in menus
     {VK_BACK, 0},             // B
@@ -83,8 +87,8 @@ constexpr uint8_t kDefaults[kControls][kSlots] = {
     {VK_TAB, 0},              // Back
     {VK_LSHIFT, 0},           // L3
     {'C', VK_LCONTROL},       // R3
-    {VK_UP, 0},
-    {VK_DOWN, 0},
+    {VK_UP, kWheelUp},        // d-pad: change weapon in play, and the wheel moves through menus and weapons
+    {VK_DOWN, kWheelDown},
     {VK_LEFT, 0},
     {VK_RIGHT, 0},
     {'W', 0},
@@ -127,6 +131,7 @@ constexpr KeyName kNames[] = {
     {VK_OEM_1, ";"},         {VK_OEM_PLUS, "="},      {VK_OEM_COMMA, ","},        {VK_OEM_MINUS, "-"},
     {VK_OEM_PERIOD, "."},    {VK_OEM_2, "/"},         {VK_OEM_3, "`"},            {VK_OEM_4, "["},
     {VK_OEM_5, "\\"},        {VK_OEM_6, "]"},         {VK_OEM_7, "'"},
+    {kWheelUp, "WheelUp"},   {kWheelDown, "WheelDown"},
 };
 
 // F1 to F3 belong to the settings menu, the FPS counter and frame capture; the plain Shift, Ctrl and Alt codes
@@ -158,7 +163,47 @@ uint8_t Parse(const std::string& s) {
     return 0;
 }
 
-bool Down(int vk) { return vk && (GetAsyncKeyState(vk) & 0x8000) != 0; }
+// wheel notches waiting (+ up, - down), each played as a press of kHold ms and a gap of kGap ms, so that a game
+// polling once a frame sees every one; the window thread adds them, the game's and the menu's threads read
+std::mutex g_wheel_lock;
+int g_wheel_queue = 0, g_wheel_rest = 0, g_wheel_dir = 0, g_wheel_seen = 0;
+ULONGLONG g_wheel_until = 0;
+constexpr ULONGLONG kHold = 80, kGap = 50;
+constexpr int kMaxQueued = 3;
+
+// the press playing now: 1 up, -1 down, 0 none
+int WheelNow() {
+    std::lock_guard l(g_wheel_lock);
+    ULONGLONG now = GetTickCount64();
+    if (g_wheel_dir && now < g_wheel_until) return g_wheel_dir;
+    if (g_wheel_dir && now < g_wheel_until + kGap) return 0;
+    g_wheel_dir = 0;
+    if (g_wheel_queue) {
+        g_wheel_dir = g_wheel_queue > 0 ? 1 : -1;
+        g_wheel_queue -= g_wheel_dir;
+        g_wheel_until = now + kHold;
+    }
+    return g_wheel_dir;
+}
+
+void ClearWheel() {
+    std::lock_guard l(g_wheel_lock);
+    g_wheel_queue = g_wheel_rest = 0;
+}
+
+// the last direction turned since the binding list began listening, once
+int TakeWheelSeen() {
+    std::lock_guard l(g_wheel_lock);
+    int d = g_wheel_seen;
+    g_wheel_seen = 0;
+    return d;
+}
+
+bool Down(int vk) {
+    if (vk == kWheelUp) return WheelNow() > 0;
+    if (vk == kWheelDown) return WheelNow() < 0;
+    return vk && (GetAsyncKeyState(vk) & 0x8000) != 0;
+}
 bool Held(int c) {
     for (int s = 0; s < kSlots; s++)
         if (Down(g_bind[c][s])) return true;
@@ -168,9 +213,26 @@ bool Held(int c) {
 
 }  // namespace
 
+// WM_MOUSEWHEEL (mouse_look.cpp passes it on): whole notches are queued, turning back drops the other way's
+void OnWheel(int delta) {
+#ifdef _WIN32
+    std::lock_guard l(g_wheel_lock);
+    g_wheel_rest += delta;
+    int notches = g_wheel_rest / WHEEL_DELTA;
+    g_wheel_rest -= notches * WHEEL_DELTA;
+    if (!notches) return;
+    if ((notches > 0) != (g_wheel_queue > 0)) g_wheel_queue = 0;
+    g_wheel_queue = std::clamp(g_wheel_queue + notches, -kMaxQueued, kMaxQueued);
+    g_wheel_seen = notches > 0 ? 1 : -1;
+#else
+    (void)delta;
+#endif
+}
+
 void KeyboardPad(int port, input::Pad& pad) {
 #ifdef _WIN32
     if (port != 0) return;
+    if (app::MenuOpen()) ClearWheel();  // the wheel scrolls the menu, not the game behind it
     // the keyboard stays plugged in while another window has focus: no "reconnect the controller" pause on alt-tab
     pad.connected = true;
     HWND fg = GetForegroundWindow();
@@ -246,8 +308,9 @@ void BindingsMenu() {
     if (listen_control >= 0) {
         int pressed = 0;
         bool any = false;
+        if (int wheel = TakeWheelSeen(); wheel && released) pressed = wheel > 0 ? kWheelUp : kWheelDown;
         for (int vk = 1; vk <= 0xFE; vk++) {
-            if (!Bindable(vk) || !Down(vk)) continue;
+            if (vk == kWheelUp || vk == kWheelDown || !Bindable(vk) || !Down(vk)) continue;
             any = true;
             if (!pressed) pressed = vk;
         }
@@ -262,7 +325,7 @@ void BindingsMenu() {
         if (listen_control >= 0 && ImGui::GetTime() - listen_start > 5) listen_control = -1;
     }
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    ImGui::TextWrapped("Click a binding, then press a key or mouse button. Right-click a binding to clear it. Actions are "
+    ImGui::TextWrapped("Click a binding, then press a key or mouse button or turn the wheel. Right-click a binding to clear it. Actions are "
                        "named for the game's Buttons type A (pause > Options > Controller Settings).");
     ImGui::PopStyleColor();
     if (ImGui::BeginTable("##bindings", 3, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg)) {
@@ -286,6 +349,7 @@ void BindingsMenu() {
                     listen_slot = s;
                     released = false;
                     listen_start = ImGui::GetTime();
+                    TakeWheelSeen();  // only a turn from now on
                 }
                 if (!just_bound && ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
                     g_bind[c][s] = 0;

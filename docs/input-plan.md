@@ -125,7 +125,7 @@ default; types B to D move the face-button actions around):
 | White | Grenade | G |
 | Left stick click | Guard | Left Shift |
 | Right stick click | Crouch | C, Left Ctrl |
-| D-pad | Change weapon | arrow keys |
+| D-pad | Change weapon (menus: move) | arrow keys; wheel up and down |
 | Start | Pause | Escape |
 | Back | (not labelled) | Tab |
 | Left stick | Move | W A S D |
@@ -139,4 +139,6 @@ key names (`"W"`, `"Mouse1"`, `"LShift"`). The pause menu also has Turn Speed 1-
 Auto Center and Captions under Game Options; mouse look was measured at the default turn speed.
 
 Changed from the requested scheme: no separate left/right punch and kick (the game has Attack 1 and Attack 2), no
-evasive roll, and Mouse 4/5 and the wheel are left free. A walk modifier is not built (the keys give full stick).
+evasive roll, and Mouse 4/5 are left free. The wheel is d-pad up and down (each notch an 80 ms press), which moves
+through the game's menus and changes weapon in play; pointing at menu items would need every menu's layout reversed.
+The controller opens the F1 menu with Back held and Start pressed. A walk modifier is not built (the keys give full stick).
