@@ -37,6 +37,8 @@ struct Settings {
     uint32_t vblank_sync = 0;        // 0: the console's blank follows the display's where it can (vblank.cpp); 1: timer
     uint32_t anti_aliasing = 1;      // 0 off, 1 FXAA on the finished frame (render scale above the display supersamples)
     uint32_t refresh_hz = 0;         // Fullscreen mode's refresh rate, 0 the desktop's (60 or 120 Hz shows 60 fps evenly)
+    uint32_t aspect_ratio = 0;       // the picture: 0 4:3, 1 16:9, 2 the display's shape (wider ones also tell the
+                                     // title it is on a widescreen TV; Breakdown ignores that, so they stretch it)
 };
 inline constexpr uint32_t kMaxRenderScale = 4;
 // breakdown-recomp patch: the PC settings menu (overlay.cpp) is open: the title gets no pad input
@@ -58,8 +60,11 @@ struct Mode {
 Mode Desktop();
 Mode Output();
 float RenderScale(uint32_t guest_height);
-// the output is 3:2 or wider: the console reports a widescreen TV and the frame is shown 16:9, else 4:3 as on a 4:3 TV
+// breakdown-recomp patch: the console reports a widescreen TV (aspect_ratio 16:9, or the display's shape when it is
+// 3:2 or wider), else a 4:3 one
 bool Widescreen();
+// breakdown-recomp patch: the shape the frame is shown in, width over height; 0 fills the window
+float PictureAspect();
 
 std::filesystem::path ExeDir();
 // breakdown-recomp patch: where things go. A release with a resources folder beside the exe keeps everything under

@@ -61,6 +61,7 @@ void Load() {
     s.vblank_sync = std::min(t["vblank_sync"].value_or(s.vblank_sync), 1u);
     s.anti_aliasing = std::min(t["anti_aliasing"].value_or(s.anti_aliasing), 1u);
     s.refresh_hz = std::min(t["refresh_rate"].value_or(s.refresh_hz), 1000u);
+    s.aspect_ratio = std::min(t["aspect_ratio"].value_or(s.aspect_ratio), 2u);
     for (const Option& o : kGame.options) {
         if (o.flag) *o.flag = t[o.key].value_or(*o.flag);
         else *o.value = t[o.key].value_or(*o.value);
@@ -89,7 +90,8 @@ toml::table Table() {
                   {"diagnostics_log", s.diagnostics_log},
                   {"vblank_sync", int64_t(s.vblank_sync)},
                   {"anti_aliasing", int64_t(s.anti_aliasing)},
-                  {"refresh_rate", int64_t(s.refresh_hz)}};
+                  {"refresh_rate", int64_t(s.refresh_hz)},
+                  {"aspect_ratio", int64_t(s.aspect_ratio)}};
     for (const Option& o : kGame.options) {
         if (o.flag) t.insert(o.key, *o.flag);
         else t.insert(o.key, int64_t(*o.value));
@@ -132,16 +134,25 @@ Mode Output() {
 }
 
 bool Widescreen() {
-    // asked per frame and per HUD quad: the desktop mode lookup only runs when the resolution setting changes
+    const Settings& s = Get();
+    if (s.aspect_ratio != 2) return s.aspect_ratio == 1;
+    // asked per frame: the desktop mode lookup only runs when the resolution setting changes
     static std::atomic<uint64_t> key{~0ull};
     static std::atomic<bool> wide{true};
-    const Settings& s = Get();
     uint64_t k = uint64_t(s.width) << 32 | s.height;
     if (key.exchange(k) != k) {
         Mode m = Output();
         wide = m.width * 2 >= m.height * 3;  // 3:2 or wider
     }
     return wide;
+}
+
+float PictureAspect() {
+    switch (Get().aspect_ratio) {
+        case 1: return 16.0f / 9.0f;
+        case 2: return 0;
+        default: return 4.0f / 3.0f;
+    }
 }
 
 // Output for every frame: the desktop mode lookup reads the registry, so it runs again only when the resolution

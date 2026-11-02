@@ -3447,11 +3447,11 @@ void D3D12Backend::UploadGammaRamp() {
 
 // res: the frame, h tall, in the pixel shader resource state
 void D3D12Backend::BlitFrame(ID3D12Resource* res, DXGI_FORMAT fmt, uint32_t h_src) {
-    // 16:9 when the console reports a widescreen display, else 4:3
-    bool wide = app::Widescreen();
-    float aspect = wide ? 16.0f / 9.0f : 4.0f / 3.0f;
+    // breakdown-recomp patch: the aspect ratio setting: 4:3, 16:9, or the window's own shape
     float w = float(bb_w_);
     float h = float(bb_h_);
+    float aspect = app::PictureAspect();
+    if (aspect <= 0) aspect = w / std::max(h, 1.0f);
     float vw = std::min(w, h * aspect);
     float vh = vw / aspect;
     float uv[4] = {0, 0, 1, 1};

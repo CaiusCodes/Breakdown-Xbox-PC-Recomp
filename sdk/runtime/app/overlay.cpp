@@ -302,6 +302,10 @@ void Menu() {
                 s.height = cur.h;
                 Changed(true);
             }
+            // breakdown-recomp patch: Breakdown draws 4:3 whatever the console reports, so the wider shapes stretch it
+            if (Choice<uint32_t>("Aspect ratio", s.aspect_ratio,
+                                 {{"4:3, as the game draws it", 0}, {"16:9, stretched", 1}, {"Fill the screen, stretched", 2}}))
+                Changed();
             // breakdown-recomp patch: Fullscreen can switch the display to a rate 60 fps divides evenly
             if (s.display_mode == DisplayMode::Fullscreen) {
                 static std::vector<uint32_t> rates;
@@ -382,6 +386,7 @@ void Menu() {
             s.diagnostics_log = d.diagnostics_log;
             s.anti_aliasing = d.anti_aliasing;
             s.refresh_hz = d.refresh_hz;
+            s.aspect_ratio = d.aspect_ratio;
             Changed(true);
         }
         ImGui::SameLine();

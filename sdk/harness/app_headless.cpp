@@ -19,7 +19,15 @@ void ApplyDisplay() {}
 Mode Desktop() { return {1280, 720}; }
 Mode Output() { return Desktop(); }
 float RenderScale(uint32_t) { return 1.0f; }
-bool Widescreen() { return true; }
+float PictureAspect() { return 4.0f / 3.0f; }
+// WIDESCREEN=0: the console reports a 4:3 TV
+bool Widescreen() {
+    static const bool wide = [] {
+        const char* e = std::getenv("WIDESCREEN");
+        return !e || std::atoi(e) != 0;
+    }();
+    return wide;
+}
 
 std::filesystem::path ExeDir() {
     static const std::filesystem::path dir = std::filesystem::current_path();
