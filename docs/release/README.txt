@@ -25,7 +25,8 @@ Keys
 F1      settings: display, resolution, V-Sync, frame-rate limit, render scale, texture filtering, FPS counter,
         60 fps gameplay, mouse look and sensitivity, and every key and mouse button (Controls)
 F3      saves a thread dump to the log (for bug reports)
-Controller: any XInput/SDL controller, as on the Xbox.
+Controller: any XInput/SDL controller, as on the Xbox. Hold Back and press Start for the settings (A changes,
+        B closes).
 Keyboard and mouse (defaults, all rebindable in F1 > Controls):
   WASD move, mouse look (or IJKL), left click attack 1, right click attack 2, middle click or Enter lock-on,
   Backspace cancel, E access, Q change weapon, Space jump, G grenade, Left Shift guard, C or Left Ctrl crouch,

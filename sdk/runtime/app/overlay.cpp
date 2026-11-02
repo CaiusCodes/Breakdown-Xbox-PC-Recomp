@@ -22,6 +22,7 @@
 #include "app/app.h"
 #include "app/overlay.h"
 #include "core/frame_stats.h"
+#include "core/input.h"
 #include "core/log.h"
 
 #pragma comment(lib, "psapi.lib")
@@ -31,6 +32,7 @@ namespace app {
 namespace {
 
 std::atomic<bool> g_menu{false};
+bool g_menu_drawn = false;  // the menu window was up last frame (render thread)
 
 struct Resolution {
     uint32_t w, h;
@@ -165,15 +167,96 @@ void FpsCounter(bool detailed) {
     ImGui::End();
 }
 
+// breakdown-recomp patch: the menu in the game's colours, blood red on near black, square corners
+void Style() {
+    ImGuiStyle& st = ImGui::GetStyle();
+    st.WindowRounding = 0;
+    st.ChildRounding = 0;
+    st.FrameRounding = 2;
+    st.PopupRounding = 0;
+    st.GrabRounding = 2;
+    st.TabRounding = 0;
+    st.WindowBorderSize = 1;
+    st.FrameBorderSize = 0;
+    st.WindowPadding = ImVec2(14, 12);
+    st.FramePadding = ImVec2(8, 5);
+    st.ItemSpacing = ImVec2(10, 7);
+    st.WindowTitleAlign = ImVec2(0.0f, 0.5f);
+    auto rgb = [](int r, int g, int b, float a = 1.0f) { return ImVec4(r / 255.0f, g / 255.0f, b / 255.0f, a); };
+    ImVec4* c = st.Colors;
+    c[ImGuiCol_Text] = rgb(236, 232, 228);
+    c[ImGuiCol_TextDisabled] = rgb(156, 145, 141);
+    c[ImGuiCol_WindowBg] = rgb(14, 12, 12, 0.97f);
+    c[ImGuiCol_PopupBg] = rgb(18, 14, 14, 0.98f);
+    c[ImGuiCol_Border] = rgb(110, 28, 32);
+    c[ImGuiCol_FrameBg] = rgb(29, 21, 22);
+    c[ImGuiCol_FrameBgHovered] = rgb(54, 28, 30);
+    c[ImGuiCol_FrameBgActive] = rgb(74, 26, 30);
+    c[ImGuiCol_TitleBg] = rgb(38, 8, 10);
+    c[ImGuiCol_TitleBgActive] = rgb(106, 12, 18);
+    c[ImGuiCol_TitleBgCollapsed] = rgb(38, 8, 10);
+    c[ImGuiCol_ScrollbarBg] = rgb(14, 12, 12);
+    c[ImGuiCol_ScrollbarGrab] = rgb(74, 49, 51);
+    c[ImGuiCol_ScrollbarGrabHovered] = rgb(110, 28, 32);
+    c[ImGuiCol_ScrollbarGrabActive] = rgb(163, 18, 28);
+    c[ImGuiCol_CheckMark] = rgb(236, 232, 228);
+    c[ImGuiCol_SliderGrab] = rgb(163, 18, 28);
+    c[ImGuiCol_SliderGrabActive] = rgb(212, 42, 47);
+    c[ImGuiCol_Button] = rgb(48, 22, 24);
+    c[ImGuiCol_ButtonHovered] = rgb(130, 18, 26);
+    c[ImGuiCol_ButtonActive] = rgb(163, 18, 28);
+    c[ImGuiCol_Header] = rgb(80, 14, 20);
+    c[ImGuiCol_HeaderHovered] = rgb(130, 18, 26);
+    c[ImGuiCol_HeaderActive] = rgb(163, 18, 28);
+    c[ImGuiCol_Separator] = rgb(58, 20, 22);
+    c[ImGuiCol_SeparatorHovered] = rgb(163, 18, 28);
+    c[ImGuiCol_SeparatorActive] = rgb(212, 42, 47);
+    c[ImGuiCol_ResizeGrip] = rgb(58, 20, 22);
+    c[ImGuiCol_ResizeGripHovered] = rgb(163, 18, 28);
+    c[ImGuiCol_ResizeGripActive] = rgb(212, 42, 47);
+    c[ImGuiCol_TableHeaderBg] = rgb(38, 12, 14);
+    c[ImGuiCol_TableBorderStrong] = rgb(58, 20, 22);
+    c[ImGuiCol_TableBorderLight] = rgb(40, 18, 20);
+    c[ImGuiCol_TableRowBgAlt] = rgb(255, 255, 255, 0.03f);
+    c[ImGuiCol_PlotLines] = rgb(212, 42, 47);
+    c[ImGuiCol_PlotLinesHovered] = rgb(255, 120, 90);
+    c[ImGuiCol_TextSelectedBg] = rgb(163, 18, 28, 0.5f);
+    c[ImGuiCol_NavHighlight] = rgb(233, 183, 180);
+    c[ImGuiCol_ModalWindowDimBg] = rgb(0, 0, 0, 0.5f);
+}
+
+// breakdown-recomp patch: every controller drives the menu (SDL, so PlayStation and Switch pads too; the Win32
+// backend's own XInput reading is compiled out)
+void FeedControllers(const input::MenuPad& m) {
+    ImGuiIO& io = ImGui::GetIO();
+    io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
+    constexpr std::pair<ImGuiKey, uint32_t> kKeys[] = {
+        {ImGuiKey_GamepadFaceDown, input::kMenuA},  {ImGuiKey_GamepadFaceRight, input::kMenuB},
+        {ImGuiKey_GamepadFaceLeft, input::kMenuX},  {ImGuiKey_GamepadFaceUp, input::kMenuY},
+        {ImGuiKey_GamepadDpadUp, input::kMenuUp},   {ImGuiKey_GamepadDpadDown, input::kMenuDown},
+        {ImGuiKey_GamepadDpadLeft, input::kMenuLeft}, {ImGuiKey_GamepadDpadRight, input::kMenuRight},
+        {ImGuiKey_GamepadL1, input::kMenuLB},       {ImGuiKey_GamepadR1, input::kMenuRB}};
+    for (auto [key, bit] : kKeys) io.AddKeyEvent(key, (m.buttons & bit) != 0);
+    auto stick = [&](ImGuiKey key, float v) { io.AddKeyAnalogEvent(key, v > 0.3f, std::clamp(v, 0.0f, 1.0f)); };
+    stick(ImGuiKey_GamepadLStickLeft, -m.lx);
+    stick(ImGuiKey_GamepadLStickRight, m.lx);
+    stick(ImGuiKey_GamepadLStickUp, m.ly);
+    stick(ImGuiKey_GamepadLStickDown, -m.ly);
+}
+
 void Menu() {
     Settings& s = Get();
     ImGuiIO& io = ImGui::GetIO();
     ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Appearing,
                             ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(560, 0), ImGuiCond_Appearing);
+    if (!g_menu_drawn) ImGui::SetNextWindowFocus();  // a controller can move in it at once
+    g_menu_drawn = true;
+    static bool popup_before = false;  // B that closed a list this frame must not close the menu too
     bool open = true;
-    std::string title = "Settings";
+    std::string title = "Breakdown PC settings";
     if (ImGui::Begin(title.c_str(), &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) {
+        ImGui::TextDisabled("Controller: hold Back and press Start to open or close, A to change, B to close.");
         ImGui::PushItemWidth(260);
         if (ImGui::CollapsingHeader("Display", ImGuiTreeNodeFlags_DefaultOpen)) {
             if (Choice<DisplayMode>("Display mode", s.display_mode,
@@ -246,9 +329,18 @@ void Menu() {
         ImGui::SameLine();
         if (ImGui::Button("Close (F1)")) open = false;
         ImGui::PopItemWidth();
+        // B closes the menu once nothing inside it (an open list, an item being edited) takes it
+        bool popup = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
+        if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !popup && !popup_before &&
+            ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false) && !ImGui::IsAnyItemActive())
+            open = false;
+        popup_before = popup;
     }
     ImGui::End();
-    if (!open) g_menu = false;
+    if (!open) {
+        g_menu = false;
+        LOGR("settings menu closed");
+    }
 }
 
 }  // namespace
@@ -261,11 +353,20 @@ void ToggleMenu() {
 
 void DrawOverlay() {
     ImGuiIO& io = ImGui::GetIO();
+    static bool styled = false;
+    if (!styled) {
+        Style();
+        styled = true;
+    }
+    input::MenuPad pad = input::ReadMenuPad();
+    if (pad.toggle) ToggleMenu();
+    FeedControllers(pad);
     // readable from 720p to 4K
     io.FontGlobalScale = std::clamp(io.DisplaySize.y / 720.0f, 1.0f, 3.0f);
     io.MouseDrawCursor = false;
     if (uint32_t o = Get().perf_overlay) FpsCounter(o >= 2);
     if (g_menu) Menu();
+    else g_menu_drawn = false;
 }
 
 }  // namespace app

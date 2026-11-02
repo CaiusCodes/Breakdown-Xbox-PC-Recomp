@@ -115,6 +115,10 @@ public:
         if (drawing_) reference::BeginFrame();
         harness::g_frames = frames_ + 1;
         DumpMemory(frames_);
+        // breakdown-recomp patch: FRAMELOG=1 logs each frame's draw count, for lining runs up by their scene cuts
+        static const bool framelog = harness::Env("FRAMELOG") != 0;
+        if (framelog) LOGI("framelog %llu %llu", frames_ + 1, draws_ - framelog_draws_);
+        framelog_draws_ = draws_;
         if (++frames_ % 60 == 0) LOGI("renderer: frame %llu, %llu draws, %llu empty frames", frames_, draws_, empty_);
         if (cap && frames_ % cap == 0) list_ = std::fopen(File("cap/draws_%05llu.txt", frames_).c_str(), "w");
     }
@@ -124,6 +128,7 @@ public:
     void SetGamma(const uint8_t*) override {}
 
 private:
+    unsigned long long framelog_draws_ = 0;
     static std::string File(const char* fmt, unsigned long long n) {
         char name[64];
         std::snprintf(name, sizeof name, fmt, n);
