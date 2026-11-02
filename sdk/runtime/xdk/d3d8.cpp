@@ -142,6 +142,7 @@ std::recursive_mutex g_lock;
 std::mutex g_blank_mutex;
 std::condition_variable g_blank_cv;
 uint64_t g_blanks = 0;
+uint64_t g_blanks_done = 0;  // blanks whose title callback has returned
 std::atomic<bool> g_blank_thread{false};
 
 // every write to g_state.simple goes through here or marks it
@@ -374,6 +375,11 @@ void VerticalBlank(X86Context& ctx) {
             W32(info + 8, swaps != shown);
             CallGuest(ctx, callback, {info});
         }
+        {
+            std::lock_guard<std::mutex> blank(g_blank_mutex);
+            g_blanks_done++;
+        }
+        g_blank_cv.notify_all();
         shown = swaps;
         // the title clears the event in its own memory before a wait, which the host object does not see
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -2101,3 +2107,16 @@ HLE_STDCALL(D3DDevice_End, 0) {
     SetDev(XDK_CDevice_Flags, Dev(XDK_CDevice_Flags) & ~0x1800u);
     return 0;
 }
+
+// breakdown-recomp patch: for title hooks that replace a spin on a count the title's vertical blank callback keeps
+namespace d3d {
+uint64_t BlanksDone() {
+    std::lock_guard<std::mutex> blank(g_blank_mutex);
+    return g_blanks_done;
+}
+bool WaitBlankDone(uint64_t seen, uint32_t timeout_ms) {
+    if (!g_blank_thread) return false;
+    std::unique_lock<std::mutex> blank(g_blank_mutex);
+    return g_blank_cv.wait_for(blank, std::chrono::milliseconds(timeout_ms), [&] { return g_blanks_done != seen; });
+}
+}  // namespace d3d
