@@ -22,8 +22,8 @@
 
 namespace breakdown {
 
-// settings.toml: frame_rate_60
-bool g_frame_rate_60 = true;
+// settings.toml: frame_rate_60; off by default, 30 fps as on the console (j's choice)
+bool g_frame_rate_60 = false;
 
 void MouseMenu();
 
@@ -55,13 +55,16 @@ void ApplyFrameRate() {
 void GameMenu() {
 #ifdef _WIN32
     if (ImGui::CollapsingHeader("Gameplay", ImGuiTreeNodeFlags_DefaultOpen)) {
-        if (ImGui::Checkbox("60 fps", &g_frame_rate_60)) {
+        const char* rates[] = {"30 fps (as on the Xbox)", "60 fps"};
+        int rate = g_frame_rate_60 ? 1 : 0;
+        if (ImGui::Combo("Game frame rate", &rate, rates, 2)) {
+            g_frame_rate_60 = rate == 1;
             ApplyFrameRate();
             app::Save();
         }
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
         ImGui::TextWrapped("The game runs at 30 fps on the console. It times every frame, so at 60 fps it still plays "
-                           "at the same speed.");
+                           "at the same speed, only smoother.");
         ImGui::PopStyleColor();
     }
 #endif

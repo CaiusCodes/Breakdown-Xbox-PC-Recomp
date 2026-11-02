@@ -31,9 +31,10 @@ Widescreen: F1 > Display > Aspect ratio > Widescreen shows more of the scene at 
 16:10, 21:9 ultrawide, up to 32:9), nothing stretched; the HUD, menus and movies stay 4:3 in the middle. Use render
 scale Auto with it on an ultrawide, since a fixed scale is widened from a 4:3 image. The other choices stretch the
 4:3 picture to 16:9 or to the whole screen.
-60 fps is perfectly even on a 60, 120, 180 or 240 Hz display, or any display with G-Sync or FreeSync. At other rates
-(100, 144, 165 Hz) frames can't all show for the same time; set Windows to 120 Hz or 60 Hz, or pick Fullscreen in
-F1 > Display and a refresh rate marked "even 60 fps".
+The game runs at 30 fps as on the Xbox; F1 > Gameplay > Game frame rate (or the installer's extras) switches it to
+60 fps at the same game speed. 60 fps is perfectly even on a 60, 120, 180 or 240 Hz display, or any display with
+G-Sync or FreeSync. At other rates (100, 144, 165 Hz) frames can't all show for the same time; set Windows to 120 Hz
+or 60 Hz, or pick Fullscreen in F1 > Display and a refresh rate marked "even 60 fps".
 
 Keys
 ----

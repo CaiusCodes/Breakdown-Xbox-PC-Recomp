@@ -65,7 +65,7 @@ const app::GameInfo app::kGame = {
     .rumble = nullptr,                    // changes a rumble before it is set
     .profile = &kProfile,                 // breakdown-recomp: the setup screen's check (portable releases)
     // breakdown-recomp: the installer's own extras, then its controls summary (the default bindings)
-    .extras = {{L"60 fps gameplay", L"Twice the console's frame rate; the game keeps its normal speed.",
+    .extras = {{L"60 fps gameplay", L"Off: 30 fps as on the Xbox. On: twice that, at the game's normal speed.",
                 &breakdown::g_frame_rate_60},
                {L"Mouse look", L"Aim the camera with the mouse. The keyboard and a controller always work too.",
                 &breakdown::g_mouse_look}},
