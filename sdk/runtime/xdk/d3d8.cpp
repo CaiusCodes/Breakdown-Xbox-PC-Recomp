@@ -1958,6 +1958,24 @@ bool Record(X86Context& ctx, uint8_t*, const char* name, X86Func* self, int pops
             c.copies.push_back(dst);
         }
     }
+    // breakdown-recomp patch: the same for a pixel shader the library made (SetPixelShaderProgram fills the device's own
+    // object and points it at the title's definition): the library pushes the definition's registers as it records,
+    // so the call keeps a copy of the object and of the definition it points at now. Breakdown records its objects'
+    // draws once and runs them each frame; read at replay, the object pointed wherever the last SetPixelShaderProgram
+    // left it, so the lamp's glow in the opening drew with the lighting shader and no light colours (a black disc).
+    if (std::string_view(name) == "hle_D3DDevice_SetPixelShader" && XDK_PixelShader_Definition != xdk::kUnknown) {
+        uint32_t handle = ArgAt(ctx, 0);
+        uint32_t def = handle && !g_ps.count(handle) ? R32(handle + XDK_PixelShader_Definition) : 0;
+        if (def) {
+            constexpr uint32_t kObjectBytes = 16, kDefBytes = sizeof(gpu::PixelShader::def);
+            uint32_t dst = mem::AllocSystem(kObjectBytes + kDefBytes, 16);
+            std::memcpy(HostPtr(dst), HostPtr(handle), kObjectBytes);
+            std::memcpy(HostPtr(dst + kObjectBytes), HostPtr(def), kDefBytes);
+            W32(dst + XDK_PixelShader_Definition, dst + kObjectBytes);
+            SetArgAt(c.regs, c.stack, 0, dst);
+            c.copies.push_back(dst);
+        }
+    }
     if (std::string_view(name) == "hle_D3DDevice_DrawVerticesUP") {
         // (type, vertex count, data, stride)
         uint32_t bytes = ArgAt(ctx, 1) * ArgAt(ctx, 3), src = ArgAt(ctx, 2);

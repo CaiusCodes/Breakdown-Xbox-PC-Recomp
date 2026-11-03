@@ -557,7 +557,7 @@ X86_FUNC(sub_0005C610) {
         dp.pending = 0;  // the scripts do not turn the view that way here
         return;
     }
-    int32_t lo = std::max(int32_t(kernel::R32(cam + 0x108)), -0x471C), hi = std::min(int32_t(kernel::R32(cam + 0x10C)), 0x471C);
+    int32_t lo = (std::max)(int32_t(kernel::R32(cam + 0x108)), -0x471C), hi = (std::min)(int32_t(kernel::R32(cam + 0x10C)), 0x471C);
     int32_t want = before + int32_t(std::lround(dp.pending * (65536.0f / 360.0f)));
     int32_t got = std::clamp(want, lo, hi);
     kernel::W32(cam + 0x14, uint32_t(got));
