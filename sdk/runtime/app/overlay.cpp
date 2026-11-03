@@ -399,10 +399,10 @@ void DisplayPage(Settings& s) {
     if (RowChoice<uint32_t>("Aspect ratio", s.aspect_ratio,
                             {{"Widescreen", kAspectWide},
                              {"4:3 (original)", kAspect43},
-                             {"16:9 stretched", kAspect169},
+                             {"16:9", kAspect169},
                              {"Stretch to fill", kAspectFill}},
-                            "Widescreen shows more of the scene at the sides, up to 32:9; the HUD, menus and movies "
-                            "stay 4:3. A change can take until the next scene to reach the 3D view."))
+                            "Widescreen shows more of the scene at the sides in your screen's shape, up to 32:9; 16:9 "
+                            "does the same at 16:9, with bars on other shapes. The HUD, menus and movies stay 4:3."))
         Changed();
     std::string vsync = std::string("Frames wait for the display, so the picture never tears.") + pacing;
     if (RowCheck("V-Sync", s.vsync, vsync.c_str())) Changed();
