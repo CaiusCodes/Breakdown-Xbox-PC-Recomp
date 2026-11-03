@@ -25,8 +25,10 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <cstdio>
 #include <cstring>
 #include <string>
+#include <vector>
 
 #include "core/log.h"
 #include "kernel/kernel.h"
@@ -213,7 +215,36 @@ struct DirectPitch {
     uint32_t best_frame = 0;
 };
 DirectPitch g_dp;
-constexpr int32_t kPitchProbe = 100;  // the smallest stored value the scripts turn the view by
+// the smallest stored value the scripts turn the view by, each way: walking in hon_under, 100 down accelerates the
+// view (54) but -100 up does not move it at all; -128 up accelerates it (-91), the nearest to the downward response
+int32_t g_probe_down = 100, g_probe_up = 128;
+
+#ifdef _WIN32
+// a background test run's mouse (docs/testing.md): "mouse dx,dy,from,to[;...]" feeds those counts each frame from
+// frame from to before frame to; "mouse_log 1" logs each frame's pitch and what the mouse wrote;
+// "pitch_probe down,up" sets the probe values
+struct TestMouse {
+    struct Run { int dx, dy; long from, to; };
+    std::vector<Run> runs;
+    bool log = false;
+    TestMouse() {
+        if (!app::Testing()) return;
+        std::string s = app::TestOption("mouse");
+        for (size_t p = 0; p < s.size();) {
+            Run r{};
+            if (std::sscanf(s.c_str() + p, "%d,%d,%ld,%ld", &r.dx, &r.dy, &r.from, &r.to) == 4) runs.push_back(r);
+            size_t q = s.find(';', p);
+            p = q == std::string::npos ? s.size() : q + 1;
+        }
+        log = app::TestOption("mouse_log") == "1";
+        std::sscanf(app::TestOption("pitch_probe").c_str(), "%d,%d", &g_probe_down, &g_probe_up);
+    }
+};
+const TestMouse& Test() {
+    static TestMouse t;
+    return t;
+}
+#endif
 
 #ifdef MOUSE_TEST_AID
 // harness diagnostic: WATCH=addr,from,to logs every guest write to addr..addr+7 in those frames with the host code
@@ -273,6 +304,15 @@ void Apply(uint32_t obj) {
     int16_t player = int16_t(kernel::R32(obj + 2) & 0xFFFF);
     if (player != 0) return;
     int32_t dx = g_dx.exchange(0), dy = g_dy.exchange(0);
+#ifdef _WIN32
+    long test_frame = long(app::TestFrames());
+    for (const TestMouse::Run& r : Test().runs) {
+        if (test_frame >= r.from && test_frame < r.to) {
+            dx += r.dx;
+            dy += r.dy;
+        }
+    }
+#endif
 #ifdef MOUSE_TEST_AID
     // harness test aid: MOUSE_TEST=dx,dy,from,to feeds those counts each frame from frame from to before frame to
     // (no window or mouse in the harness) and logs the view's yaw and pitch from frame from
@@ -377,7 +417,7 @@ void Apply(uint32_t obj) {
         if (std::fabs(g_dp.pending) >= 0.01f) {
             g_dp.dir = g_dp.pending > 0 ? 1 : -1;
             g_dp.asked = g_dp.frames;
-            kernel::W32(obj + 0x14, uint32_t(g_dp.dir * kPitchProbe));
+            kernel::W32(obj + 0x14, uint32_t(g_dp.dir > 0 ? g_probe_down : -g_probe_up));
         } else if (dy == 0) {
             g_dp.pending = 0;
         }
@@ -391,6 +431,11 @@ void Apply(uint32_t obj) {
         pitch_axis.Wrote(v, turned);
         if (v) kernel::W32(obj + 0x14, uint32_t(pitch_axis.pending > 0 ? v : -v));
     }
+#ifdef _WIN32
+    if (Test().log && (dy || g_dp.pending || pitch_axis.pending))
+        LOGR("mouse: frame %ld dy %d pitch %.2f %s pending %.2f stick %.2f wrote %d", test_frame, dy, pitch,
+             direct ? "walking" : "stick", g_dp.pending, pitch_axis.pending, int32_t(kernel::R32(obj + 0x14)));
+#endif
 #ifdef MOUSE_TEST_AID
     if (parsed && frame >= test_args[2])
         LOGR("mouse test: frame %ld pending %.2f %.2f debt %.2f %.2f smallest %.2f %.2f wrote %d %d", frame, yaw_axis.pending,
@@ -553,6 +598,11 @@ X86_FUNC(sub_0005C610) {
     if (cam != dp.cam || kernel::R16(cam + 0xC) != 0) return;
 
     dp.seen = dp.frames;
+#ifdef _WIN32
+    if (Test().log && dp.asked == dp.frames)
+        LOGR("mouse: view controller acc %d angle %d -> %d limits %d %d dir %d", acc, before,
+             int32_t(kernel::R32(cam + 0x14)), int32_t(kernel::R32(cam + 0x108)), int32_t(kernel::R32(cam + 0x10C)), dp.dir);
+#endif
     if (dp.asked != dp.frames || !dp.dir) return;
     if (acc == 0 || (acc > 0) != (dp.dir > 0)) {
         dp.pending = 0;  // the scripts do not turn the view that way here

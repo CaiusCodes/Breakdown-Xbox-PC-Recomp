@@ -87,6 +87,7 @@ Options Breakdown reads (`src/common/game_info.cpp`):
 | `infinite_health 1` | The hero never dies. |
 | `completion_100 1` | The 100% completion extras. |
 | `frame_rate 2` | Play at 120 fps (0 30, 1 60, 2 120, 3 144; the default is 0). |
+| `mouse dx,dy,from,to[;...]` | Mouse counts fed each frame from frame from to before frame to (a test run otherwise ignores the mouse); `mouse_log 1` logs each frame's pitch, what the mouse wrote and the view controller's step; `pitch_probe down,up` sets the walking probe values (`src/game/mouse_look.cpp`). |
 
 ## Level select
 
