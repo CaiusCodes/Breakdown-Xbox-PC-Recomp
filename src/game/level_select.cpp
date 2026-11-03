@@ -397,9 +397,21 @@ std::optional<Start> FindStart(const std::string& area) {
         for (auto& w : walk) best = std::min(best, Dist2(w.first, p));
         return std::sqrt(best);
     };
-    // a jump that lands far from any floor of this area is a script's (tunnel2 to park: 4568 from the nearest walk
-    // point, a black void): the area's own trigger or a character's start is a better guess
-    if (entry && entry->jump && entry->at && inner && !walk.empty() && nearest_walk(*entry->at) > 1500.0f) {
+    // a jump's areahit can be over a structure (labo1), and a relative move is from somewhere in the doorway: onto the
+    // nearest floor. But where the area's own lift takes the hero on from the landing, the hero stays on it, when no
+    // floor is near (labo1's landing is on a hut roof beside its floor, axis's 1300 over it)
+    std::optional<Spot3> ride;
+    if (entry && entry->jump && entry->at && !walk.empty()) {
+        Spot3 landing = *entry->at;
+        landing.y += kLift;
+        bool floor_far_below = std::all_of(walk.begin(), walk.end(), [&](const auto& w) {
+            return w.first.y < landing.y - 300.0f || Dist2(w.first, landing) > 1000.0f * 1000.0f;
+        });
+        if (floor_far_below) ride = RideFrom(own, landing);
+    }
+    // a jump that lands far from any floor of this area, on no lift, is a script's (tunnel2 to park: 4568 from the
+    // nearest walk point, a black void): the area's own trigger or a character's start is a better guess
+    if (entry && entry->jump && entry->at && !ride && inner && !walk.empty() && nearest_walk(*entry->at) > 1500.0f) {
         entry.reset();
         door.reset();
         inner_how += " (the jump from the area before lands far from any floor here)";
@@ -407,13 +419,6 @@ std::optional<Start> FindStart(const std::string& area) {
     if (entry && entry->at) {  // where the game itself puts the hero
         s.at = *entry->at;
         if (!entry->exact) s.at.y += kLift;  // an areahit's position is a little over the floor
-        // a jump's areahit can be over a structure (labo1), and a relative move is from somewhere in the doorway: onto
-        // the nearest floor. But where the area's own lift takes the hero on from the landing, the hero stays on it.
-        // (only when no floor is near: labo1's landing is on a hut roof beside its floor, axis's 1300 over it)
-        bool floor_far_below = !walk.empty() && std::all_of(walk.begin(), walk.end(), [&](const auto& w) {
-            return w.first.y < s.at.y - 300.0f || Dist2(w.first, s.at) > 1000.0f * 1000.0f;
-        });
-        std::optional<Spot3> ride = entry->jump && floor_far_below ? RideFrom(own, s.at) : std::nullopt;
         if (ride) s.how += ", riding the area's lift on";
         if (!entry->exact && !ride && !walk.empty()) {
             auto best = std::min_element(walk.begin(), walk.end(), [&](const auto& a, const auto& b) {
