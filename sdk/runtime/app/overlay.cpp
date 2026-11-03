@@ -302,12 +302,12 @@ void Menu() {
                 s.height = cur.h;
                 Changed(true);
             }
-            // breakdown-recomp patch: Breakdown draws 4:3 whatever the console reports: Widescreen widens its camera
-            // (src/game/widescreen.cpp), the stretched shapes stretch the 4:3 picture
+            // breakdown-recomp patch: Breakdown draws 4:3 whatever the console reports: Widescreen and 16:9 widen its
+            // camera (src/game/widescreen.cpp), Fill stretches the 4:3 picture
             if (Choice<uint32_t>("Aspect ratio", s.aspect_ratio,
                                  {{"Widescreen (fits your screen)", kAspectWide},
                                   {"4:3, as on the Xbox", kAspect43},
-                                  {"16:9, stretched", kAspect169},
+                                  {"16:9", kAspect169},
                                   {"Fill the screen, stretched", kAspectFill}}))
                 Changed();
             if (s.aspect_ratio == kAspectWide)

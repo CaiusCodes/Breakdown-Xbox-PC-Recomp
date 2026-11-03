@@ -41,8 +41,9 @@ struct Settings {
                                      // supersamples)
     uint32_t refresh_hz = 0;         // Fullscreen mode's refresh rate, 0 the desktop's (60 or 120 Hz shows 60 fps evenly)
     uint32_t aspect_ratio = kAspect43;    // the picture: kAspect43, kAspectWide (a wider view in the display's shape,
-                                          // WideView), kAspect169 or kAspectFill (the 4:3 picture stretched; they
-                                          // also tell the title it is on a widescreen TV)
+                                          // WideView), kAspect169 (the same wider view at 16:9) or kAspectFill (the
+                                          // 4:3 picture stretched; 16:9 and Fill also tell the title it is on a
+                                          // widescreen TV)
     uint32_t sharpen = 0;            // RCAS on the finished frame, 0 off .. 20 the most
     uint32_t texture_detail = 0;     // mip LOD bias toward sharper levels, in tenths: 0 as the game .. 15
 };
@@ -71,8 +72,8 @@ float RenderScale(uint32_t guest_height);
 bool Widescreen();
 // breakdown-recomp patch: the shape the frame is shown in, width over height; 0 fills the window
 float PictureAspect();
-// breakdown-recomp patch: true widescreen for a title that only draws 4:3 (aspect_ratio kAspectWide): how many times
-// wider than 4:3 the display is, 1 when off. The title's camera is widened by that much (its hooks), the frame is
+// breakdown-recomp patch: true widescreen for a title that only draws 4:3 (aspect_ratio kAspectWide, or kAspect169 at
+// a fixed 16:9): how many times wider than 4:3 the picture is, 1 when off. The title's camera is widened by that much (its hooks), the frame is
 // shown in the display's shape and flat draws (HUD, menus) are squeezed back to 4:3 (gpu/widescreen.h).
 float WideView();
 

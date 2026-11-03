@@ -2,6 +2,10 @@
 
 Item numbers refer to docs/progress.md, which has the full detail and the test evidence for each.
 
+## Unreleased
+
+- The 16:9 aspect ratio is native widescreen (a wider view, HUD and menus in shape) instead of the 4:3 picture stretched (66).
+
 ## v0.4 (2026-11-03)
 
 The first tagged checkpoint. A native Windows x64 static recompilation of Breakdown (Namco, original Xbox), built on TGP482/XboxXBE-Recomp. This repo holds source only: no game files, no generated code. Players need their own copy of the game, and the game DLL is built on their PC (docs/distribution.md).

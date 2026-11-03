@@ -194,6 +194,8 @@ Mode CachedOutput() {
 }
 
 float WideView() {
+    // breakdown-recomp patch: 16:9 is the same true widescreen at a fixed shape (bars on a display of another shape)
+    if (Get().aspect_ratio == kAspect169) return (16.0f / 9.0f) / (4.0f / 3.0f);
     if (Get().aspect_ratio != kAspectWide) return 1;
     Mode m = CachedOutput();
     if (!m.width || !m.height) return 1;
@@ -204,7 +206,7 @@ float WideView() {
 float RenderScale(uint32_t guest_height) {
     // breakdown-recomp patch: an integer multiple of the title's own resolution
     if (uint32_t n = Get().render_scale) return float(std::min(n, kMaxRenderScale));
-    // Auto: as many pixels as the picture gets on screen. Widescreen and the stretched modes show the 4:3 render
+    // Auto: as many pixels as the picture gets on screen. The widescreen modes and Fill show the 4:3 render
     // wider than tall, so the shown width decides (3440x1440 renders 3440x2580 and is shrunk to the height)
     Mode m = CachedOutput();
     float aspect = PictureAspect();
