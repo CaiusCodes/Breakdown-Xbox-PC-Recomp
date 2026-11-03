@@ -11,8 +11,14 @@
 // another area's EV_TYPE_LOAD with NAME_ID "AREA" and LOAD_FILENAME "area/<this area>" is started by an
 // EV_TYPE_OBSERVE_AND/OR (MOVE_TGT the load) watching an EV_TYPE_AREAHIT (LOOK_TGT) whose position is the doorway.
 // Without one (the first area after the opening is reached by a script), the first EV_TYPE_AREAHIT of the area's first
-// block (the trigger that loads its second block) is used. The hero faces that trigger from a doorway. The block
-// loaded first is the one the area's own .evd loads from the start (an EV_TYPE_LOAD with MODE 1), else block A.
+// block (the trigger that loads its second block) is used, else a character's start in that block (EV_TYPE_CHAR_CREATE,
+// BLOCK holds its block letters), else any block's trigger. The block loaded first is the one the area's own .evd
+// loads from the start (an EV_TYPE_LOAD with MODE 1), else block A.
+//
+// A trigger can be in mid air or on the far side of the doorway, where nothing of this area is loaded, and the hero
+// falls to his death (seven areas did in the first sweep). So the hero stands on the area's AI walk point
+// (EV_TYPE_NETWORK_PT, on walkable floor, in the area's own .evd) nearest that spot, facing the first block's trigger,
+// or away from the doorway.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -119,10 +125,16 @@ struct Spot3 {
     float x, y, z;
 };
 
+// a field that is 0 can be left out of a record
 std::optional<Spot3> Position(const Event& e) {
     auto x = Num(e, "POSITION_X"), y = Num(e, "POSITION_Y"), z = Num(e, "POSITION_Z");
-    if (!x || !y || !z) return std::nullopt;
-    return Spot3{*x, *y, *z};
+    if (!x && !y && !z) return std::nullopt;
+    return Spot3{x.value_or(0), y.value_or(0), z.value_or(0)};
+}
+
+float Dist2(const Spot3& a, const Spot3& b) {
+    float dx = a.x - b.x, dy = (a.y - b.y) * 3.0f, dz = a.z - b.z;  // a floor above or below counts for more
+    return dx * dx + dy * dy + dz * dz;
 }
 
 // an area's event files: its own, then its blocks' (A, B, ...)
@@ -181,12 +193,33 @@ std::optional<Start> FindStart(const std::string& area) {
             s.block = Str(e, "NAME_ID");
             break;
         }
-    std::string first = area + "_" + s.block.substr(3);
+    std::string letter = s.block.substr(3), first = area + "_" + letter;
     std::optional<Spot3> door, inner;
+    std::string inner_how;
     for (auto& [name, evs] : own)
         if (name == first)
             for (const Event& e : evs)
-                if (Str(e, "TYPE") == "EV_TYPE_AREAHIT" && (inner = Position(e))) break;
+                if (Str(e, "TYPE") == "EV_TYPE_AREAHIT" && (inner = Position(e))) {
+                    inner_how = "the trigger of " + first;
+                    break;
+                }
+    if (!inner)  // a character that starts in the first block
+        for (const Event& e : own.front().second)
+            if (Str(e, "TYPE") == "EV_TYPE_CHAR_CREATE" && Str(e, "BLOCK").find(letter) != std::string::npos &&
+                (inner = Position(e))) {
+                inner_how = "a character's start in " + first;
+                break;
+            }
+    for (size_t f = 1; !inner && f < own.size(); f++)  // any block's trigger
+        for (const Event& e : own[f].second)
+            if (Str(e, "TYPE") == "EV_TYPE_AREAHIT" && (inner = Position(e))) {
+                inner_how = "the trigger of " + own[f].first;
+                break;
+            }
+    std::vector<std::pair<Spot3, std::string>> walk;  // AI walk points: on floors
+    for (const Event& e : own.front().second)
+        if (Str(e, "TYPE") == "EV_TYPE_NETWORK_PT")
+            if (auto p = Position(e)) walk.emplace_back(*p, Str(e, "NAME"));
     const std::string want = "area/" + area;
     for (const std::string& other : AreaNames()) {
         if (other == area) continue;
@@ -201,20 +234,37 @@ std::optional<Start> FindStart(const std::string& area) {
         }
         if (door) break;
     }
+    Spot3 anchor;
     if (door) {
-        s.at = *door;
-        if (inner) {
-            float dx = inner->x - door->x, dz = inner->z - door->z;
-            // the hero's forward is (-sin, 0, cos) of the turn (0x18C130)
-            if (dx * dx + dz * dz > 50.0f * 50.0f) s.turn = std::atan2(-dx, dz) * 65536.0f / 6.2831853f;
-        }
+        anchor = *door;
     } else if (inner) {
-        s.at = *inner;
-        s.how = "the trigger of " + first;
+        anchor = *inner;
+        s.how = inner_how;
+    } else if (!walk.empty()) {
+        anchor = walk.front().first;
+        s.how = "the first walk point";
     } else {
         LOGR("breakdown: level select: no entrance found for area %s", area.c_str());
         return std::nullopt;
     }
+    s.at = anchor;
+    if (!walk.empty()) {
+        auto best = std::min_element(walk.begin(), walk.end(), [&](const auto& a, const auto& b) {
+            return Dist2(a.first, anchor) < Dist2(b.first, anchor);
+        });
+        s.at = best->first;
+        char note[96];
+        std::snprintf(note, sizeof note, ", on walk point %s %.0f away", best->second.c_str(),
+                      std::sqrt(Dist2(best->first, anchor)));
+        s.how += note;
+    }
+    // the hero's forward is (-sin, 0, cos) of the turn (0x18C130)
+    auto face = [&](float dx, float dz) {
+        if (dx * dx + dz * dz < 50.0f * 50.0f) return false;
+        s.turn = std::atan2(-dx, dz) * 65536.0f / 6.2831853f;
+        return true;
+    };
+    if (!(inner && face(inner->x - s.at.x, inner->z - s.at.z)) && door) face(s.at.x - door->x, s.at.z - door->z);
     return s;
 }
 
