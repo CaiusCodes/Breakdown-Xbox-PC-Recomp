@@ -2439,8 +2439,8 @@ D3D12_SAMPLER_DESC StageSampler(const State& s, int i, const DrawTextures& stage
         // breakdown-recomp patch: a tap off the map compares the border's depth bits, which reversed depth must
         // reverse too (Breakdown's 0x0FFFFFFF border is the far plane: lit, where 1.0 unreversed is near: shadowed)
         uint32_t bits = t[kTssBorderColor];
-        float far = stages.info[i].shadow == 2 ? (bits & 0xFFFF) / 65535.0f : (bits & 0xFFFFFF) / 16777215.0f;
-        float d = g_reversed_depth ? 1 - far : far;
+        float edge = stages.info[i].shadow == 2 ? (bits & 0xFFFF) / 65535.0f : (bits & 0xFFFFFF) / 16777215.0f;
+        float d = g_reversed_depth ? 1 - edge : edge;
         for (float& c : sd.BorderColor) c = d;
     }
     return sd;
