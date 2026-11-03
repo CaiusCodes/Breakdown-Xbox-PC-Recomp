@@ -33,7 +33,7 @@ set:
 - `pictures\frame_NNNNNN.png`: the frames the file asked for, at the render resolution.
 - `result.txt`: the test, its options, frames presented, pictures saved, and how it ended (`finished`, `crashed`,
   `stuck`, `closed before the end`, `not set up`, or why the game could not start).
-- The run's log (`*-test_NNN.log`) and a crash dump if it crashed.
+- The run's log (`breakdown-test.log`) and a crash dump if it crashed.
 - `hdd\`: the run's own console hard disk.
 
 ## Every area: tests\sweep.ps1
