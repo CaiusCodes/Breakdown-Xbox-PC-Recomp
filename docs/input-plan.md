@@ -183,5 +183,37 @@ Auto Center and Captions under Game Options; mouse look was measured at the defa
 
 Changed from the requested scheme: no separate left/right punch and kick (the game has Attack 1 and Attack 2), no
 evasive roll, and Mouse 4/5 are left free. The wheel is d-pad up and down (each notch an 80 ms press), which moves
-through the game's menus and changes weapon in play; pointing at menu items would need every menu's layout reversed.
+through the game's menus and changes weapon in play.
 The controller opens the F1 menu with Back held and Start pressed. A walk modifier is not built (the keys give full stick).
+
+## Mouse in the game's menus (2026-11-03, src/game/menu_mouse.cpp; harness only, Windows check pending)
+
+Pointing at an item highlights it, a left click selects it, a left click on a value (turn speed, on/off, volume and
+brightness bars) steps it left or right by which half of the value was clicked, a right click is B (back) on any front
+end or pause screen, and a click on the title screen is START. While the title, the front end menus or the pause
+menu run, the cursor is shown and free, mouse look and the mouse buttons' bindings rest; they come back a quarter of a
+second after the menu closes.
+
+How: each menu module reads its input once a frame through 0x113610 into a block (+0x40 held, +0x44 pressed, +0x48
+released, +0x4C pressed or repeating; bits 1 up, 2 down, 4 left, 8 right, 0x10 START, 0x20 BACK, 0x100 A, 0x200 B).
+The front end uses block 0x3EA530, the pause menu 0x3EA6B0. The menu waiting for input is a state function called
+each frame; the hooked ones add one up or down a frame to the block until their highlighted item is the one under
+the pointer, then A or left/right for a click, so the game's own highlight, sounds and rules apply (greyed items such
+as LOAD GAME are skipped by the game; the mouse then stops trying). Nothing is sent while the mouse is still.
+
+| Screen | Idle state | Highlighted item | Rows (y on 640x480) |
+|---|---|---|---|
+| Title (click = START, as a pad press) | 0x11CC70 | | |
+| Main menu | 0x11C4C0 | byte 0x3EA594 | 179 216 253 290 |
+| New game (difficulty) | 0x119BA0 | 0x3EA595 | 179 216 253 290 |
+| Options | 0x11C140 | 0x3EA597 | 141 179 216 253 |
+| Game options (values rows 0-3) | 0x11AD70 | 0x3EA598 | 179 216 253 290 327 |
+| Controller settings (values 0-3) | 0x119F30 | 0x3EA59B | 140 177 214 251 324 |
+| Adjust screen (values 0-1) | 0x11A700 | 0x3EA59A | 179 216 290 |
+| Sound settings (values 0-2) | 0x11A450 | 0x3EA599 | 179 216 253 327 |
+| Extras | 0x11A960 | 0x3EA59C | 179 216 253 |
+| Pause | 0x127090 | object + 0x70 | 125 153 181 209 237 265 |
+
+Not pointed at yet (keyboard, wheel and right click work there): Load Game, the pause menu's inventory, options and
+confirmations, Gallery and Music Player. Harness test: `MENUPTR="frame:x,y[,L|R] ..."` moves the pointer (game
+coordinates) and clicks at those frames.

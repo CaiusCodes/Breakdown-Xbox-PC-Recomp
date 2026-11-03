@@ -54,6 +54,8 @@
 namespace breakdown {
 
 void OnWheel(int delta);  // src/common/keyboard_pad.cpp: the wheel as d-pad presses
+bool MenuPointer();       // src/game/menu_mouse.cpp: the mouse points in the game's menus
+bool MenuPointerMessage(void* hwnd, uint32_t msg, intptr_t lp);
 
 // settings.toml: mouse_look, mouse_sensitivity (percent; 100 = 0.04 degrees per count), mouse_invert_y
 bool g_mouse_look = true;
@@ -487,10 +489,13 @@ bool MouseMessage(void* hwnd_, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t
 #ifdef _WIN32
     HWND hwnd = static_cast<HWND>(hwnd_);
     (void)result;
+    if (MenuPointerMessage(hwnd_, msg, lp)) return false;  // a click in a game menu (the game still sees it as usual)
     switch (msg) {
         case WM_INPUT: {
             if (app::Testing()) break;  // a background test run leaves the mouse alone
-            bool want = g_mouse_look && !app::MenuOpen() && GetForegroundWindow() == hwnd && !IsIconic(hwnd);
+            // the game's own menus take the mouse as a pointer (menu_mouse.cpp)
+            bool want = g_mouse_look && !app::MenuOpen() && !MenuPointer() && GetForegroundWindow() == hwnd &&
+                        !IsIconic(hwnd);
             if (!want) {
                 Release();
                 break;
