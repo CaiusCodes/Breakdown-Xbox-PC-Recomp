@@ -392,12 +392,28 @@ std::optional<Start> FindStart(const std::string& area) {
         s.turn = std::atan2(-dx, dz) * 65536.0f / 6.2831853f;
         return true;
     };
+    auto nearest_walk = [&](const Spot3& p) {
+        float best = 1e30f;
+        for (auto& w : walk) best = std::min(best, Dist2(w.first, p));
+        return std::sqrt(best);
+    };
+    // a jump that lands far from any floor of this area is a script's (tunnel2 to park: 4568 from the nearest walk
+    // point, a black void): the area's own trigger or a character's start is a better guess
+    if (entry && entry->jump && entry->at && inner && !walk.empty() && nearest_walk(*entry->at) > 1500.0f) {
+        entry.reset();
+        door.reset();
+        inner_how += " (the jump from the area before lands far from any floor here)";
+    }
     if (entry && entry->at) {  // where the game itself puts the hero
         s.at = *entry->at;
         if (!entry->exact) s.at.y += kLift;  // an areahit's position is a little over the floor
         // a jump's areahit can be over a structure (labo1), and a relative move is from somewhere in the doorway: onto
         // the nearest floor. But where the area's own lift takes the hero on from the landing, the hero stays on it.
-        std::optional<Spot3> ride = entry->jump ? RideFrom(own, s.at) : std::nullopt;
+        // (only when no floor is near: labo1's landing is on a hut roof beside its floor, axis's 1300 over it)
+        bool floor_far_below = !walk.empty() && std::all_of(walk.begin(), walk.end(), [&](const auto& w) {
+            return w.first.y < s.at.y - 300.0f || Dist2(w.first, s.at) > 1000.0f * 1000.0f;
+        });
+        std::optional<Spot3> ride = entry->jump && floor_far_below ? RideFrom(own, s.at) : std::nullopt;
         if (ride) s.how += ", riding the area's lift on";
         if (!entry->exact && !ride && !walk.empty()) {
             auto best = std::min_element(walk.begin(), walk.end(), [&](const auto& a, const auto& b) {
@@ -428,14 +444,9 @@ std::optional<Start> FindStart(const std::string& area) {
         }
         return s;
     }
-    auto nearest = [&](const Spot3& p) {
-        float best = 1e30f;
-        for (auto& w : walk) best = std::min(best, Dist2(w.first, p));
-        return std::sqrt(best);
-    };
     // a doorway that moves nothing and lies far from any floor of this area is a script's placeholder (silo to future:
     // an areahit at 0, -2970, 0 that a cutscene switches on): the area's own trigger is a better guess
-    if (door && inner && !walk.empty() && nearest(*door) > 1500.0f) {
+    if (door && inner && !walk.empty() && nearest_walk(*door) > 1500.0f) {
         door.reset();
         inner_how += " (the doorway from the area before is a script's)";
     }
