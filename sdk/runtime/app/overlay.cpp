@@ -371,6 +371,19 @@ void Menu() {
                 Changed();
             if (Choice<uint32_t>("Anti-aliasing", s.anti_aliasing, {{"Off", 0}, {"FXAA", 1}})) Changed();
             ImGui::TextDisabled("A render scale above your display's resolution also smooths edges (supersampling).");
+            int sharpen = int(s.sharpen);
+            if (ImGui::SliderInt("Sharpening", &sharpen, 0, 20, sharpen ? "%d" : "Off")) {
+                s.sharpen = uint32_t(sharpen);
+                Changed();
+            }
+            ImGui::TextDisabled("AMD's contrast-adaptive sharpening (RCAS) on the finished picture.");
+            int detail = int(s.texture_detail);
+            if (ImGui::SliderInt("Texture sharpness", &detail, 0, 15, detail ? "+%d" : "As the game")) {
+                s.texture_detail = uint32_t(detail);
+                Changed();
+            }
+            ImGui::TextDisabled("Uses sharper texture levels at a distance (a mip bias of up to -1.5). High values can "
+                                "shimmer while moving; anisotropic filtering helps.");
         }
         if (ImGui::CollapsingHeader("Performance", ImGuiTreeNodeFlags_DefaultOpen)) {
             if (Choice<uint32_t>("Performance overlay", s.perf_overlay,
@@ -397,6 +410,8 @@ void Menu() {
             s.perf_overlay = d.perf_overlay;
             s.diagnostics_log = d.diagnostics_log;
             s.anti_aliasing = d.anti_aliasing;
+            s.sharpen = d.sharpen;
+            s.texture_detail = d.texture_detail;
             s.refresh_hz = d.refresh_hz;
             s.aspect_ratio = d.aspect_ratio;
             Changed(true);

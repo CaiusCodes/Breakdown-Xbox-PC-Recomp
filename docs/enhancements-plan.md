@@ -1,8 +1,9 @@
 # Planned enhancements (Phase 5)
 
 Status (2026-11-03): **partly done.** Requested by j on 2026-11-01. Original behaviour stays the default. Done:
-render scale 1x/2x/3x, FXAA, true widescreen (progress.md), 60, 120 and 144 fps play (progress.md 29, 34, 58). Not
-started: FSR, MSAA, sharper shadows and glows (below).
+render scale 1x/2x/3x, FXAA, true widescreen (progress.md), 60, 120 and 144 fps play (progress.md 29, 34, 58),
+Sharpening (RCAS after anti-aliasing) and Texture sharpness (mip bias) in F1 > Rendering. Not started: FSR, MSAA,
+sharper shadows and glows (below).
 Work starts after gameplay runs correctly with a controller. Every option should apply **without a restart**
 where the renderer allows it; any that cannot will say so in the menu.
 
@@ -29,4 +30,4 @@ Already in the SDK: `fps_cap`, `vsync`, `aniso`, texture replacement and dumping
 - Sharper shadows: the game's shadow maps are 512x512 render targets; render them at a multiple.
 - Smoother glows: the glow filter works at 256x128 (progress.md 56); a larger glow buffer needs its depth copy and
   composite scaled with it.
-- Sharpening (with FSR's RCAS, or after FXAA).
+- Sharpening: done, RCAS at the frame's own size after anti-aliasing (`D3D12Backend::Sharpen`).

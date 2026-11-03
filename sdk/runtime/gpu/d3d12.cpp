@@ -205,6 +205,39 @@ float4 psmain(O i) : SV_Target {
 }
 )";
 
+// breakdown-recomp patch: AMD FidelityFX robust contrast-adaptive sharpening (RCAS, FSR 1's sharpener) on the finished
+// frame at its own size: each pixel is pushed away from its four neighbours, less where the area is noisy or already at
+// its limits. p0.x: the amount, 2^-stops (1 the most); p0.yz: the size
+const char* kRcasHlsl = R"(
+cbuffer B : register(b1) { float4 p0; float4 p1; };
+Texture2D img : register(t0);
+struct O { float4 p : SV_Position; float2 uv : TEXCOORD0; };
+O vs(uint id : SV_VertexID) {
+    O o;
+    float2 t = float2((id << 1) & 2, id & 2);
+    o.p = float4(t * float2(2, -2) + float2(-1, 1), 0, 1);
+    o.uv = t;
+    return o;
+}
+float3 T(int2 p) { return img.Load(int3(clamp(p, int2(0, 0), int2(p0.yz) - 1), 0)).rgb; }
+float4 psmain(O i) : SV_Target {
+    int2 q = int2(i.p.xy);
+    float3 b = T(q + int2(0, -1)), d = T(q + int2(-1, 0)), e = T(q), f = T(q + int2(1, 0)), h = T(q + int2(0, 1));
+    float3 mn4 = min(min(b, d), min(f, h)), mx4 = max(max(b, d), max(f, h));
+    float3 hitMin = min(mn4, e) / (4 * mx4 + 1e-5);
+    float3 hitMax = (1 - max(mx4, e)) / (4 * mn4 - 4 - 1e-5);
+    float3 lobeRGB = max(-hitMin, hitMax);
+    float lobe = max(-(0.25 - 1.0 / 16.0), min(max(lobeRGB.r, max(lobeRGB.g, lobeRGB.b)), 0)) * p0.x;
+    float bL = b.b * 0.5 + (b.r * 0.5 + b.g), dL = d.b * 0.5 + (d.r * 0.5 + d.g), eL = e.b * 0.5 + (e.r * 0.5 + e.g);
+    float fL = f.b * 0.5 + (f.r * 0.5 + f.g), hL = h.b * 0.5 + (h.r * 0.5 + h.g);
+    float nz = 0.25 * (bL + dL + fL + hL) - eL;
+    float range = max(max(max(bL, dL), max(eL, fL)), hL) - min(min(min(bL, dL), min(eL, fL)), hL);
+    nz = saturate(abs(nz) / max(range, 1e-5));
+    lobe *= -0.5 * nz + 1;
+    return float4((lobe * (b + d + h + f) + e) / (4 * lobe + 1), img.Load(int3(q, 0)).a);
+}
+)";
+
 // Depth is reversed in a 32 bit float buffer: 1 at the near clip, 0 at the far one, where a float keeps its finest
 // steps; a 24 bit buffer storing z / w lost the steps that told distant surfaces apart
 constexpr DXGI_FORMAT kDepthTypeless = DXGI_FORMAT_R32G8X24_TYPELESS;
@@ -687,11 +720,19 @@ private:
     void StartCapture();
     void ResizeSwap();
     void UploadGammaRamp();
-    void DrawFrame(Target* t, uint32_t bi);
+    void DrawFrame(Target* t, uint32_t bi, std::filesystem::path shot);
     void BlitFrame(ID3D12Resource* res, DXGI_FORMAT fmt, uint32_t h);
+    // breakdown-recomp patch: a post pass's target (anti-aliased, sharpened frame) at the frame's own size
+    struct PostTarget {
+        ComPtr<ID3D12Resource> res;
+        D3D12_RESOURCE_STATES state = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+        uint32_t w = 0, h = 0, rtv = UINT32_MAX;
+    };
     // breakdown-recomp patch: the anti-aliased copy of the frame, null when off or unavailable
     ID3D12Resource* AntiAlias(Target& t);
-    bool EnsureAaTarget(uint32_t w, uint32_t h);
+    // breakdown-recomp patch: the frame sharpened (RCAS, Settings::sharpen), null when off or unavailable
+    ID3D12Resource* Sharpen(ID3D12Resource* frame, DXGI_FORMAT fmt);
+    bool EnsurePostTarget(PostTarget& p, uint32_t w, uint32_t h);
     void RenderUi();
     void ReleaseOldTextures();
     void ResetFrame();
@@ -712,7 +753,9 @@ private:
     };
     void CapSave(const CapImage& img, const char* name);
     void CapSave(Target& t, const char* name);
-    void SavePicture(Target& t, std::filesystem::path file);  // breakdown-recomp patch: a test run's picture
+    // breakdown-recomp patch: a test run's picture: the frame after its post passes, at the target's size
+    void SavePicture(Target& t, ID3D12Resource* frame, D3D12_RESOURCE_STATES& st, DXGI_FORMAT fmt,
+                     std::filesystem::path file);
     // a surface's place in targets_: its key, console size and entry, end when it has none
     struct TargetSlot {
         uint32_t data;
@@ -838,9 +881,7 @@ private:
     std::vector<CapTex> cap_tex_;
     ComPtr<ID3D12Resource> lut_;
     D3D12_RESOURCE_STATES lut_state_ = D3D12_RESOURCE_STATE_COPY_DEST;
-    ComPtr<ID3D12Resource> aa_;  // breakdown-recomp patch: the anti-aliased frame
-    D3D12_RESOURCE_STATES aa_state_ = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
-    uint32_t aa_w_ = 0, aa_h_ = 0, aa_rtv_ = UINT32_MAX;
+    PostTarget aa_, sharp_;  // breakdown-recomp patch: the anti-aliased frame, the sharpened one
     uint8_t ramp_[768] = {};
     bool ramp_dirty_ = false;
     bool gamma_ = false;
@@ -2218,7 +2259,8 @@ constexpr uint32_t kTexfAnisotropic = 3;
 constexpr uint32_t kTaddressWrap = 1;
 constexpr uint32_t kTaddressClamp = 3;
 
-D3D12_SAMPLER_DESC StageSampler(const State& s, int i, const DrawTextures& stages, bool clamp, uint32_t aniso) {
+D3D12_SAMPLER_DESC StageSampler(const State& s, int i, const DrawTextures& stages, bool clamp, uint32_t aniso,
+                                float bias) {
     D3D12_SAMPLER_DESC sd = {};
     const auto& t = s.tss[size_t(i)];
     uint32_t mag = t[kTssMagFilter];
@@ -2242,6 +2284,9 @@ D3D12_SAMPLER_DESC StageSampler(const State& s, int i, const DrawTextures& stage
     sd.AddressV = Address(clamp && t[kTssAddressV] == kTaddressWrap ? kTaddressClamp : t[kTssAddressV]);
     sd.AddressW = Address(t[kTssAddressW]);
     sd.MipLODBias = Bits(t[kTssMipLodBias]);
+    // breakdown-recomp patch: Texture sharpness, where the title filters across mip levels the texture has
+    if (bias != 0 && lin(min) && mip && stages.sv[i].Texture2D.MipLevels > 1 && !stages.info[i].shadow)
+        sd.MipLODBias += bias;
     sd.MinLOD = float(t[kTssMaxMipLevel]);
     sd.MaxLOD = mip ? D3D12_FLOAT32_MAX : sd.MinLOD;
     Color(t[kTssBorderColor], sd.BorderColor);
@@ -2258,7 +2303,8 @@ D3D12_SAMPLER_DESC StageSampler(const State& s, int i, const DrawTextures& stage
 uint32_t D3D12Backend::EnsureStageSamplers(const State& s, const DrawTextures& stages, bool clamp) {
     D3D12_SAMPLER_DESC sd[4];
     uint32_t aniso = app::Get().aniso;
-    for (int i = 0; i < 4; i++) sd[i] = StageSampler(s, i, stages, clamp, aniso);
+    float bias = -0.1f * float(std::min(app::Get().texture_detail, 15u));  // breakdown-recomp patch
+    for (int i = 0; i < 4; i++) sd[i] = StageSampler(s, i, stages, clamp, aniso, bias);
     uint64_t key = Hash(sd, sizeof(sd));
     auto it = samplers_.find(key);
     if (it != samplers_.end()) return it->second;
@@ -3508,27 +3554,28 @@ void D3D12Backend::BlitFrame(ID3D12Resource* res, DXGI_FORMAT fmt, uint32_t h_sr
     Blit(res, fmt, uv, {.gamma = gamma_, .taps = taps});
 }
 
-// breakdown-recomp patch: FXAA at the frame's own size into aa_
-bool D3D12Backend::EnsureAaTarget(uint32_t w, uint32_t h) {
-    if (aa_ && aa_w_ == w && aa_h_ == h) return true;
-    if (aa_) CurrentFrame().garbage.push_back(aa_);
-    aa_.Reset();
-    if (aa_rtv_ == UINT32_MAX) {
+// breakdown-recomp patch: a post pass's target, remade when the frame's size changes
+bool D3D12Backend::EnsurePostTarget(PostTarget& p, uint32_t w, uint32_t h) {
+    if (p.res && p.w == w && p.h == h) return true;
+    if (p.res) CurrentFrame().garbage.push_back(p.res);
+    p.res.Reset();
+    if (p.rtv == UINT32_MAX) {
         if (free_rtv_.empty()) return false;
-        aa_rtv_ = free_rtv_.back();
+        p.rtv = free_rtv_.back();
         free_rtv_.pop_back();
     }
     D3D12_HEAP_PROPERTIES hp{D3D12_HEAP_TYPE_DEFAULT};
     D3D12_RESOURCE_DESC td = Texture2DDesc(kBgra, w, h);
     td.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
-    aa_state_ = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
-    if (FAILED(dev_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &td, aa_state_, nullptr, IID_PPV_ARGS(&aa_)))) {
-        LOG_FIRST(1, "d3d12: no %ux%u target for anti-aliasing", w, h);
+    p.state = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+    if (FAILED(dev_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &td, p.state, nullptr,
+                                             IID_PPV_ARGS(&p.res)))) {
+        LOG_FIRST(1, "d3d12: no %ux%u target for a post pass", w, h);
         return false;
     }
-    dev_->CreateRenderTargetView(aa_.Get(), nullptr, Cpu(rtv_heap_.Get(), aa_rtv_, rtv_inc_));
-    aa_w_ = w;
-    aa_h_ = h;
+    dev_->CreateRenderTargetView(p.res.Get(), nullptr, Cpu(rtv_heap_.Get(), p.rtv, rtv_inc_));
+    p.w = w;
+    p.h = h;
     return true;
 }
 
@@ -3536,15 +3583,34 @@ ID3D12Resource* D3D12Backend::AntiAlias(Target& t) {
     if (app::Get().anti_aliasing != 1 || !t.res) return nullptr;
     D3D12_RESOURCE_DESC d = t.res->GetDesc();
     uint32_t w = uint32_t(d.Width), h = d.Height;
-    if (!w || !h || !EnsureAaTarget(w, h)) return nullptr;
+    if (!w || !h || !EnsurePostTarget(aa_, w, h)) return nullptr;
     Transition(t.res.Get(), t.state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-    Transition(aa_.Get(), aa_state_, D3D12_RESOURCE_STATE_RENDER_TARGET);
+    Transition(aa_.res.Get(), aa_.state, D3D12_RESOURCE_STATE_RENDER_TARGET);
     ID3D12Resource* src[3] = {t.res.Get(), nullptr, nullptr};
     DXGI_FORMAT fmt[3] = {t.fmt, kBgra, kBgra};
     float p[8] = {1.0f / float(w), 1.0f / float(h), 0, 0, 0, 0, 0, 0};
-    Pass(kFxaaHlsl, "psmain", kBgra, Cpu(rtv_heap_.Get(), aa_rtv_, rtv_inc_), w, h, src, fmt, p, -1);
-    Transition(aa_.Get(), aa_state_, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
-    return aa_.Get();
+    Pass(kFxaaHlsl, "psmain", kBgra, Cpu(rtv_heap_.Get(), aa_.rtv, rtv_inc_), w, h, src, fmt, p, -1);
+    Transition(aa_.res.Get(), aa_.state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    return aa_.res.Get();
+}
+
+// breakdown-recomp patch: RCAS at the frame's own size into sharp_, after anti-aliasing (run first, it would sharpen
+// the edges FXAA then smooths)
+ID3D12Resource* D3D12Backend::Sharpen(ID3D12Resource* frame, DXGI_FORMAT fmt) {
+    uint32_t amount = std::min(app::Get().sharpen, 20u);
+    if (!amount || !frame) return nullptr;
+    D3D12_RESOURCE_DESC d = frame->GetDesc();
+    uint32_t w = uint32_t(d.Width), h = d.Height;
+    if (!w || !h || !EnsurePostTarget(sharp_, w, h)) return nullptr;
+    Transition(sharp_.res.Get(), sharp_.state, D3D12_RESOURCE_STATE_RENDER_TARGET);
+    ID3D12Resource* src[3] = {frame, nullptr, nullptr};
+    DXGI_FORMAT f[3] = {fmt, kBgra, kBgra};
+    // RCAS's sharpness in stops below the most: 1.9 at 1 down to 0 at 20
+    float stops = 2.0f - float(amount) / 10.0f;
+    float p[8] = {std::exp2(-stops), float(w), float(h), 0, 0, 0, 0, 0};
+    Pass(kRcasHlsl, "psmain", kBgra, Cpu(rtv_heap_.Get(), sharp_.rtv, rtv_inc_), w, h, src, f, p, -1);
+    Transition(sharp_.res.Get(), sharp_.state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    return sharp_.res.Get();
 }
 
 void D3D12Backend::RenderUi() {
@@ -3560,15 +3626,26 @@ void D3D12Backend::RenderUi() {
     ImGui_ImplDX12_RenderDrawData(ImGui::GetDrawData(), cl_.Get());
 }
 
-void D3D12Backend::DrawFrame(Target* t, uint32_t bi) {
+void D3D12Backend::DrawFrame(Target* t, uint32_t bi, std::filesystem::path shot) {
     ID3D12Resource* frame = nullptr;
     DXGI_FORMAT frame_fmt = kBgra;
     if (t) {
         frame = AntiAlias(*t);  // before the back buffer is bound: it draws to its own target
+        D3D12_RESOURCE_STATES* frame_state = &aa_.state;
         if (!frame) {
             Transition(t->res.Get(), t->state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
             frame = t->res.Get();
             frame_fmt = t->fmt;
+            frame_state = &t->state;
+        }
+        if (ID3D12Resource* sharp = Sharpen(frame, frame_fmt)) {
+            frame = sharp;
+            frame_fmt = kBgra;
+            frame_state = &sharp_.state;
+        }
+        if (!shot.empty()) {
+            SavePicture(*t, frame, *frame_state, frame_fmt, std::move(shot));
+            Transition(frame, *frame_state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
         }
     }
     D3D12_RESOURCE_STATES bs = D3D12_RESOURCE_STATE_PRESENT;
@@ -3674,17 +3751,17 @@ void D3D12Backend::Present(const Surface& front) {
     Target* t = EnsureTarget(front, false);
     if (t && LatchCpuWrite(*t)) UploadTarget(*t, front);
     if (t) Resolve(*t);
-    // breakdown-recomp patch: a test run's pictures and its end (app/test_mode.cpp)
+    // breakdown-recomp patch: a test run's pictures (DrawFrame saves them) and its end (app/test_mode.cpp)
+    std::filesystem::path shot;
     if (app::Testing()) {
-        std::filesystem::path file;
-        if (t && !t->depth && app::TestShotDue(presents_ + 1, file)) SavePicture(*t, std::move(file));
+        if (t && !t->depth && !app::TestShotDue(presents_ + 1, shot)) shot.clear();
         app::TestFrame(presents_ + 1);
     }
     if (ramp_dirty_) UploadGammaRamp();
     Transition(lut_.Get(), lut_state_, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
 
     uint32_t bi = swap_->GetCurrentBackBufferIndex();
-    DrawFrame(t, bi);
+    DrawFrame(t, bi, std::move(shot));
     Submit(false);
     present_fence_[presents_ % (kFrames + 1)].store(fence_value_);
     DeliverReports();
@@ -3983,10 +4060,12 @@ void D3D12Backend::CapSave(const CapImage& img, const char* name) {
     fclose(f);
 }
 
-// breakdown-recomp patch: the frame as the player sees it before scaling to the window, a PNG on its own thread
-void D3D12Backend::SavePicture(Target& t, std::filesystem::path file) {
+// breakdown-recomp patch: the frame as the player sees it before scaling to the window (after anti-aliasing and
+// sharpening), a PNG on its own thread
+void D3D12Backend::SavePicture(Target& t, ID3D12Resource* frame, D3D12_RESOURCE_STATES& st, DXGI_FORMAT fmt,
+                               std::filesystem::path file) {
     uint32_t w = t.w ? t.w : t.gw, h = t.h ? t.h : t.gh;
-    ComPtr<ID3D12Resource> down = Shrink(t.res.Get(), t.state, t.fmt, w, h, {.mul = t.range});
+    ComPtr<ID3D12Resource> down = Shrink(frame, st, fmt, w, h, {.mul = t.range});
     std::vector<uint8_t> px;
     if (down && ReadBack(down.Get(), w, h, px)) app::SaveTestPicture(std::move(file), std::move(px), w, h);
 }

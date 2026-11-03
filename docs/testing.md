@@ -30,7 +30,8 @@ Breakdown.exe --test tests\look_around.txt --test-set area=plant
 `resources\tests\<test>-<area>-<date>-<time>\` (or `tests\` beside the logs in the development layout) unless `out` is
 set:
 
-- `pictures\frame_NNNNNN.png`: the frames the file asked for, at the render resolution.
+- `pictures\frame_NNNNNN.png`: the frames the file asked for, at the render resolution, after anti-aliasing and
+  sharpening.
 - `result.txt`: the test, its options, frames presented, pictures saved, and how it ended (`finished`, `crashed`,
   `stuck`, `closed before the end`, `not set up`, or why the game could not start).
 - The run's log (`breakdown-test.log`) and a crash dump if it crashed.
@@ -73,6 +74,7 @@ Options the runtime reads:
 | `out folder` | Where everything goes. |
 | `gpu low-power` | The integrated graphics. |
 | `stuck S` | Give up when no frame came for S seconds (default 60; 240 more before the first frame). |
+| `render_scale`, `anisotropic_filtering`, `anti_aliasing`, `sharpening`, `texture_detail` | The picture options, as `settings.toml` names them, to compare them (`--test-set sharpening=12`); every other setting stays at its default. |
 
 Options Breakdown reads (`src/common/game_info.cpp`):
 

@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cstdlib>
 #include <fstream>
 #include <mutex>
 #include <sstream>
@@ -34,13 +35,21 @@ Settings& Get() {
 }
 
 void Load() {
-    if (Testing()) return;  // breakdown-recomp patch: a test run keeps the defaults (test_mode.cpp)
     Settings& s = Get();
     toml::table t;
-    try {
-        t = toml::parse_file(File().string());
-    } catch (...) {
-        return;
+    if (Testing()) {
+        // breakdown-recomp patch: a test run keeps the defaults (test_mode.cpp), but for the picture options its file
+        // sets, to compare them
+        for (const char* key : {"render_scale", "anisotropic_filtering", "anti_aliasing", "sharpening", "texture_detail"}) {
+            std::string v = TestOption(key);
+            if (!v.empty()) t.insert(key, int64_t(std::strtoll(v.c_str(), nullptr, 10)));
+        }
+    } else {
+        try {
+            t = toml::parse_file(File().string());
+        } catch (...) {
+            return;
+        }
     }
     std::string mode = t["display_mode"].value_or(std::string(kModes[uint32_t(s.display_mode)]));
     for (uint32_t i = 0; i < 3; i++)
@@ -61,6 +70,8 @@ void Load() {
     s.diagnostics_log = t["diagnostics_log"].value_or(s.diagnostics_log);
     s.vblank_sync = std::min(t["vblank_sync"].value_or(s.vblank_sync), 1u);
     s.anti_aliasing = std::min(t["anti_aliasing"].value_or(s.anti_aliasing), 1u);
+    s.sharpen = std::min(t["sharpening"].value_or(s.sharpen), 20u);
+    s.texture_detail = std::min(t["texture_detail"].value_or(s.texture_detail), 15u);
     s.refresh_hz = std::min(t["refresh_rate"].value_or(s.refresh_hz), 1000u);
     s.aspect_ratio = std::min(t["aspect_ratio"].value_or(s.aspect_ratio), kAspectFill);
     for (const Option& o : kGame.options) {
@@ -91,6 +102,8 @@ toml::table Table() {
                   {"diagnostics_log", s.diagnostics_log},
                   {"vblank_sync", int64_t(s.vblank_sync)},
                   {"anti_aliasing", int64_t(s.anti_aliasing)},
+                  {"sharpening", int64_t(s.sharpen)},
+                  {"texture_detail", int64_t(s.texture_detail)},
                   {"refresh_rate", int64_t(s.refresh_hz)},
                   {"aspect_ratio", int64_t(s.aspect_ratio)}};
     for (const Option& o : kGame.options) {

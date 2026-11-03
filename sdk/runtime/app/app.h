@@ -42,6 +42,8 @@ struct Settings {
     uint32_t aspect_ratio = kAspect43;    // the picture: kAspect43, kAspectWide (a wider view in the display's shape,
                                           // WideView), kAspect169 or kAspectFill (the 4:3 picture stretched; they
                                           // also tell the title it is on a widescreen TV)
+    uint32_t sharpen = 0;            // RCAS on the finished frame, 0 off .. 20 the most
+    uint32_t texture_detail = 0;     // mip LOD bias toward sharper levels, in tenths: 0 as the game .. 15
 };
 inline constexpr uint32_t kMaxRenderScale = 4;
 // breakdown-recomp patch: the PC settings menu (overlay.cpp) is open: the title gets no pad input
