@@ -217,3 +217,13 @@ as LOAD GAME are skipped by the game; the mouse then stops trying). Nothing is s
 Not pointed at yet (keyboard, wheel and right click work there): Load Game, the pause menu's inventory, options and
 confirmations, Gallery and Music Player. Harness test: `MENUPTR="frame:x,y[,L|R] ..."` moves the pointer (game
 coordinates) and clicks at those frames.
+
+## Keyboard and mouse button prompts
+
+With no controller plugged in, the A and B prompt icons in the front end and the pause menu are redrawn as the key
+bound to A and B in F1 > Controls (Enter and Backspace by default), or a mouse with the bound button lit when only a
+mouse button is bound. They change back to the Xbox buttons a quarter second after a controller is plugged in.
+src/game/prompt_icons.cpp draws them with GDI at 8x the console texture (64x32 DXT5, A left, B right; keys
+0x8e7a4ccba9f7a60b front end, 0xd58f79063ede2223 pause) and hands them to the renderer through
+gpu::texturedumper::Provide, an SDK patch that works with or without a texture pack. Other prompts (X, Y, triggers in
+play) are not changed yet.

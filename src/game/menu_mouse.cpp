@@ -203,7 +203,10 @@ void TestPointer() {
 bool MenuPointer() { return NowMs() - g_menu_seen.load() < 250; }
 
 // pad 1 (keyboard_pad.cpp): the title's START
+void PromptPad(int port, bool connected);  // prompt_icons.cpp
+
 void MenuPointerPad(int port, input::Pad& pad) {
+    PromptPad(port, pad.connected);  // before the keyboard marks the port connected
 #ifdef MENU_MOUSE_TEST
     TestPointer();
 #endif

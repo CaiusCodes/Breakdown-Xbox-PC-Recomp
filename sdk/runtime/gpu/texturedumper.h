@@ -45,4 +45,9 @@ void Dump(uint64_t key, const TextureDesc& d, const uint8_t* guest, const uint32
 // None: replacement off, no pack image for key, or its file did not load
 Lookup Take(uint64_t key, Image& out);
 
+// breakdown-recomp patch: images the title makes at run time, drawn in place of the texture with that key as a pack
+// image would be, whether or not the pack is on (any thread). Withdraw goes back to the console's texture.
+void Provide(uint64_t key, Image img);
+void Withdraw(uint64_t key);
+
 }  // namespace gpu::texturedumper

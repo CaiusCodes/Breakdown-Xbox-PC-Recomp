@@ -11,6 +11,7 @@
 #include <wrl/client.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
@@ -76,6 +77,10 @@ struct Pack {
     std::unordered_set<uint64_t> asked;
     std::unordered_map<uint64_t, std::optional<Image>> loaded;  // empty: the file did not load
     std::unordered_set<uint64_t> dumped;
+    // breakdown-recomp patch: Provide's images; changed is taken by Update, count read without the lock
+    std::unordered_map<uint64_t, Image> builtin;
+    std::atomic<bool> builtin_changed{false};
+    std::atomic<size_t> builtin_count{0};
 };
 
 Pack g;
@@ -545,13 +550,14 @@ bool UpdatePackFiles() {
 bool Update() {
     bool changed = LatchSettings();
     bool reloaded = g.set.replacing && UpdatePackFiles();
-    if (changed || reloaded) g.generation++;
-    return reloaded;
+    bool built = g.builtin_changed.exchange(false);  // breakdown-recomp patch
+    if (changed || reloaded || built) g.generation++;
+    return reloaded || built;
 }
 
 uint32_t Generation() { return g.generation; }
 
-bool Replacing() { return g.set.replacing && !g.files.empty(); }
+bool Replacing() { return (g.set.replacing && !g.files.empty()) || g.builtin_count > 0; }  // breakdown-recomp patch
 
 uint64_t Key(const TextureDesc& d, const FormatInfo& fi, const uint8_t* guest, const uint32_t* palette) {
     if (!Replacing() && !g.set.dumping) return 0;
@@ -581,6 +587,14 @@ void Dump(uint64_t key, const TextureDesc& d, const uint8_t* guest, const uint32
 }
 
 Lookup Take(uint64_t key, Image& out) {
+    if (g.builtin_count > 0) {  // breakdown-recomp patch: the title's own image first, kept for the next ask
+        std::lock_guard l(g.lock);
+        auto it = g.builtin.find(key);
+        if (it != g.builtin.end()) {
+            out = it->second;
+            return Lookup::Ready;
+        }
+    }
     auto file = g.files.find(key);
     if (!g.set.replacing || file == g.files.end()) return Lookup::None;
     uint32_t revision = 0;
@@ -598,6 +612,21 @@ Lookup Take(uint64_t key, Image& out) {
     }
     Post([key, path = file->second, revision] { Load(key, path, revision); });
     return Lookup::Loading;
+}
+
+// breakdown-recomp patch
+void Provide(uint64_t key, Image img) {
+    std::lock_guard l(g.lock);
+    g.builtin[key] = std::move(img);
+    g.builtin_count = g.builtin.size();
+    g.builtin_changed = true;
+}
+
+void Withdraw(uint64_t key) {
+    std::lock_guard l(g.lock);
+    if (!g.builtin.erase(key)) return;
+    g.builtin_count = g.builtin.size();
+    g.builtin_changed = true;
 }
 
 }  // namespace gpu::texturedumper
