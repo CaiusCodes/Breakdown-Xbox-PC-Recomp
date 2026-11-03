@@ -936,6 +936,9 @@ bool RunSetup(const gameimport::Profile& profile, GameFiles& game, bool have_gam
     wc.lpfnWndProc = WndProc;
     wc.hInstance = inst;
     wc.hIcon = LoadIconW(inst, MAKEINTRESOURCEW(1));
+    // breakdown-recomp patch: the title bar takes the icon's own small image, not the large one shrunk
+    wc.hIconSm = static_cast<HICON>(LoadImageW(inst, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON),
+                                                GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR));
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
     std::wstring cls = std::wstring(kGame.name) + L"Setup";
     wc.lpszClassName = cls.c_str();

@@ -660,6 +660,9 @@ HWND OpenWindow() {
     wc.lpfnWndProc = WndProc;
     wc.hInstance = inst;
     wc.hIcon = LoadIconW(inst, MAKEINTRESOURCEW(1));
+    // breakdown-recomp patch: the title bar takes the icon's own small image, not the large one shrunk
+    wc.hIconSm = static_cast<HICON>(LoadImageW(inst, MAKEINTRESOURCEW(1), IMAGE_ICON, GetSystemMetrics(SM_CXSMICON),
+                                                GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR));
     wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));  // IDC_ARROW
     std::wstring class_name = std::wstring(kGame.name) + L"GameCode";
     wc.lpszClassName = class_name.c_str();
