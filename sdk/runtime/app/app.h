@@ -202,5 +202,8 @@ extern const GameInfo kGame;
 
 // sleeps out the rest of the frame for the fps cap
 void Pace();
+// breakdown-recomp patch: a title that paces itself faster than the fps cap (Breakdown's 120 and 144 fps play) lifts the
+// cap to its own rate while it does; 0 when it does not
+void SetTitleFps(uint32_t fps);
 
 }  // namespace app

@@ -215,6 +215,9 @@ X86_FUNC(sub_0019D180) {
     const bool main_loop = kernel::R32(ctx.esp) == breakdown::kMainLoopReturn;
     __imp__sub_0019D180(ctx, base);
     if (!main_loop) return;
+#ifdef _WIN32
+    app::SetTitleFps(breakdown::Fast() ? breakdown::Fps() : 0);  // the F1 frame-rate limit (60 by default) must not hold it
+#endif
     uint32_t interval = kernel::R32(breakdown::kInterval);
     if (!(interval > ctx.esi || kernel::R32(breakdown::kSkipFlag) == 0x80000000u)) return;
     if (breakdown::Fast()) {  // sleep out the frame, then let the game's check of the blank count pass

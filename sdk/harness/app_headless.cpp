@@ -78,6 +78,7 @@ std::recursive_mutex& UiLock() {
 }
 
 void Pace() {}
+void SetTitleFps(uint32_t) {}
 bool MenuOpen() { return false; }  // breakdown-recomp patch
 bool WaitDisplayVBlank() { return false; }
 double DisplayHz() { return 0; }

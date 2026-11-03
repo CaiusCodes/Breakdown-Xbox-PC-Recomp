@@ -353,7 +353,8 @@ void Menu() {
                                  {{"Off", 0}, {"Display refresh rate", kFpsCapRefresh}, {"30", 30}, {"60", 60},
                                   {"120", 120}, {"144", 144}}))
                 Changed();
-            ImGui::TextDisabled("The game keeps its own speed at any frame rate; the limit only caps it. F2 shows the FPS counter.");
+            ImGui::TextDisabled("The game keeps its own speed at any frame rate; the limit only caps it (a game frame rate above it "
+                               "lifts it). F2 shows the FPS counter.");
         }
         if (ImGui::CollapsingHeader("Rendering", ImGuiTreeNodeFlags_DefaultOpen)) {
             std::vector<std::pair<std::string, uint32_t>> scales{{"Auto (output resolution)", 0}};
