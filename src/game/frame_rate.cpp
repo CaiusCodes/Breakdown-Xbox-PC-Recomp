@@ -27,6 +27,7 @@ bool g_frame_rate_60 = false;
 extern bool g_completion_100;  // src/game/unlocks.cpp
 extern bool g_skip_intro;      // src/game/intro_skip.cpp
 extern bool g_hud_edges;       // src/game/widescreen.cpp
+extern bool g_infinite_health;  // src/game/cheats.cpp
 
 void MouseMenu();
 
@@ -84,6 +85,13 @@ void GameMenu() {
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
         ImGui::TextWrapped("From the next start: straight to the title screen, without the Namco and Dolby logos or the "
                            "opening movie.");
+        ImGui::PopStyleColor();
+    }
+    if (ImGui::CollapsingHeader("Cheats")) {
+        if (ImGui::Checkbox("Infinite health", &g_infinite_health)) app::Save();
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::TextWrapped("Hits never lower your health; it stays where it is now. Healing and the enemies work as "
+                           "usual. Takes effect at once.");
         ImGui::PopStyleColor();
     }
 #endif

@@ -16,6 +16,7 @@ extern bool g_mouse_invert_y;
 extern bool g_completion_100;
 extern bool g_skip_intro;
 extern bool g_hud_edges;
+extern bool g_infinite_health;
 }
 
 namespace {
@@ -58,7 +59,8 @@ const app::GameInfo app::kGame = {
                 {"mouse_invert_y", &breakdown::g_mouse_invert_y, nullptr},
                 {"hud_edges", &breakdown::g_hud_edges, nullptr},  // widescreen HUD at the edges (src/game/widescreen.cpp)
                 {"completion_100", &breakdown::g_completion_100, nullptr},  // Extras all open (src/game/unlocks.cpp)
-                {"skip_intro", &breakdown::g_skip_intro, nullptr}},  // start at the title (src/game/intro_skip.cpp)
+                {"skip_intro", &breakdown::g_skip_intro, nullptr},  // start at the title (src/game/intro_skip.cpp)
+                {"infinite_health", &breakdown::g_infinite_health, nullptr}},  // cheat (src/game/cheats.cpp)
     .load = breakdown::LoadBindings,      // [bindings]: keys and mouse buttons (src/common/keyboard_pad.cpp)
     .save = breakdown::SaveBindings,      // writes them back
     .init = nullptr,                      // after the settings load, before the window and boot
@@ -79,7 +81,9 @@ const app::GameInfo app::kGame = {
                 L"Opens everything in Extras, as after the ending. Your saves are not changed.",
                 &breakdown::g_completion_100},
                {L"Skip the intro videos", L"Starts at the title screen: no Namco or Dolby logo and no opening movie.",
-                &breakdown::g_skip_intro}},
+                &breakdown::g_skip_intro},
+               {L"Infinite health", L"A cheat: hits never lower your health. Switch it off any time in the settings (F1).",
+                &breakdown::g_infinite_health}},
     .controls = L"Mouse look \u00b7 WASD move \u00b7 Left and right click attack \u00b7 Space jump \u00b7 "
                 L"Shift guard \u00b7 C crouch \u00b7 E access \u00b7 Q change weapon \u00b7 G grenade \u00b7 "
                 L"Middle click lock-on \u00b7 Esc pause",

@@ -66,7 +66,7 @@ constexpr COLORREF kButtonLine = RGB(74, 49, 51);
 constexpr COLORREF kBoxOff = RGB(90, 58, 60);
 
 constexpr UINT kInspected = WM_APP + 10, kImported = WM_APP + 11, kBuilt = WM_APP + 12;
-constexpr int kWidth = 660, kHeight = 770;  // client, at 96 DPI; the Game tab with seven extras needs it all
+constexpr int kWidth = 660, kHeight = 770;  // client, at 96 DPI; the Game tab with seven extras rows needs it all
 
 enum class Tab { Game, Prepare, Play };
 enum class Step { Idle, Checking, Importing, Building, Ready };
@@ -291,10 +291,18 @@ bool CanPlay() {
 
 // ---- the tabs ----
 
+// the extras box's rows: fullscreen and the shortcut, the game's extras (two to a row where marked half), the compiler
+int ExtraRows() {
+    int rows = 2;
+    for (size_t i = 0; i < kGame.extras.size(); i++, rows++)
+        if (kGame.extras[i].half && i + 1 < kGame.extras.size()) i++;
+    return rows;
+}
+
 void PaintGame(HDC dc, int x, int y, int right) {
     std::wstring name = Wide(g->profile->name);
     // the heading gives its room to the extras when there are more than six rows (the tab names the page anyway)
-    if (3 + kGame.extras.size() <= 6) {
+    if (ExtraRows() <= 6) {
         Text(dc, {x, y, right, y + S(30)}, L"Set up your game", g->fonts.heading, kBone);
         y += S(42);
     }
@@ -358,21 +366,29 @@ void PaintGame(HDC dc, int x, int y, int right) {
 
     Label(dc, x, y, right, L"Optional extras · applied when you press Play");
     top = y;
-    // one line of detail under each: a tighter pitch than the game box so six rows fit above the footer
+    // one line of detail under each: a tighter pitch than the game box so seven rows fit above the footer; the
+    // setup's own two share the first row, and a game extra marked half shares its row with the next
     const int row = S(42);
-    int rows = 3 + int(kGame.extras.size());
-    h = S(16) + rows * row - S(4);
+    h = S(16) + ExtraRows() * row - S(4);
     Box(dc, {x, top, right, top + h}, kCard, kLineHi);
     cy = top + S(14);
-    Check(dc, kExtraFullscreen, in, cy, inr, g->fullscreen, L"Start in fullscreen",
-          L"Borderless on your main display. Switch any time in the settings (F1).", can);
-    cy += row;
-    Check(dc, kExtraShortcut, in, cy, inr, g->shortcut, L"Create a desktop shortcut",
-          L"A " + name + L" icon on your desktop that starts this copy.", can);
+    const int cgap = S(24), mid = in + (inr - in - cgap) / 2;
+    Check(dc, kExtraFullscreen, in, cy, mid, g->fullscreen, L"Start in fullscreen",
+          L"Borderless, on your main display.", can);
+    Check(dc, kExtraShortcut, mid + cgap, cy, inr, g->shortcut, L"Create a desktop shortcut",
+          L"An icon that starts this copy.", can);
     cy += row;
     for (size_t i = 0; i < kGame.extras.size(); i++) {
-        Check(dc, int(kExtraGame + int(i)), in, cy, inr, g->game_extras[i], kGame.extras[i].label,
-              kGame.extras[i].detail ? kGame.extras[i].detail : L"", can);
+        const auto& e = kGame.extras[i];
+        bool left = e.half && i + 1 < kGame.extras.size();
+        Check(dc, int(kExtraGame + int(i)), in, cy, left ? mid : inr, g->game_extras[i], e.label,
+              e.detail ? e.detail : L"", can);
+        if (left) {
+            i++;
+            const auto& r = kGame.extras[i];
+            Check(dc, int(kExtraGame + int(i)), mid + cgap, cy, inr, g->game_extras[i], r.label,
+                  r.detail ? r.detail : L"", can);
+        }
         cy += row;
     }
     std::wstring freed =

@@ -172,6 +172,7 @@ struct GameInfo {
         const wchar_t* label;
         const wchar_t* detail;
         bool* flag;
+        bool half = false;  // shares its row with the next extra (a short detail that fits half the width)
     };
     std::vector<Extra> extras = {};
     const wchar_t* controls = nullptr;

@@ -1,0 +1,127 @@
+// Infinite health: the setup's and the F1 menu's cheat; off by default.
+//
+// Every change to a character's health goes through script natives: 0x97710 and 0x97760 for the character whose
+// script is running (0x2A9800, set around each character's script by 0x4E5F5 and read through 0x49620), 0x7C250 and
+// 0x7C2A0 for the character a script object belongs to, 0x7CF70 and 0x7CFC0 for one named by id. Each adds the amount
+// to the character's status block at +0x5AAC (health at +4, its most at +8): 0x48D50 clamps it, 0x48DA0 also plays
+// the pain voice and marks the hit. For an amount of zero or less, each first asks 0x50390 whether the character can
+// be hurt at all, and skips the change when it cannot: the status block's flags (+0x2A bits 0 and 2, which scripts
+// set and clear around scenes) or the character's +0x170 bit 2. With the cheat on, that check answers "cannot be
+// hurt" for the player's character, so nothing lowers the player's health. Healing, and every other character, work
+// as before. The player's character is the one of the entity the player controls: 0x3A160 keeps the entity without
+// the AI flag (+0x154 bit 1) at 0x2A92D0, and 0x3AE70 maps a human entity (type 0x3E8 at +0x3C) to its character
+// (index +0x142 into the pool at 0x2A97A0, 0x4FF20).
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+
+#include "core/log.h"
+#include "kernel/kernel.h"
+#include "xdk/hle.h"
+
+#if !defined(_WIN32) && __has_include("harness.h")
+#include <algorithm>
+#include <functional>
+#include <vector>
+#include "harness.h"
+#define BD_CHEATS_HARNESS 1
+#endif
+
+namespace breakdown {
+
+// settings.toml: infinite_health; off by default
+bool g_infinite_health = false;
+
+namespace {
+
+constexpr uint32_t kPlayerEntity = 0x2A92D0;  // the entity the player controls
+constexpr uint32_t kCharacters = 0x2A97A0;    // the characters' pool: count +2, size +8, first at [[+0x14]]
+constexpr uint32_t kStatus = 0x5AAC;          // a character's status block
+constexpr uint32_t kHealth = kStatus + 4;     // float
+constexpr uint32_t kMost = kStatus + 8;       // float
+
+// the player's character, as 0x3AE70 finds it for the player's entity; 0 when there is none
+uint32_t PlayerCharacter() {
+    uint32_t ent = kernel::R32(kPlayerEntity);
+    if (!ent || kernel::R16(ent + 0x3C) != 0x3E8) return 0;
+    int index = int16_t(kernel::R16(ent + 0x142));
+    if (index < 0 || int16_t(kernel::R16(kCharacters + 2)) <= 0) return 0;
+    return kernel::R32(kernel::R32(kCharacters + 0x14)) + kernel::R32(kCharacters + 8) * uint32_t(index);
+}
+
+bool On() {
+#if !defined(_WIN32)
+    static const bool env = std::getenv("BD_GOD") != nullptr;  // harness
+    return env || g_infinite_health;
+#else
+    return g_infinite_health;
+#endif
+}
+
+#ifdef BD_CHEATS_HARNESS
+constexpr uint32_t kSelf = 0x2A9800;  // the character whose script is running
+
+float F32(uint32_t va) {
+    uint32_t u = kernel::R32(va);
+    float f;
+    std::memcpy(&f, &u, 4);
+    return f;
+}
+
+// BD_HURT=f1,f2,...: at the first player update from each of those frames the player takes 40 damage through the
+// scripts' own native (0x97760), and the health before and after is logged; with BD_GOD=1 it stays where it was
+bool HurtDue(long frame) {
+    static std::vector<long> due = [] {
+        std::vector<long> v;
+        if (const char* list = std::getenv("BD_HURT"))
+            for (const char* p = list; *p;) {
+                char* end = nullptr;
+                long f = std::strtol(p, &end, 10);
+                if (end == p) break;
+                v.push_back(f);
+                p = *end ? end + 1 : end;
+            }
+        std::sort(v.begin(), v.end(), std::greater<long>());  // the next one last
+        return v;
+    }();
+    if (due.empty() || frame < due.back()) return false;
+    while (!due.empty() && frame >= due.back()) due.pop_back();
+    return true;
+}
+#endif
+
+}  // namespace
+}  // namespace breakdown
+
+// (character) -> 1 if it cannot be hurt now
+X86_EXTERN_FUNC(__imp__sub_00050390);
+X86_FUNC(sub_00050390) {
+    uint32_t ch = kernel::R32(ctx.esp + 4);
+    if (ch && breakdown::On() && ch == breakdown::PlayerCharacter()) {
+        static int logged = 0;
+        if (logged++ < 4) LOGR("breakdown: infinite health: a hit on the player left out");
+        kernel::Return(ctx, 1, 0);
+        return;
+    }
+    __imp__sub_00050390(ctx, base);
+}
+
+#ifdef BD_CHEATS_HARNESS
+// (character): its update, once a frame for each character
+X86_EXTERN_FUNC(__imp__sub_0005B190);
+X86_FUNC(sub_0005B190) {
+    uint32_t ch = kernel::R32(ctx.esp + 4);
+    __imp__sub_0005B190(ctx, base);
+    long frame = long(harness::g_frames.load());
+    if (!ch || ch != breakdown::PlayerCharacter() || !breakdown::HurtDue(frame)) return;
+    float before = breakdown::F32(ch + breakdown::kHealth);
+    // the native hurts the character whose script runs: the player's, for this call
+    uint32_t self = kernel::R32(breakdown::kSelf);
+    kernel::W32(breakdown::kSelf, ch);
+    kernel::CallGuest(ctx, 0x97760, {uint32_t(-40)});  // puts the registers back
+    kernel::W32(breakdown::kSelf, self);
+    LOGR("breakdown: hurt test frame %ld: player health %g -> %g of %g (infinite health %s)", frame, before,
+         breakdown::F32(ch + breakdown::kHealth), breakdown::F32(ch + breakdown::kMost),
+         breakdown::On() ? "on" : "off");
+}
+#endif

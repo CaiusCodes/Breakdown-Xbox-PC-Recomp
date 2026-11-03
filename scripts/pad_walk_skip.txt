@@ -1,0 +1,9 @@
+# pad_walk.txt with the intro videos skipped (BD_SKIP_INTRO=1): 630 frames earlier
+270 START 6
+770 START 6
+870 START 6
+1070 A 6
+1220 A 6
+1370 A 6
+1520 A 6
+8170 LS 90
