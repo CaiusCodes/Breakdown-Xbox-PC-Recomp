@@ -212,14 +212,17 @@ constexpr DXGI_FORMAT kDepthFormat = DXGI_FORMAT_D32_FLOAT_S8X24_UINT;
 constexpr DXGI_FORMAT kDepthRead = DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS;
 constexpr float kDepthFar = 0;
 
+// breakdown-recomp patch: uvrect, the part of the source read (x, y, w, h)
 const char* kDepthHlsl = R"(
 Texture2D<float> img : register(t0);
 SamplerState ps : register(s1);
+cbuffer B : register(b1) { float4 uvrect; };
 struct O { float4 p : SV_Position; float2 uv : TEXCOORD0; };
 O vs(uint id : SV_VertexID) {
     O o;
-    o.uv = float2((id << 1) & 2, id & 2);
-    o.p = float4(o.uv * float2(2, -2) + float2(-1, 1), 0, 1);
+    float2 t = float2((id << 1) & 2, id & 2);
+    o.uv = uvrect.xy + t * uvrect.zw;
+    o.p = float4(t * float2(2, -2) + float2(-1, 1), 0, 1);
     return o;
 }
 float psmain(O i) : SV_Depth { return img.SampleLevel(ps, i.uv, 0); }
@@ -606,7 +609,7 @@ private:
     // Draw, in call order, each callee right after its caller
     bool DepthCopy(const State& s);
     ID3D12PipelineState* EnsureDepthCopyPipeline();
-    void DrawDepthCopy(Target& src, Target& dst, ID3D12PipelineState* pso);
+    void DrawDepthCopy(Target& src, Target& dst, ID3D12PipelineState* pso, const float uvrect[4]);
     bool AssembleDraw(const State& s, uint32_t prim, uint32_t start, uint32_t count, const uint8_t* indices,
                       Assembled& a);
     bool BindTargets(const State& s);
@@ -1352,8 +1355,8 @@ ID3D12PipelineState* D3D12Backend::EnsureDepthCopyPipeline() {
     return pso.Get();
 }
 
-// src's depth drawn into dst's depth buffer
-void D3D12Backend::DrawDepthCopy(Target& src, Target& dst, ID3D12PipelineState* pso) {
+// src's depth drawn into dst's depth buffer; uvrect: the part of src (x, y, w, h)
+void D3D12Backend::DrawDepthCopy(Target& src, Target& dst, ID3D12PipelineState* pso, const float uvrect[4]) {
     if (cap_) fprintf(cap_, "%04u depth copy %08X to %08X\n", cap_i_++, src.data, dst.data);
     Transition(src.res.Get(), src.state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
     Transition(dst.res.Get(), dst.state, D3D12_RESOURCE_STATE_DEPTH_WRITE);
@@ -1368,6 +1371,7 @@ void D3D12Backend::DrawDepthCopy(Target& src, Target& dst, ID3D12PipelineState* 
     sv.Texture2D.MipLevels = 1;
     dev_->CreateShaderResourceView(src.res.Get(), &sv, Cpu(srv_heap_.Get(), slot, srv_inc_));
     Alloc cb = Upload(256, 256);
+    std::memcpy(cb.cpu, uvrect, 4 * sizeof(float));
     DrawFullScreen(pso, cb.gpu, slot);
     dst.drawn = true;
     bound_rt_ = bound_ds_ = nullptr;
@@ -1384,13 +1388,34 @@ bool D3D12Backend::DepthCopy(const State& s) {
     uint32_t gh;
     SurfaceSize(s.rt, gw, gh);
     auto di = targets_.find(SizedTargetKey(mem::VirtualFromPhysical(s.rt.data), true, gw, gh));
+    if (di == targets_.end()) return false;
     auto si = targets_.find(SizedTargetKey(d.data, true, d.width, d.height));
-    if (di == targets_.end() || si == targets_.end() || di == si) return false;
+    float uvrect[4] = {0, 0, 1, 1};
+    // breakdown-recomp patch: a texture over some of a depth buffer's rows reads that buffer from its first row.
+    // Breakdown's glow filter draws the 640x448 middle of its 640x480 depth buffer into a 256x128 colour target, then
+    // tests the light glows against that memory as a depth buffer; without the copy they showed through walls.
+    if (si == targets_.end()) {
+        for (auto it = targets_.begin(); it != targets_.end(); ++it) {
+            const Target& c = it->second;
+            uint32_t pitch = c.gw * 4;
+            if (!c.depth || c.gw != d.width || !pitch || d.data <= c.data || d.data >= c.data + c.bytes ||
+                (d.data - c.data) % pitch) {
+                continue;
+            }
+            uint32_t row = (d.data - c.data) / pitch;
+            if (row + d.height > c.gh) continue;
+            si = it;
+            uvrect[1] = float(row) / float(c.gh);
+            uvrect[3] = float(d.height) / float(c.gh);
+            break;
+        }
+    }
+    if (si == targets_.end() || di == si) return false;
     Target& dst = di->second;
     Target& src = si->second;
     ID3D12PipelineState* pso = EnsureDepthCopyPipeline();
     if (!pso) return false;
-    DrawDepthCopy(src, dst, pso);
+    DrawDepthCopy(src, dst, pso, uvrect);
     return true;
 }
 

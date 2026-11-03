@@ -629,6 +629,11 @@ HLE_STDCALL(D3DDevice_SetRenderTarget, 2) {
     uint32_t w, h;
     gpu::SurfaceSize(g_state.rt, w, h);
     g_state.viewport = {0, 0, w, h, 0.0f, 1.0f};
+    // breakdown-recomp patch: and the scissors with it: the library sets that viewport through SetViewport (5659:
+    // 0x1BFA10 calls 0x1BDF90 with the whole-target viewport at 0x1CBEA0), which ends with SetScissors(0). Breakdown
+    // sets a scissor of rows 16 to 464 on the back buffer; kept, it cut the top 16 rows off its 256x256 glow texture,
+    // which the glow pass stretches over the screen's top 28 rows: a band across the top of every 3D scene.
+    g_state.scissor_count = 0;
     UpdateViewportConstants();
     return 0;
 }
