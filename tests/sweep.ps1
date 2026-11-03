@@ -15,6 +15,8 @@ param(
     [string]$Gpu = ""
 )
 $ErrorActionPreference = "Stop"
+# -File hands "-Areas a,b" over as one string: split it
+$Areas = @($Areas | ForEach-Object { $_ -split "," } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 $Exe = (Resolve-Path $Exe).Path
 $Test = (Resolve-Path $Test).Path
 $res = Join-Path (Split-Path $Exe) "resources"
