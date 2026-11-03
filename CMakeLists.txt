@@ -44,6 +44,30 @@ endif()
 # breakdown-recomp: target must match library = "Breakdown.dll" in game.toml, and main.toml pulls in breakdown.toml
 add_xbe_image(Breakdown default.xbe main.toml ${GAME_PARTITIONS} game)
 
+# breakdown-recomp: the version the installer's header shows (git describe: v0.4 on the tag, v0.4+3 (abc1234) three
+# commits after it). Written into a header of its own only when it changes, so a new commit rebuilds game_info.cpp
+# alone, never the game code.
+set(BREAKDOWN_VERSION "")
+find_package(Git QUIET)
+if(GIT_FOUND)
+    execute_process(COMMAND ${GIT_EXECUTABLE} describe --tags --match "v*" WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+                    OUTPUT_VARIABLE BREAKDOWN_VERSION OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET RESULT_VARIABLE GIT_RC)
+    if(GIT_RC EQUAL 0)
+        string(REGEX REPLACE "^(v[^-]+)-([0-9]+)-g([0-9a-f]+)$" "\\1+\\2 (\\3)" BREAKDOWN_VERSION "${BREAKDOWN_VERSION}")
+    else()
+        execute_process(COMMAND ${GIT_EXECUTABLE} rev-parse --short HEAD WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
+                        OUTPUT_VARIABLE BREAKDOWN_VERSION OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET RESULT_VARIABLE GIT_RC)
+        if(GIT_RC EQUAL 0)
+            set(BREAKDOWN_VERSION "build ${BREAKDOWN_VERSION}")
+        else()
+            set(BREAKDOWN_VERSION "")
+        endif()
+    endif()
+endif()
+configure_file(src/common/version.h.in ${CMAKE_CURRENT_BINARY_DIR}/version/breakdown_version.h @ONLY)
+set_source_files_properties(src/common/game_info.cpp PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_CURRENT_BINARY_DIR}/version)
+message(STATUS "Breakdown version: ${BREAKDOWN_VERSION}")
+
 # breakdown-recomp: the icon (res/breakdown.rc), with llvm-rc beside clang or rc.exe through CMake's RC support; a build
 # without a resource compiler still works, without the icon
 include(CheckLanguage)

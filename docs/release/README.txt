@@ -19,6 +19,7 @@ First start
    minute; this happens once). Then the Play tab shows your setup and the controls: press Play.
 
 Later starts go straight into the game. After an update the setup window opens once more to rebuild the game code.
+To change the setup's extras later, hold Shift while starting Breakdown.exe (or start it with --setup).
 
 Picture and smoothness
 ----------------------

@@ -4,7 +4,8 @@
 //   Prepare: on Play, the game is copied into resources\game, its code is built for this PC (game_code.cpp) and the
 //         extras are applied.
 //   Play: what was set up and the controls; Play starts the game.
-// It also opens when only the game code is out of date (an update): the Game tab then shows the imported copy. The
+// It also opens when only the game code is out of date (an update): the Game tab then shows the imported copy. Holding
+// Shift while the game starts, or --setup, opens it once more on a set-up game to change the extras. The
 // player's own files are only read. Nothing is searched beyond the folder of the executable and the folder above it.
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -350,8 +351,11 @@ void PaintGame(HDC dc, int x, int y, int right) {
     int cy = top + S(14);
     bool imported = g->source == Source::Imported;
     bool can = !Busy() && g->step != Step::Ready;
+    // the extras can change once it is all done as well: Play applies them again (the setup opened a second time)
+    bool can_extras = !Busy();
     Text(dc, {in, cy, inr, cy + S(20)},
-         imported ? L"Your game is imported. Press Play to finish preparing it for this PC."
+         imported && g->step == Step::Ready ? L"Your game is set up. Change the extras below, then press Play."
+         : imported ? L"Your game is imported. Press Play to finish preparing it for this PC."
                   : L"Select your " + name + L" disc image or extracted game folder",
          g->fonts.body, kBone);
     cy += S(30);
@@ -410,20 +414,20 @@ void PaintGame(HDC dc, int x, int y, int right) {
     cy = top + S(14);
     const int cgap = S(24), mid = in + (inr - in - cgap) / 2;
     Check(dc, kExtraFullscreen, in, cy, mid, g->fullscreen, L"Start in fullscreen",
-          L"Borderless, on your main display.", can);
+          L"Borderless, on your main display.", can_extras);
     Check(dc, kExtraShortcut, mid + cgap, cy, inr, g->shortcut, L"Create a desktop shortcut",
-          L"An icon that starts this copy.", can);
+          L"An icon that starts this copy.", can_extras);
     cy += row;
     for (size_t i = 0; i < kGame.extras.size(); i++) {
         bool left = kGame.extras[i].half && i + 1 < kGame.extras.size();
-        GameExtra(dc, i, in, cy, left ? mid : inr, can);
-        if (left) GameExtra(dc, ++i, mid + cgap, cy, inr, can);
+        GameExtra(dc, i, in, cy, left ? mid : inr, can_extras);
+        if (left) GameExtra(dc, ++i, mid + cgap, cy, inr, can_extras);
         cy += row;
     }
     std::wstring freed =
         g->compiler_bytes ? L"Frees about " + Megabytes(g->compiler_bytes) + L" once the game is built. " : L"";
     Check(dc, kExtraDelete, in, cy, inr, g->delete_compiler, L"Delete the compiler afterwards",
-          freed + L"An update brings it back.", (can || g->step == Step::Ready) && g->compiler_bytes);
+          freed + L"An update brings it back.", can_extras && g->compiler_bytes);
 }
 
 void PaintPrepare(HDC dc, int x, int y, int right) {
@@ -518,7 +522,9 @@ void Paint(HDC dc, const RECT& client) {
     if (g->icon) DrawIconEx(dc, x, S(26), g->icon, S(42), S(42), 0, nullptr, DI_NORMAL);
     int tx = x + S(56);
     Text(dc, {tx, S(20), right, S(58)}, Upper(Wide(g->profile->name)), g->fonts.title, kSteel, DT_LEFT, 22);
-    Text(dc, {tx, S(56), right, S(74)}, L"XBOX PC PORT  ·  SETUP", g->fonts.mono, kBloodHi, DT_LEFT, 14);
+    std::wstring what = L"XBOX PC PORT  ·  SETUP";
+    if (kGame.version) what += L"  ·  " + std::wstring(kGame.version);
+    Text(dc, {tx, S(56), right, S(74)}, what, g->fonts.mono, kBloodHi, DT_LEFT, 14);
 
     // the tabs: Game any time it is not working, the others once there is something on them
     int ty = S(96), th = S(36);
@@ -753,7 +759,7 @@ void Close() {
 void Toggle(int id) {
     if (Busy()) return;
     if (id == kExtraDelete) g->delete_compiler = !g->delete_compiler;
-    if (g->step == Step::Ready) return;  // the rest were applied
+    // once ready they can still change: Play applies them again
     if (id == kExtraFullscreen) g->fullscreen = !g->fullscreen;
     else if (id == kExtraShortcut) g->shortcut = !g->shortcut;
     else if (id >= kExtraGame && size_t(id - kExtraGame) < g->game_extras.size()) {
@@ -917,7 +923,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
 }  // namespace
 
-bool RunSetup(const gameimport::Profile& profile, GameFiles& game, bool have_game) {
+bool RunSetup(const gameimport::Profile& profile, GameFiles& game, bool have_game, bool ready) {
     State state;
     g = &state;
     state.profile = &profile;
@@ -925,6 +931,10 @@ bool RunSetup(const gameimport::Profile& profile, GameFiles& game, bool have_gam
     state.have_game = have_game;
     state.imported = gameimport::Imported(Paths().game, profile);
     state.source = state.imported ? Source::Imported : Source::None;
+    if (ready && state.imported && have_game) {
+        state.built = true;
+        state.step = Step::Ready;
+    }
     state.fullscreen = Get().display_mode != DisplayMode::Windowed;
     for (const auto& e : kGame.extras) state.game_extras.push_back(e.value ? *e.value : e.flag ? uint32_t(*e.flag) : 0);
     state.compiler_bytes = CompilerFolderBytes();
@@ -966,6 +976,8 @@ bool RunSetup(const gameimport::Profile& profile, GameFiles& game, bool have_gam
         std::vector<fs::path> found = gameimport::Candidates(ExeDir(), profile);
         LOGR("Setup: game not imported yet, %zu candidate(s) beside the executable", found.size());
         if (!found.empty()) Choose(found[0]);  // checked at once; the player can still pick another
+    } else if (state.step == Step::Ready) {
+        LOGR("Setup: opened again, the game is ready");
     } else {
         LOGR("Setup: the game code needs building");
     }

@@ -93,7 +93,8 @@ const Folders& Paths();
 struct GameFiles;
 // first-run setup (setup.cpp), an installer window: imports the game into Paths().game, finds it (FindGame) into game
 // unless have_game, builds the game code, applies the extras the player ticked; false when the player quit
-bool RunSetup(const gameimport::Profile& profile, GameFiles& game, bool have_game);
+// ready: imported and built, opened again by the player (Shift held at start, or --setup) to change the extras
+bool RunSetup(const gameimport::Profile& profile, GameFiles& game, bool have_game, bool ready = false);
 // the game in assets (game_files.cpp): its folder and this executable's xbe, from the extracted files or a disc
 // image (.iso), which it mounts as D:; false after telling the player what is missing
 struct GameFiles {
@@ -197,6 +198,7 @@ struct GameInfo {
     std::vector<Extra> extras = {};
     const wchar_t* controls = nullptr;
     const wchar_t* platform_line = nullptr;  // under the installer's buttons, e.g. the title ID
+    const wchar_t* version = nullptr;        // breakdown-recomp patch: the installer's header, e.g. v0.4
 };
 extern const GameInfo kGame;
 
