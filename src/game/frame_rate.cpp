@@ -25,6 +25,7 @@ namespace breakdown {
 // settings.toml: frame_rate_60; off by default, 30 fps as on the console (j's choice)
 bool g_frame_rate_60 = false;
 extern bool g_completion_100;  // src/game/unlocks.cpp
+extern bool g_skip_intro;      // src/game/intro_skip.cpp
 extern bool g_hud_edges;       // src/game/widescreen.cpp
 
 void MouseMenu();
@@ -78,6 +79,11 @@ void GameMenu() {
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
         ImGui::TextWrapped("Extras opens as after finishing the story: every gallery picture, every sound room track "
                            "and the bonus. Your saves are not changed; off shows your own progress again.");
+        ImGui::PopStyleColor();
+        if (ImGui::Checkbox("Skip the intro videos", &g_skip_intro)) app::Save();
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::TextWrapped("From the next start: straight to the title screen, without the Namco and Dolby logos or the "
+                           "opening movie.");
         ImGui::PopStyleColor();
     }
 #endif

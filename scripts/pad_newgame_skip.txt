@@ -1,0 +1,8 @@
+# harness pad script: New Game with the intro videos skipped (BD_SKIP_INTRO=1); the doctor scene from about frame 2000
+270 START 6
+770 START 6
+870 START 6
+1070 A 6
+1220 A 6
+1370 A 6
+1520 A 6

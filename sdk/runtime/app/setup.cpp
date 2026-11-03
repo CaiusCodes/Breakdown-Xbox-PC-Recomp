@@ -66,7 +66,7 @@ constexpr COLORREF kButtonLine = RGB(74, 49, 51);
 constexpr COLORREF kBoxOff = RGB(90, 58, 60);
 
 constexpr UINT kInspected = WM_APP + 10, kImported = WM_APP + 11, kBuilt = WM_APP + 12;
-constexpr int kWidth = 660, kHeight = 770;  // client, at 96 DPI; the Game tab with six extras needs it all
+constexpr int kWidth = 660, kHeight = 770;  // client, at 96 DPI; the Game tab with seven extras needs it all
 
 enum class Tab { Game, Prepare, Play };
 enum class Step { Idle, Checking, Importing, Building, Ready };
@@ -293,8 +293,11 @@ bool CanPlay() {
 
 void PaintGame(HDC dc, int x, int y, int right) {
     std::wstring name = Wide(g->profile->name);
-    Text(dc, {x, y, right, y + S(30)}, L"Set up your game", g->fonts.heading, kBone);
-    y += S(42);
+    // the heading gives its room to the extras when there are more than six rows (the tab names the page anyway)
+    if (3 + kGame.extras.size() <= 6) {
+        Text(dc, {x, y, right, y + S(30)}, L"Set up your game", g->fonts.heading, kBone);
+        y += S(42);
+    }
     Label(dc, x, y, right, L"Game files");
 
     int top = y, in = x + S(16), inr = right - S(16);
