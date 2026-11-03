@@ -264,6 +264,25 @@ O vs(uint id : SV_VertexID) {
 float psmain(O i) : SV_Depth { return img.SampleLevel(ps, i.uv, 0); }
 )";
 
+// breakdown-recomp patch: a depth buffer as the console's memory holds it, read as colour: each 32 bit word is the 24 bit
+// z over the stencil byte (D24S8), z being 1 - the reversed depth here. sel picks the word's byte (0 stencil, 1 to 3 z
+// low to high, 4 none: 255) for each of r g b a, as the texture's format reads them; off is the first host pixel read
+const char* kDepthColourHlsl = R"(
+Texture2D<float> zimg : register(t0);
+Texture2D<uint2> simg : register(t1);
+cbuffer B : register(b1) { float4 off; float4 sel; };
+float4 vs(uint id : SV_VertexID) : SV_Position {
+    float2 t = float2((id << 1) & 2, id & 2);
+    return float4(t * float2(2, -2) + float2(-1, 1), 0, 1);
+}
+float4 psmain(float4 p : SV_Position) : SV_Target {
+    int3 q = int3(int2(p.xy) + int2(off.xy), 0);
+    uint z = uint(round(saturate(1 - zimg.Load(q)) * 16777215.0));
+    float b[5] = {float(simg.Load(q).y & 255), float(z & 255), float((z >> 8) & 255), float(z >> 16), 255};
+    return float4(b[uint(sel.x)], b[uint(sel.y)], b[uint(sel.z)], b[uint(sel.w)]) / 255;
+}
+)";
+
 const char* kClearHlsl = R"(
 cbuffer B : register(b1) { float4 colour; };
 float4 vs(uint id : SV_VertexID) : SV_Position {
@@ -661,6 +680,11 @@ private:
     // 16 lines down as a 640x448 texture): the target and the texel offset, null when none holds it
     Target* ContainingTarget(const TextureDesc& d, const FormatInfo& fi, uint32_t& x0, uint32_t& y0);
     Target* SubCopy(Target& parent, const TextureDesc& d, uint32_t x0, uint32_t y0);
+    // breakdown-recomp patch: a colour texture laid over a depth buffer's memory (Breakdown's distance fog reads its
+    // depth buffer from line 16 as a 640x448 LIN_B8G8R8A8 texture): the console's depth and stencil bytes, drawn into
+    // a colour copy each time it is bound; null when none holds it
+    Target* ContainingDepth(const TextureDesc& d, const FormatInfo& fi, uint32_t& x0, uint32_t& y0);
+    Target* DepthAsColour(Target& depth, const TextureDesc& d, uint32_t x0, uint32_t y0);
     bool CreateTexture(Tex& tx, const TextureDesc& d, const FormatInfo& fi, uint64_t key);
     void UploadTexture(Tex& tx, const TextureDesc& d, const FormatInfo& fi, const uint8_t* p, const uint32_t* colours,
                        bool same);
@@ -858,6 +882,7 @@ private:
     uint32_t smp_used_ = 0;
     std::unordered_map<uint64_t, Target> targets_;
     std::unordered_map<uint64_t, Target> subs_;  // breakdown-recomp patch: SubCopy's copies, by texture
+    std::unordered_map<uint64_t, Target> depth_colours_;  // breakdown-recomp patch: DepthAsColour's, by texture
     // breakdown-recomp patch: targets set aside when a surface of another size took their address, by
     // (address, depth, size); Breakdown alternates two sizes at its glow and blur addresses every frame
     std::unordered_map<uint64_t, Target> aside_;
@@ -2196,7 +2221,111 @@ ID3D12Resource* D3D12Backend::BindTexture(const State& s, int stage, DrawTexture
     if (Target* parent = !alt && !d.cube && d.depth == 1 ? ContainingTarget(d, fi, x0, y0) : nullptr) {
         if (Target* sub = SubCopy(*parent, d, x0, y0)) return BindTargetTexture(s, stage, d, *sub, box, stages);
     }
+    // breakdown-recomp patch: over a depth buffer, its depth and stencil as the console's memory holds them; guest
+    // memory has no copy of the GPU's depth, and the fog read 0 everywhere (one flat colour, solid teal up close)
+    if (Target* depth = !alt && !d.cube && d.depth == 1 ? ContainingDepth(d, fi, x0, y0) : nullptr) {
+        if (Target* c = DepthAsColour(*depth, d, x0, y0)) return BindTargetTexture(s, stage, d, *c, box, stages);
+    }
     return BindGuestTexture(s, stage, d, fi, stages);
+}
+
+// the byte of a D24S8 word each of r g b a reads in a linear 32 bit colour format (texture.cpp's decoding), -1 if none
+bool DepthBytes(uint32_t format, float sel[4]) {
+    auto set = [&](float r, float g, float b, float a) {
+        sel[0] = r, sel[1] = g, sel[2] = b, sel[3] = a;
+        return true;
+    };
+    switch (format) {
+        case 0x12: return set(2, 1, 0, 3);  // LIN_A8R8G8B8, memory B G R A
+        case 0x1E: return set(2, 1, 0, 4);  // LIN_X8R8G8B8
+        case 0x3F: return set(0, 1, 2, 3);  // LIN_A8B8G8R8, memory R G B A
+        case 0x40: return set(1, 2, 3, 0);  // LIN_B8G8R8A8, memory A R G B
+        case 0x41: return set(3, 2, 1, 0);  // LIN_R8G8B8A8, memory A B G R
+        default: return false;
+    }
+}
+
+Target* D3D12Backend::ContainingDepth(const TextureDesc& d, const FormatInfo& fi, uint32_t& x0, uint32_t& y0) {
+    float sel[4];
+    if (fi.depth || fi.compressed || fi.swizzled || fi.bits != 32 || !d.linear || !DepthBytes(d.format, sel)) {
+        return nullptr;
+    }
+    for (auto& [key, t] : targets_) {
+        if (!t.depth || !t.res || d.data < t.data || d.data >= t.data + t.bytes) continue;
+        uint32_t pitch = GuestPitch(t.gw), off = d.data - t.data;
+        if (d.pitch && d.pitch != pitch) continue;
+        x0 = (off % pitch) / 4;
+        y0 = off / pitch;
+        if ((off % pitch) % 4 || x0 + d.width > t.gw || y0 + d.height > t.gh) continue;
+        LOG_FIRST(8, "d3d12: texture %08X %ux%u format %X is depth buffer %08X from (%u, %u), read as its bytes",
+                  d.data, d.width, d.height, d.format, t.data, x0, y0);
+        return &t;
+    }
+    return nullptr;
+}
+
+Target* D3D12Backend::DepthAsColour(Target& p, const TextureDesc& d, uint32_t x0, uint32_t y0) {
+    float sel[4];
+    if (!DepthBytes(d.format, sel) || p.res->GetDesc().SampleDesc.Count > 1) return nullptr;
+    float sc = float(p.w) / float(p.gw);
+    uint32_t w = std::max(1u, uint32_t(std::lround(d.width * sc))), h = std::max(1u, uint32_t(std::lround(d.height * sc)));
+    uint32_t sx = std::min(uint32_t(std::lround(x0 * sc)), p.w), sy = std::min(uint32_t(std::lround(y0 * sc)), p.h);
+    w = std::min(w, p.w - sx);
+    h = std::min(h, p.h - sy);
+    if (!w || !h) return nullptr;
+    ID3D12PipelineState* pso = EnsurePassPipeline(kDepthColourHlsl, "psmain", kBgra, -1);
+    if (!pso) return nullptr;
+    uint64_t key = uint64_t(d.data) << 24 | uint64_t(d.width & 0xFFF) << 12 | (d.height & 0xFFF);
+    Target& c = depth_colours_[key];
+    if (!c.res || c.w != w || c.h != h) {
+        if (!c.res && free_rtv_.empty()) {
+            depth_colours_.erase(key);
+            return nullptr;
+        }
+        if (c.res) CurrentFrame().garbage.push_back(c.res);
+        uint32_t view = c.res ? c.view : free_rtv_.back();
+        if (!c.res) free_rtv_.pop_back();
+        c = Target{};
+        c.view = view;
+        D3D12_HEAP_PROPERTIES hp{D3D12_HEAP_TYPE_DEFAULT};
+        D3D12_RESOURCE_DESC td = Texture2DDesc(kBgra, w, h);
+        td.Flags = D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+        c.state = D3D12_RESOURCE_STATE_RENDER_TARGET;
+        if (FAILED(dev_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &td, c.state, nullptr, IID_PPV_ARGS(&c.res)))) {
+            free_rtv_.push_back(view);
+            depth_colours_.erase(key);
+            return nullptr;
+        }
+        dev_->CreateRenderTargetView(c.res.Get(), nullptr, Cpu(rtv_heap_.Get(), c.view, rtv_inc_));
+        c.gw = d.width;
+        c.gh = d.height;
+        c.w = w;
+        c.h = h;
+        c.fmt = kBgra;
+        c.data = d.data;
+        c.epoch = ~0ull;  // never taken from guest memory: drawn from the depth buffer
+    }
+    Transition(p.res.Get(), p.state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    Transition(c.res.Get(), c.state, D3D12_RESOURCE_STATE_RENDER_TARGET);
+    SetBlitTarget(Cpu(rtv_heap_.Get(), c.view, rtv_inc_), w, h);
+    uint32_t slot = AllocSrvSlots(2);
+    D3D12_SHADER_RESOURCE_VIEW_DESC sv{};
+    sv.Format = kDepthRead;
+    sv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+    sv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    sv.Texture2D.MipLevels = 1;
+    dev_->CreateShaderResourceView(p.res.Get(), &sv, Cpu(srv_heap_.Get(), slot, srv_inc_));
+    sv.Format = DXGI_FORMAT_X32_TYPELESS_G8X24_UINT;  // the stencil plane
+    sv.Texture2D.PlaneSlice = 1;
+    dev_->CreateShaderResourceView(p.res.Get(), &sv, Cpu(srv_heap_.Get(), slot + 1, srv_inc_));
+    Alloc cb = Upload(256, 256);
+    float k[8] = {float(sx), float(sy), 0, 0, sel[0], sel[1], sel[2], sel[3]};
+    std::memcpy(cb.cpu, k, sizeof(k));
+    DrawFullScreen(pso, cb.gpu, slot);
+    c.drawn = true;
+    if (cap_) fprintf(cap_, "%04u depth %08X (%u, %u) as format %X colour for texture %08X\n", cap_i_++, p.data, x0, y0,
+                      d.format, d.data);
+    return &c;
 }
 
 Target* D3D12Backend::ContainingTarget(const TextureDesc& d, const FormatInfo& fi, uint32_t& x0, uint32_t& y0) {
@@ -3955,6 +4084,11 @@ void D3D12Backend::ApplySettings() {
         targets_.clear();
         for (auto& [key, c] : subs_) CurrentFrame().garbage.push_back(c.res);  // breakdown-recomp patch
         subs_.clear();
+        for (auto& [key, c] : depth_colours_) {  // breakdown-recomp patch
+            CurrentFrame().garbage.push_back(c.res);
+            free_rtv_.push_back(c.view);
+        }
+        depth_colours_.clear();
         for (auto& [key, tg] : aside_) {
             (tg.depth ? free_dsv_ : free_rtv_).push_back(tg.view);
             CurrentFrame().garbage.push_back(tg.res);

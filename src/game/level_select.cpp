@@ -22,7 +22,11 @@
 //
 // Such a doorway or trigger can be in mid air or on the far side of the doorway, where nothing of this area is loaded,
 // and the hero would fall. So there the hero stands on the area's AI walk point (EV_TYPE_NETWORK_PT, on walkable floor,
-// in the area's own .evd) nearest that spot, facing the first block's trigger, or away from the doorway.
+// in the area's own .evd) nearest that spot, facing the first block's trigger, or away from the doorway. When that
+// walk point is a floor above the doorway (hon_hon: its roof, where the city beyond is not loaded yet), the hero
+// stands in the doorway instead, facing on from the area before. A jump that lands on the area's own lift (an observe
+// starts an EV_TYPE_MVOBJ once the hero is in the landing's areahit: axis) keeps the hero on it for the ride, facing
+// the object nearest the lift's foot (the floor slabs they step onto).
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -211,6 +215,7 @@ struct Entry {
     std::optional<float> degrees;  // the hero's turn, from a hero move
     bool exact = false;            // at is an absolute hero move
     bool relative = false;         // at is the door moved by a relative hero move (MOVE_FLAG 32)
+    bool jump = false;             // at is the areahit a jump lands on
     std::string how;
 };
 
@@ -256,11 +261,51 @@ std::optional<Entry> EntryOf(const Files& files, size_t file, const std::string&
         } else if (moved) {
             en.at = hero, en.exact = true, en.how = ", moved there by the doorway";
         } else if (jump_to) {
-            if (auto p = Position(*jump_to)) en.at = *p, en.how = ", jumping to " + Str(*jump_to, "NAME");
+            if (auto p = Position(*jump_to)) en.at = *p, en.jump = true, en.how = ", jumping to " + Str(*jump_to, "NAME");
         }
         return en;
     }
     return std::nullopt;
+}
+
+// an observe of the area that starts a moving object (a lift) once the hero is in an areahit at about this spot: the
+// hero rides it on from there (axis: silo2's lift lands the hero on axis's own lift, which takes them 1300 down). The
+// object's own position, where it rests, or null
+std::optional<Spot3> RideFrom(const Files& files, const Spot3& at) {
+    for (size_t f = 0; f < files.size(); f++)
+        for (const Event& o : files[f].second) {
+            std::string type = Str(o, "TYPE");
+            if (type != "EV_TYPE_OBSERVE_AND" && type != "EV_TYPE_OBSERVE_OR") continue;
+            bool here = false;
+            for (const Step& l : Steps(o, "LOOK"))
+                if (l.subject == "MODE" && Val(l.value) == 2)
+                    if (const Event* a = Named(files, f, l.tgt, "EV_TYPE_AREAHIT"))
+                        if (auto p = Position(*a)) {
+                            float dx = p->x - at.x, dy = p->y - at.y, dz = p->z - at.z;
+                            here |= dx * dx + dy * dy + dz * dz < 100.0f * 100.0f;
+                        }
+            if (!here) continue;
+            for (const Step& m : Steps(o, "MOVE"))
+                if (const Event* lift = m.subject == "MODE" ? Named(files, f, m.tgt, "EV_TYPE_MVOBJ") : nullptr)
+                    if (auto p = Position(*lift)) return p;
+        }
+    return std::nullopt;
+}
+
+// the area's object nearest a lift's foot at about its height, past the lift itself: what the hero steps onto (axis:
+// floating floor slabs, with a drop between them)
+std::optional<Spot3> StepOnto(const Files& files, const Spot3& foot) {
+    std::optional<Spot3> best;
+    float best_d = 300.0f * 300.0f;
+    for (const auto& [name, evs] : files)
+        for (const Event& e : evs) {
+            if (Str(e, "TYPE") != "EV_TYPE_OBJ") continue;
+            auto p = Position(e);
+            if (!p || std::fabs(p->y - foot.y) > 60.0f) continue;
+            float dx = p->x - foot.x, dz = p->z - foot.z, d = dx * dx + dz * dz;
+            if (d > 30.0f * 30.0f && d < best_d) best = p, best_d = d;
+        }
+    return best;
 }
 
 std::vector<std::string> AreaNames() {
@@ -322,6 +367,7 @@ std::optional<Start> FindStart(const std::string& area) {
         if (Str(e, "TYPE") == "EV_TYPE_NETWORK_PT")
             if (auto p = Position(e)) walk.emplace_back(*p, Str(e, "NAME"));
     const std::string want = "area/" + area;
+    std::optional<Spot3> came_from;  // the walk point of the area before nearest its doorway
     for (const std::string& other : AreaNames()) {
         if (other == area) continue;
         Files files = AreaEvents(other);
@@ -333,7 +379,12 @@ std::optional<Start> FindStart(const std::string& area) {
                     s.how = "the doorway from " + files[f].first + entry->how;
                     break;
                 }
-        if (door) break;
+        if (!door) continue;
+        float best = 1e30f;
+        for (const Event& e : files.front().second)
+            if (Str(e, "TYPE") == "EV_TYPE_NETWORK_PT")
+                if (auto p = Position(e); p && Dist2(*p, *door) < best) best = Dist2(*p, *door), came_from = p;
+        break;
     }
     // the hero's forward is (-sin, 0, cos) of the turn (0x18C130)
     auto face = [&](float dx, float dz) {
@@ -344,9 +395,11 @@ std::optional<Start> FindStart(const std::string& area) {
     if (entry && entry->at) {  // where the game itself puts the hero
         s.at = *entry->at;
         if (!entry->exact) s.at.y += kLift;  // an areahit's position is a little over the floor
-        // a jump's areahit can be on a lift that later carries the hero on (axis: the test walked off its top and fell)
-        // or over a structure (labo1), and a relative move is from somewhere in the doorway: onto the nearest floor
-        if (!entry->exact && !walk.empty()) {
+        // a jump's areahit can be over a structure (labo1), and a relative move is from somewhere in the doorway: onto
+        // the nearest floor. But where the area's own lift takes the hero on from the landing, the hero stays on it.
+        std::optional<Spot3> ride = entry->jump ? RideFrom(own, s.at) : std::nullopt;
+        if (ride) s.how += ", riding the area's lift on";
+        if (!entry->exact && !ride && !walk.empty()) {
             auto best = std::min_element(walk.begin(), walk.end(), [&](const auto& a, const auto& b) {
                 return Dist2(a.first, s.at) < Dist2(b.first, s.at);
             });
@@ -357,8 +410,10 @@ std::optional<Start> FindStart(const std::string& area) {
                 s.at = best->first;
             }
         }
+        std::optional<Spot3> step = ride ? StepOnto(own, *ride) : std::nullopt;
         if (entry->degrees) {  // degrees, 0 facing +z like the given spot's turn
             s.turn = *entry->degrees * 65536.0f / 360.0f;
+        } else if (step && face(step->x - ride->x, step->z - ride->z)) {  // off the lift where it stops
         } else if (!walk.empty()) {  // toward the walk points nearby: into the area
             std::vector<std::pair<float, Spot3>> near;
             for (auto& w : walk) near.emplace_back(Dist2(w.first, s.at), w.first);
@@ -402,6 +457,17 @@ std::optional<Start> FindStart(const std::string& area) {
         auto best = std::min_element(walk.begin(), walk.end(), [&](const auto& a, const auto& b) {
             return Dist2(a.first, anchor) < Dist2(b.first, anchor);
         });
+        // the nearest walk point a floor above the doorway (hon_hon from bettou: the roof, 110 up, where the city
+        // beyond is not loaded yet; the lobby past the doorway has none): the hero stands in the doorway, a little over
+        // its trigger, and walks on the way they came
+        if (door && best->first.y - door->y > 60.0f) {
+            s.at = {door->x, door->y + kLift, door->z};
+            s.how += ", in the doorway (the nearest walk point is a floor above)";
+            if (!(came_from && face(door->x - came_from->x, door->z - came_from->z)) && inner) {
+                face(inner->x - s.at.x, inner->z - s.at.z);
+            }
+            return s;
+        }
         s.at = best->first;
         char note[96];
         std::snprintf(note, sizeof note, ", on walk point %s %.0f away", best->second.c_str(),
