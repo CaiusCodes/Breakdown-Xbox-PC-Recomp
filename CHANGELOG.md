@@ -1,0 +1,31 @@
+# Changelog
+
+Item numbers refer to docs/progress.md, which has the full detail and the test evidence for each.
+
+## v0.4 (2026-11-03)
+
+The first tagged checkpoint. A native Windows x64 static recompilation of Breakdown (Namco, original Xbox), built on TGP482/XboxXBE-Recomp. This repo holds source only: no game files, no generated code. Players need their own copy of the game, and the game DLL is built on their PC (docs/distribution.md).
+
+### State of the port
+- Boots, renders and plays on Windows. Play was tested from the opening into the first mission areas (26), and every one of the 21 areas loads and runs in the background test sweep.
+- 30 fps by default, with 60, 120 and 144 fps options that keep cutscene timing (29, 34, 58).
+- Pad, keyboard and mouse, rebindable; mouse look in play and in the menus (22, 31, 36, 44, 46, 63).
+- Video options: render scale, true widescreen, aspect ratio, FXAA and SMAA, sharpening, texture sharpness (38-41).
+- Extras: HUD at the screen edges in widescreen, 100% completion, skip intro videos, infinite health, game language (47-52).
+- Portable package with icon and installer-style setup (17, 33).
+- Test tools: level select and a background test mode that runs areas unattended in a corner window (53, 54, 57, 62).
+
+### Since the last check-in
+- The first mission room was too dark, with a dark floor and one lit patch. Shadow-map taps off the map counted as "in shadow"; they now read the border as the console does (64).
+- The mouse can look up while walking (63).
+- The title bar icon matches the taskbar: the small sizes now draw the same honeycomb.
+- Distance fog reads the real depth, so there is no more solid teal up close in hill (61).
+- The red screen after New Game is fixed (59).
+- Light glows no longer show through walls, and the band across the top of 3D scenes is gone (56).
+- The crash entering the annex (bettou) is fixed (55).
+- Level select starts are fixed for hon_hon, labo1, park, axis and silo2 (62).
+
+### Known open issues
+- park3: a teal tint near the portal (parked).
+- hon_hon: black chunks on the skyline seen from the roof. Those blocks load only as the hero walks on.
+- docs/known-issues.md lists the rest.
