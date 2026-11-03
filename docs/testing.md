@@ -74,6 +74,7 @@ Options the runtime reads:
 | `out folder` | Where everything goes. |
 | `gpu low-power` | The integrated graphics. |
 | `stuck S` | Give up when no frame came for S seconds (default 60; 240 more before the first frame). |
+| `capture F` | The F3 frame capture of frame F (every draw with its targets, textures, shaders and constants), into the folder `XBE_CAPTURE_DIR` names; it must be set for the run. |
 | `render_scale`, `anisotropic_filtering`, `anti_aliasing`, `sharpening`, `texture_detail` | The picture options, as `settings.toml` names them, to compare them (`--test-set sharpening=12`); every other setting stays at its default. |
 
 Options Breakdown reads (`src/common/game_info.cpp`):

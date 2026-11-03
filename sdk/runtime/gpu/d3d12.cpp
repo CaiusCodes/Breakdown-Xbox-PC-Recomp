@@ -3895,6 +3895,11 @@ void LogPerf() {
 
 void D3D12Backend::Present(const Surface& front) {
     PerfScope perf_present{g_perf.present};
+    // breakdown-recomp patch: a test run's "capture F" takes the F3 capture of frame F (with XBE_CAPTURE_DIR set)
+    if (app::Testing()) {
+        static const uint64_t capture_at = std::strtoull(app::TestOption("capture").c_str(), nullptr, 10);
+        if (capture_at && presents_ + 1 == capture_at) g_capture = true;
+    }
     if (cap_) {
         FinishCapture(front);
     } else if (g_capture.exchange(false) && CaptureOn()) {
