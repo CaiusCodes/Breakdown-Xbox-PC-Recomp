@@ -25,25 +25,26 @@ Picture and smoothness
 The game starts as the Xbox showed it: render scale 1x (the Xbox's own 640x480), 4:3, no anti-aliasing, at your
 display's native resolution. F1 changes any of it. 2x, 3x and 4x draw at 2, 3 or 4 times the Xbox's resolution; a
 scale above your display's resolution is supersampling, which smooths edges further, and Auto draws as many pixels as
-the picture gets on your screen. Anti-aliasing (FXAA) and anisotropic filtering (sharper floors and walls at an
-angle) are in F1 > Rendering.
+the picture gets on your screen. Anti-aliasing (FXAA or SMAA), sharpening and anisotropic filtering (sharper floors
+and walls at an angle) are in F1 > Graphics.
 Widescreen: F1 > Display > Aspect ratio > Widescreen shows more of the scene at the sides on a wide screen (16:9,
 16:10, 21:9 ultrawide, up to 32:9), nothing stretched; the HUD, menus and movies stay 4:3 in the middle. Use render
 scale Auto with it on an ultrawide, since a fixed scale is widened from a 4:3 image. The other choices stretch the
 4:3 picture to 16:9 or to the whole screen.
-The game runs at 30 fps as on the Xbox; F1 > Gameplay > Game frame rate (or the installer's extras) switches it to
+The game runs at 30 fps as on the Xbox; F1 > Display > Game frame rate (or the installer's extras) switches it to
 60 fps at the same game speed. 60 fps is perfectly even on a 60, 120, 180 or 240 Hz display, or any display with
 G-Sync or FreeSync. At other rates (100, 144, 165 Hz) frames can't all show for the same time; set Windows to 120 Hz
-or 60 Hz, or pick Fullscreen in F1 > Display and a refresh rate marked "even 60 fps".
+or 60 Hz, or pick Fullscreen in F1 > Display and a refresh rate marked "even".
 
 Keys
 ----
-F1      settings: display, resolution, refresh rate, V-Sync, frame-rate limit, render scale, texture filtering,
-        anti-aliasing, FPS counter, gameplay frame rate, mouse look and sensitivity, and every key and mouse button
-        (Controls)
+F1      settings, on four pages: Display (mode, resolution, aspect ratio, V-Sync, frame rates), Graphics (render
+        scale, filtering, anti-aliasing, sharpening, FPS counter), Game (language, intro, extras, cheats) and
+        Controls (mouse look and every key and mouse button). The line at the bottom explains the setting under
+        the mouse.
 F3      saves a thread dump to the log (for bug reports)
 Controller: any XInput/SDL controller, as on the Xbox. Hold Back and press Start for the settings (A changes,
-        B closes).
+        B closes, LB and RB change the page).
 Keyboard and mouse (defaults, all rebindable in F1 > Controls):
   WASD move, mouse look (or IJKL), left click attack 1, right click attack 2, middle click or Enter lock-on,
   Backspace cancel, E access, Q change weapon, Space jump, G grenade, Left Shift guard, C or Left Ctrl crouch,

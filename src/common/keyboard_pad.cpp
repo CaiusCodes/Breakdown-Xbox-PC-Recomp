@@ -299,10 +299,9 @@ void BindingsMenu() {
     static int listen_control = -1, listen_slot = 0;
     static bool released = false;  // every key up since listening began, so the click that started it is not taken
     static double listen_start = 0;
-    if (!ImGui::TreeNodeEx("Keys and mouse buttons", ImGuiTreeNodeFlags_DefaultOpen)) {
-        listen_control = -1;
-        return;
-    }
+    static int last_frame = -1;  // a page or menu closed while listening stops it
+    if (ImGui::GetFrameCount() != last_frame + 1) listen_control = -1;
+    last_frame = ImGui::GetFrameCount();
     // listening: the first key or mouse button pressed after all were released; nothing for 5 seconds cancels
     bool just_bound = false;  // a right-click that was just bound is not also a clear
     if (listen_control >= 0) {
@@ -324,15 +323,17 @@ void BindingsMenu() {
         }
         if (listen_control >= 0 && ImGui::GetTime() - listen_start > 5) listen_control = -1;
     }
-    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    ImGui::TextWrapped("Click a binding, then press a key or mouse button or turn the wheel. Right-click a binding to clear it. Actions are "
-                       "named for the game's Buttons type A (pause > Options > Controller Settings).");
-    ImGui::PopStyleColor();
+    app::Heading("Keys and mouse buttons");
+    app::Rows(false);
+    constexpr const char* kHint = "Click, then press a key or mouse button or turn the wheel; right-click clears it. "
+                                  "Actions are named for the game's Buttons type A.";
     if (ImGui::BeginTable("##bindings", 3, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg)) {
         ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthStretch, 2.0f);
         ImGui::TableSetupColumn("Key", ImGuiTableColumnFlags_WidthStretch, 1.0f);
         ImGui::TableSetupColumn("Alternative", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
         ImGui::TableHeadersRow();
+        ImGui::PopStyleColor();
         for (int c = 0; c < kControls; c++) {
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
@@ -351,6 +352,7 @@ void BindingsMenu() {
                     listen_start = ImGui::GetTime();
                     TakeWheelSeen();  // only a turn from now on
                 }
+                app::Hint(kHint);
                 if (!just_bound && ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
                     g_bind[c][s] = 0;
                     if (listening) listen_control = -1;
@@ -361,12 +363,13 @@ void BindingsMenu() {
         }
         ImGui::EndTable();
     }
+    ImGui::Spacing();
     if (ImGui::Button("Reset keys and mouse buttons")) {
         ResetBindings();
         listen_control = -1;
         app::Save();
     }
-    ImGui::TreePop();
+    app::Hint("Back to the default keys and mouse buttons.");
 #endif
 }
 

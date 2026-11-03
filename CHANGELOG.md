@@ -2,6 +2,10 @@
 
 Item numbers refer to docs/progress.md, which has the full detail and the test evidence for each.
 
+## Unreleased
+
+- The F1 menu is simpler and plainer: four pages (Display, Graphics, Game, Controls) instead of one long list, each setting a name and its control in two columns, and one line at the bottom that explains the setting under the mouse or selected with a pad. Segoe UI instead of the bitmap font, sharp at any resolution; one red accent on near black. LB and RB change the page on a controller.
+
 ## v0.4 (2026-11-03)
 
 The first tagged checkpoint. A native Windows x64 static recompilation of Breakdown (Namco, original Xbox), built on TGP482/XboxXBE-Recomp. This repo holds source only: no game files, no generated code. Players need their own copy of the game, and the game DLL is built on their PC (docs/distribution.md).

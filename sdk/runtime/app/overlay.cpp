@@ -11,13 +11,16 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cfloat>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <imgui.h>
+#include <imgui_internal.h>  // NavDisableMouseHover: a pad or the keys drive the menu, not the mouse
 
 #include "app/app.h"
 #include "app/overlay.h"
@@ -137,14 +140,120 @@ void Changed(bool display = false) {
     if (display) ApplyDisplay();
 }
 
-// a combo over (label, value) pairs; true when the value changed
+// the menu font: Segoe UI from Windows' fonts at a large size, drawn smaller (FontGlobalScale) so it stays sharp up
+// to 4K; ImGui's own font when it is missing
+constexpr float kFontLoadPx = 34.0f;
+constexpr float kFontPx = 17.0f;  // at 720p, scaled with the display's height up to 3x
+bool g_font_loaded = false;
+
+// ---- the menu's rows (app.h): a page is a table of names and controls; Hint fills the foot line ----
+bool g_rows = false;     // a rows table is open
+int g_rows_id = 0;       // tables this frame
+float g_row_top = 0;     // the current row's top, screen y
+std::string g_hint;      // the hovered or selected row's description, this frame
+
+bool MouseMode() { return !ImGui::GetCurrentContext()->NavDisableMouseHover; }
+
+// breakdown-recomp patch: a minimal look, neutral greys on near black with Breakdown's red as the one accent; sizes
+// scaled with the font
+void Style(float scale) {
+    ImGuiStyle& st = ImGui::GetStyle();
+    st = ImGuiStyle();
+    st.WindowRounding = 6;
+    st.ChildRounding = 0;
+    st.FrameRounding = 4;
+    st.PopupRounding = 4;
+    st.GrabRounding = 4;
+    st.TabRounding = 4;
+    st.ScrollbarRounding = 4;
+    st.WindowBorderSize = 0;
+    st.ChildBorderSize = 0;
+    st.PopupBorderSize = 1;
+    st.FrameBorderSize = 0;
+    st.TabBorderSize = 0;
+    st.TabBarBorderSize = 1;
+    st.TabBarOverlineSize = 0;
+    st.WindowPadding = ImVec2(18, 14);
+    st.FramePadding = ImVec2(8, 4);
+    st.ItemSpacing = ImVec2(8, 6);
+    st.ItemInnerSpacing = ImVec2(6, 4);
+    st.CellPadding = ImVec2(4, 3);
+    st.ScrollbarSize = 10;
+    st.GrabMinSize = 10;
+    st.WindowTitleAlign = ImVec2(0.0f, 0.5f);
+    st.SelectableTextAlign = ImVec2(0.0f, 0.5f);
+    st.ScaleAllSizes(scale);
+    auto rgb = [](int r, int g, int b, float a = 1.0f) { return ImVec4(r / 255.0f, g / 255.0f, b / 255.0f, a); };
+    auto white = [](float a) { return ImVec4(1, 1, 1, a); };
+    const ImVec4 accent = rgb(196, 30, 38), accent_hi = rgb(226, 58, 62), none = ImVec4(0, 0, 0, 0);
+    ImVec4* c = st.Colors;
+    c[ImGuiCol_Text] = rgb(236, 236, 236);
+    c[ImGuiCol_TextDisabled] = rgb(138, 138, 142);
+    c[ImGuiCol_WindowBg] = rgb(15, 15, 17, 0.96f);
+    c[ImGuiCol_ChildBg] = none;
+    c[ImGuiCol_PopupBg] = rgb(24, 24, 27, 0.99f);
+    c[ImGuiCol_Border] = white(0.08f);
+    c[ImGuiCol_BorderShadow] = none;
+    c[ImGuiCol_FrameBg] = white(0.06f);
+    c[ImGuiCol_FrameBgHovered] = white(0.10f);
+    c[ImGuiCol_FrameBgActive] = white(0.14f);
+    c[ImGuiCol_TitleBg] = rgb(15, 15, 17);
+    c[ImGuiCol_TitleBgActive] = rgb(15, 15, 17);
+    c[ImGuiCol_TitleBgCollapsed] = rgb(15, 15, 17);
+    c[ImGuiCol_ScrollbarBg] = none;
+    c[ImGuiCol_ScrollbarGrab] = white(0.12f);
+    c[ImGuiCol_ScrollbarGrabHovered] = white(0.20f);
+    c[ImGuiCol_ScrollbarGrabActive] = white(0.28f);
+    c[ImGuiCol_CheckMark] = accent_hi;
+    c[ImGuiCol_SliderGrab] = accent;
+    c[ImGuiCol_SliderGrabActive] = accent_hi;
+    c[ImGuiCol_Button] = white(0.06f);
+    c[ImGuiCol_ButtonHovered] = white(0.12f);
+    c[ImGuiCol_ButtonActive] = white(0.18f);
+    c[ImGuiCol_Header] = white(0.08f);
+    c[ImGuiCol_HeaderHovered] = white(0.12f);
+    c[ImGuiCol_HeaderActive] = white(0.16f);
+    c[ImGuiCol_Separator] = white(0.08f);
+    c[ImGuiCol_SeparatorHovered] = white(0.08f);
+    c[ImGuiCol_SeparatorActive] = white(0.08f);
+    c[ImGuiCol_ResizeGrip] = none;
+    c[ImGuiCol_ResizeGripHovered] = none;
+    c[ImGuiCol_ResizeGripActive] = none;
+    c[ImGuiCol_Tab] = none;
+    c[ImGuiCol_TabHovered] = white(0.08f);
+    c[ImGuiCol_TabSelected] = white(0.05f);
+    c[ImGuiCol_TabSelectedOverline] = accent;
+    c[ImGuiCol_TabDimmed] = none;
+    c[ImGuiCol_TabDimmedSelected] = white(0.05f);
+    c[ImGuiCol_TabDimmedSelectedOverline] = accent;
+    c[ImGuiCol_TableHeaderBg] = none;
+    c[ImGuiCol_TableBorderStrong] = white(0.08f);
+    c[ImGuiCol_TableBorderLight] = white(0.05f);
+    c[ImGuiCol_TableRowBg] = none;
+    c[ImGuiCol_TableRowBgAlt] = white(0.025f);
+    c[ImGuiCol_PlotLines] = accent_hi;
+    c[ImGuiCol_PlotLinesHovered] = rgb(255, 120, 100);
+    c[ImGuiCol_TextSelectedBg] = rgb(196, 30, 38, 0.45f);
+    c[ImGuiCol_NavHighlight] = accent_hi;
+    c[ImGuiCol_ModalWindowDimBg] = rgb(0, 0, 0, 0.5f);
+}
+
+// the selected tab's line under the tab bar: drawn by hand, ImGui draws the bar's line in the tab colour
+void TabUnderline() {
+    ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
+    float t = std::max(2.0f, ImGui::GetFontSize() * 0.12f);
+    ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(lo.x, hi.y - t), ImVec2(hi.x, hi.y),
+                                              ImGui::GetColorU32(ImGuiCol_TabSelectedOverline));
+}
+
+// a combo over (label, value) pairs in the current row; true when the value changed
 template <typename T>
-bool Choice(const char* label, T& value, const std::vector<std::pair<std::string, T>>& items) {
+bool Choice(const char* id, T& value, const std::vector<std::pair<std::string, T>>& items) {
     std::string preview = "Custom";
     for (auto& [name, v] : items)
         if (v == value) preview = name;
     bool changed = false;
-    if (ImGui::BeginCombo(label, preview.c_str())) {
+    if (ImGui::BeginCombo(id, preview.c_str())) {
         for (auto& [name, v] : items) {
             bool sel = v == value;
             if (ImGui::Selectable(name.c_str(), sel) && !sel) {
@@ -158,12 +267,42 @@ bool Choice(const char* label, T& value, const std::vector<std::pair<std::string
     return changed;
 }
 
+// a row with a choice, a tick or a slider, and its description
+template <typename T>
+bool RowChoice(const char* label, T& value, const std::vector<std::pair<std::string, T>>& items, const char* hint) {
+    Row(label);
+    ImGui::PushID(label);
+    bool changed = Choice<T>("##v", value, items);
+    ImGui::PopID();
+    Hint(hint);
+    return changed;
+}
+bool RowCheck(const char* label, bool& value, const char* hint) {
+    Row(label);
+    ImGui::PushID(label);
+    bool changed = ImGui::Checkbox("##v", &value);
+    ImGui::PopID();
+    Hint(hint);
+    return changed;
+}
+bool RowSlider(const char* label, uint32_t& value, int lo, int hi, const char* format, const char* hint) {
+    Row(label);
+    ImGui::PushID(label);
+    int v = int(value);
+    bool changed = ImGui::SliderInt("##v", &v, lo, hi, format, ImGuiSliderFlags_AlwaysClamp);
+    if (changed) value = uint32_t(v);
+    ImGui::PopID();
+    Hint(hint);
+    return changed;
+}
+
 void FpsCounter(bool detailed) {
     framestats::Summary s = framestats::Title().Summarize(120);
     ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
                              ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
                              ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs;
-    ImGui::SetNextWindowPos(ImVec2(8, 8), ImGuiCond_Always);
+    float em = ImGui::GetFontSize();
+    ImGui::SetNextWindowPos(ImVec2(0.6f * em, 0.6f * em), ImGuiCond_Always);
     ImGui::SetNextWindowBgAlpha(0.45f);
     if (!ImGui::Begin("##fps", nullptr, flags)) {
         ImGui::End();
@@ -183,8 +322,7 @@ void FpsCounter(bool detailed) {
         for (size_t i = 0; i < n; i++) top = std::max(top, graph[i] * 1.1f);
         char label[64];
         std::snprintf(label, sizeof(label), "frame time, last %zu frames (0-%.0f ms)", n, top);
-        ImGui::PlotLines("##ft", graph, int(n), 0, label, 0.0f, top,
-                         ImVec2(360 * ImGui::GetIO().FontGlobalScale, 70 * ImGui::GetIO().FontGlobalScale));
+        ImGui::PlotLines("##ft", graph, int(n), 0, label, 0.0f, top, ImVec2(24 * em, 4.5f * em));
         ImGui::Text("CPU %.1f%% (%.2f cores)   memory %.0f MB (private %.0f MB)", p.cpu_percent, p.cpu_cores,
                     p.working_mb, p.private_mb);
         Mode out = Output();
@@ -193,64 +331,6 @@ void FpsCounter(bool detailed) {
                     Get().vsync ? "on" : "off", 640 * scale, 480 * scale);
     }
     ImGui::End();
-}
-
-// breakdown-recomp patch: the menu in the game's colours, blood red on near black, square corners
-void Style() {
-    ImGuiStyle& st = ImGui::GetStyle();
-    st.WindowRounding = 0;
-    st.ChildRounding = 0;
-    st.FrameRounding = 2;
-    st.PopupRounding = 0;
-    st.GrabRounding = 2;
-    st.TabRounding = 0;
-    st.WindowBorderSize = 1;
-    st.FrameBorderSize = 0;
-    st.WindowPadding = ImVec2(14, 12);
-    st.FramePadding = ImVec2(8, 5);
-    st.ItemSpacing = ImVec2(10, 7);
-    st.WindowTitleAlign = ImVec2(0.0f, 0.5f);
-    auto rgb = [](int r, int g, int b, float a = 1.0f) { return ImVec4(r / 255.0f, g / 255.0f, b / 255.0f, a); };
-    ImVec4* c = st.Colors;
-    c[ImGuiCol_Text] = rgb(236, 232, 228);
-    c[ImGuiCol_TextDisabled] = rgb(156, 145, 141);
-    c[ImGuiCol_WindowBg] = rgb(14, 12, 12, 0.97f);
-    c[ImGuiCol_PopupBg] = rgb(18, 14, 14, 0.98f);
-    c[ImGuiCol_Border] = rgb(110, 28, 32);
-    c[ImGuiCol_FrameBg] = rgb(29, 21, 22);
-    c[ImGuiCol_FrameBgHovered] = rgb(54, 28, 30);
-    c[ImGuiCol_FrameBgActive] = rgb(74, 26, 30);
-    c[ImGuiCol_TitleBg] = rgb(38, 8, 10);
-    c[ImGuiCol_TitleBgActive] = rgb(106, 12, 18);
-    c[ImGuiCol_TitleBgCollapsed] = rgb(38, 8, 10);
-    c[ImGuiCol_ScrollbarBg] = rgb(14, 12, 12);
-    c[ImGuiCol_ScrollbarGrab] = rgb(74, 49, 51);
-    c[ImGuiCol_ScrollbarGrabHovered] = rgb(110, 28, 32);
-    c[ImGuiCol_ScrollbarGrabActive] = rgb(163, 18, 28);
-    c[ImGuiCol_CheckMark] = rgb(236, 232, 228);
-    c[ImGuiCol_SliderGrab] = rgb(163, 18, 28);
-    c[ImGuiCol_SliderGrabActive] = rgb(212, 42, 47);
-    c[ImGuiCol_Button] = rgb(48, 22, 24);
-    c[ImGuiCol_ButtonHovered] = rgb(130, 18, 26);
-    c[ImGuiCol_ButtonActive] = rgb(163, 18, 28);
-    c[ImGuiCol_Header] = rgb(80, 14, 20);
-    c[ImGuiCol_HeaderHovered] = rgb(130, 18, 26);
-    c[ImGuiCol_HeaderActive] = rgb(163, 18, 28);
-    c[ImGuiCol_Separator] = rgb(58, 20, 22);
-    c[ImGuiCol_SeparatorHovered] = rgb(163, 18, 28);
-    c[ImGuiCol_SeparatorActive] = rgb(212, 42, 47);
-    c[ImGuiCol_ResizeGrip] = rgb(58, 20, 22);
-    c[ImGuiCol_ResizeGripHovered] = rgb(163, 18, 28);
-    c[ImGuiCol_ResizeGripActive] = rgb(212, 42, 47);
-    c[ImGuiCol_TableHeaderBg] = rgb(38, 12, 14);
-    c[ImGuiCol_TableBorderStrong] = rgb(58, 20, 22);
-    c[ImGuiCol_TableBorderLight] = rgb(40, 18, 20);
-    c[ImGuiCol_TableRowBgAlt] = rgb(255, 255, 255, 0.03f);
-    c[ImGuiCol_PlotLines] = rgb(212, 42, 47);
-    c[ImGuiCol_PlotLinesHovered] = rgb(255, 120, 90);
-    c[ImGuiCol_TextSelectedBg] = rgb(163, 18, 28, 0.5f);
-    c[ImGuiCol_NavHighlight] = rgb(233, 183, 180);
-    c[ImGuiCol_ModalWindowDimBg] = rgb(0, 0, 0, 0.5f);
 }
 
 // breakdown-recomp patch: every controller drives the menu (SDL, so PlayStation and Switch pads too; the Win32
@@ -272,154 +352,210 @@ void FeedControllers(const input::MenuPad& m) {
     stick(ImGuiKey_GamepadLStickDown, -m.ly);
 }
 
+void DisplayPage(Settings& s) {
+    if (RowChoice<DisplayMode>("Display mode", s.display_mode,
+                               {{"Fullscreen", DisplayMode::Fullscreen},
+                                {"Borderless", DisplayMode::Borderless},
+                                {"Windowed", DisplayMode::Windowed}},
+                               "Fullscreen switches the display's mode; Borderless covers the screen with a window."))
+        Changed(true);
+    static std::vector<Resolution> modes;
+    if (ImGui::IsWindowAppearing() || modes.empty()) modes = Resolutions();
+    std::vector<std::pair<std::string, Resolution>> res{{"Desktop", {0, 0}}};
+    for (auto& m : modes) res.push_back({std::to_string(m.w) + " x " + std::to_string(m.h), m});
+    Resolution cur{s.width, s.height};
+    if (RowChoice<Resolution>(s.display_mode == DisplayMode::Windowed ? "Window size" : "Resolution", cur, res,
+                              "The output size. The game's own picture size is Render scale, under Graphics.")) {
+        s.width = cur.w;
+        s.height = cur.h;
+        Changed(true);
+    }
+    // the display's rate and whether 60 fps divides it evenly: the refresh rate's and V-Sync's description
+    char pacing[200] = "";
+    if (uint32_t now_hz = RefreshHz(); now_hz > 1) {
+        if (VBlankEvery() > 0)
+            std::snprintf(pacing, sizeof(pacing), " 60 fps is locked to your display's %u Hz, so every frame shows "
+                          "for the same time.", now_hz);
+        else if (!EvenFor60(now_hz))
+            std::snprintf(pacing, sizeof(pacing), " Your display runs at %u Hz, which 60 fps doesn't divide evenly: "
+                          "use G-Sync or FreeSync, or 60 or 120 Hz, for the smoothest motion.", now_hz);
+    }
+    // breakdown-recomp patch: Fullscreen can switch the display to a rate 60 fps divides evenly
+    if (s.display_mode == DisplayMode::Fullscreen) {
+        static std::vector<uint32_t> rates;
+        static uint64_t rates_for = ~0ull;
+        uint64_t key = uint64_t(s.width) << 32 | s.height;
+        if (ImGui::IsWindowAppearing() || key != rates_for) {
+            rates = RefreshRates(s.width, s.height);
+            rates_for = key;
+        }
+        std::vector<std::pair<std::string, uint32_t>> hz{{"Desktop", 0}};
+        for (uint32_t r : rates) hz.push_back({std::to_string(r) + " Hz" + (EvenFor60(r) ? "  (even)" : ""), r});
+        std::string hint = std::string("Rates marked even show every 60 fps frame for the same time.") + pacing;
+        if (RowChoice<uint32_t>("Refresh rate", s.refresh_hz, hz, hint.c_str())) Changed(true);
+    }
+    // breakdown-recomp patch: Breakdown draws 4:3 whatever the console reports: Widescreen widens its camera
+    // (src/game/widescreen.cpp), the stretched shapes stretch the 4:3 picture
+    if (RowChoice<uint32_t>("Aspect ratio", s.aspect_ratio,
+                            {{"Widescreen", kAspectWide},
+                             {"4:3 (original)", kAspect43},
+                             {"16:9 stretched", kAspect169},
+                             {"Stretch to fill", kAspectFill}},
+                            "Widescreen shows more of the scene at the sides, up to 32:9; the HUD, menus and movies "
+                            "stay 4:3. A change can take until the next scene to reach the 3D view."))
+        Changed();
+    std::string vsync = std::string("Frames wait for the display, so the picture never tears.") + pacing;
+    if (RowCheck("V-Sync", s.vsync, vsync.c_str())) Changed();
+    if (RowChoice<uint32_t>("Frame-rate limit", s.fps_cap,
+                            {{"Off", 0}, {"Display refresh rate", kFpsCapRefresh}, {"30", 30}, {"60", 60},
+                             {"120", 120}, {"144", 144}},
+                            "Only a cap: the game keeps its own speed at any frame rate, and a game frame rate above "
+                            "the limit lifts it."))
+        Changed();
+}
+
+void GraphicsPage(Settings& s) {
+    std::vector<std::pair<std::string, uint32_t>> scales{{"Auto", 0}};
+    for (uint32_t i = 1; i <= kMaxRenderScale; i++) {
+        char name[48];
+        std::snprintf(name, sizeof(name), "%ux  (%u x %u)", i, 640 * i, 480 * i);
+        scales.push_back({name, i});
+    }
+    if (RowChoice<uint32_t>("Render scale", s.render_scale, scales,
+                            "The size the game is drawn at. Auto follows the output resolution; above it, edges are "
+                            "smoothed too (supersampling).")) {
+        if (!s.render_scale) s.render_percent = 100;
+        Changed();
+    }
+    if (RowChoice<uint32_t>("Anisotropic filtering", s.aniso,
+                            {{"Game default", 0}, {"2x", 2}, {"4x", 4}, {"8x", 8}, {"16x", 16}},
+                            "Keeps floors and walls sharp at a slant."))
+        Changed();
+    if (RowChoice<uint32_t>("Anti-aliasing", s.anti_aliasing, {{"Off", 0}, {"FXAA", 1}, {"SMAA", 2}},
+                            "Smooths jagged edges on the finished picture. SMAA is sharper than FXAA."))
+        Changed();
+    if (RowSlider("Sharpening", s.sharpen, 0, 20, s.sharpen ? "%d" : "Off",
+                  "AMD's contrast-adaptive sharpening (RCAS) on the finished picture."))
+        Changed();
+    if (RowSlider("Texture sharpness", s.texture_detail, 0, 15, s.texture_detail ? "+%d" : "Game default",
+                  "Uses sharper texture levels at a distance (a mip bias up to -1.5). High values can shimmer while "
+                  "moving; anisotropic filtering helps."))
+        Changed();
+    Heading("Performance");
+    if (RowChoice<uint32_t>("Performance overlay", s.perf_overlay, {{"Off", 0}, {"FPS", 1}, {"FPS and timing", 2}},
+                            "Shown in the top left corner. F2 turns the FPS counter on and off."))
+        Changed();
+    if (RowCheck("Frame timing in the log", s.diagnostics_log, "Writes frame timing to the log every 10 seconds."))
+        Changed();
+}
+
+void ResetVideo(Settings& s) {
+    Settings d;
+    s.display_mode = d.display_mode;
+    s.width = d.width;
+    s.height = d.height;
+    s.render_percent = d.render_percent;
+    s.render_scale = d.render_scale;
+    s.fps_cap = d.fps_cap;
+    s.vsync = d.vsync;
+    s.aniso = d.aniso;
+    s.perf_overlay = d.perf_overlay;
+    s.diagnostics_log = d.diagnostics_log;
+    s.anti_aliasing = d.anti_aliasing;
+    s.sharpen = d.sharpen;
+    s.texture_detail = d.texture_detail;
+    s.refresh_hz = d.refresh_hz;
+    s.aspect_ratio = d.aspect_ratio;
+    Changed(true);
+}
+
 void Menu() {
     Settings& s = Get();
     ImGuiIO& io = ImGui::GetIO();
-    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Appearing,
+    const float em = ImGui::GetFontSize();
+    const ImGuiStyle& st = ImGui::GetStyle();
+    ImVec2 size(std::min(34.0f * em, io.DisplaySize.x - 2 * em), std::min(28.0f * em, io.DisplaySize.y - 2 * em));
+    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Always,
                             ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(ImVec2(560, 0), ImGuiCond_Appearing);
+    ImGui::SetNextWindowSize(size, ImGuiCond_Always);
     if (!g_menu_drawn) ImGui::SetNextWindowFocus();  // a controller can move in it at once
     g_menu_drawn = true;
     static bool popup_before = false;  // B that closed a list this frame must not close the menu too
+    static int tab = 0, want_tab = -1;  // the page shown, kept while the menu is closed
     bool open = true;
-    std::string title = "Breakdown PC settings";
-    if (ImGui::Begin(title.c_str(), &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings)) {
-        ImGui::TextDisabled("Controller: hold Back and press Start to open or close, A to change, B to close.");
-        ImGui::PushItemWidth(260);
-        if (ImGui::CollapsingHeader("Display", ImGuiTreeNodeFlags_DefaultOpen)) {
-            if (Choice<DisplayMode>("Display mode", s.display_mode,
-                                    {{"Fullscreen", DisplayMode::Fullscreen},
-                                     {"Borderless", DisplayMode::Borderless},
-                                     {"Windowed", DisplayMode::Windowed}}))
-                Changed(true);
-            static std::vector<Resolution> modes;
-            if (ImGui::IsWindowAppearing() || modes.empty()) modes = Resolutions();
-            std::vector<std::pair<std::string, Resolution>> res{{"Desktop", {0, 0}}};
-            for (auto& m : modes) res.push_back({std::to_string(m.w) + " x " + std::to_string(m.h), m});
-            Resolution cur{s.width, s.height};
-            if (Choice<Resolution>(s.display_mode == DisplayMode::Windowed ? "Window size" : "Resolution", cur, res)) {
-                s.width = cur.w;
-                s.height = cur.h;
-                Changed(true);
-            }
-            // breakdown-recomp patch: Breakdown draws 4:3 whatever the console reports: Widescreen widens its camera
-            // (src/game/widescreen.cpp), the stretched shapes stretch the 4:3 picture
-            if (Choice<uint32_t>("Aspect ratio", s.aspect_ratio,
-                                 {{"Widescreen (fits your screen)", kAspectWide},
-                                  {"4:3, as on the Xbox", kAspect43},
-                                  {"16:9, stretched", kAspect169},
-                                  {"Fill the screen, stretched", kAspectFill}}))
-                Changed();
-            if (s.aspect_ratio == kAspectWide)
-            {
-                ImGui::PushTextWrapPos(0);
-                ImGui::TextDisabled("Shows more of the scene at the sides in your screen's shape, up to 32:9. The HUD, "
-                                    "menus and movies stay 4:3. A change can take until the next scene to reach the "
-                                    "3D view.");
-                ImGui::PopTextWrapPos();
-            }
-            // breakdown-recomp patch: Fullscreen can switch the display to a rate 60 fps divides evenly
-            if (s.display_mode == DisplayMode::Fullscreen) {
-                static std::vector<uint32_t> rates;
-                static uint64_t rates_for = ~0ull;
-                uint64_t key = uint64_t(s.width) << 32 | s.height;
-                if (ImGui::IsWindowAppearing() || key != rates_for) {
-                    rates = RefreshRates(s.width, s.height);
-                    rates_for = key;
-                }
-                std::vector<std::pair<std::string, uint32_t>> hz{{"Desktop's", 0}};
-                for (uint32_t r : rates)
-                    hz.push_back({std::to_string(r) + " Hz" + (EvenFor60(r) ? "  (even 60 fps)" : ""), r});
-                if (Choice<uint32_t>("Refresh rate", s.refresh_hz, hz)) Changed(true);
-            }
-            if (uint32_t now_hz = RefreshHz(); now_hz > 1) {
-                ImGui::PushTextWrapPos(0);
-                if (VBlankEvery() > 0)
-                    ImGui::TextDisabled("60 fps is locked to your display's %u Hz: every frame shows for the same time.",
-                                        now_hz);
-                else if (!EvenFor60(now_hz))
-                    ImGui::TextDisabled("Your display runs at %u Hz, which 60 fps doesn't divide evenly, so motion can "
-                                       "judder slightly. For the smoothest play use G-Sync or FreeSync, set Windows to "
-                                       "60 or 120 Hz, or use Fullscreen with a refresh rate marked even.",
-                                       now_hz);
-                ImGui::PopTextWrapPos();
-            }
-            bool vsync = s.vsync;
-            if (ImGui::Checkbox("V-Sync", &vsync)) {
-                s.vsync = vsync;
-                Changed();
-            }
-            if (Choice<uint32_t>("Frame-rate limit", s.fps_cap,
-                                 {{"Off", 0}, {"Display refresh rate", kFpsCapRefresh}, {"30", 30}, {"60", 60},
-                                  {"120", 120}, {"144", 144}}))
-                Changed();
-            ImGui::TextDisabled("The game keeps its own speed at any frame rate; the limit only caps it (a game frame rate above it "
-                               "lifts it). F2 shows the FPS counter.");
+    g_hint.clear();
+    g_rows_id = 0;
+    ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+                             ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
+                             ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
+    if (ImGui::Begin("Settings##breakdown-recomp", nullptr, flags)) {
+        // the header: the name, and on the right the page's reset and the close
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextUnformatted("Settings");
+        const bool video = tab == int(MenuTab::Display) || tab == int(MenuTab::Graphics);
+        const char* reset = "Reset";
+        const char* close = "Close  F1";
+        auto button_w = [&](const char* t) { return ImGui::CalcTextSize(t).x + st.FramePadding.x * 2; };
+        float right = button_w(close) + (video ? button_w(reset) + st.ItemSpacing.x : 0);
+        ImGui::SameLine(ImGui::GetContentRegionMax().x - right);
+        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        if (video) {
+            if (ImGui::Button(reset)) ResetVideo(s);
+            Hint("Puts every Display and Graphics setting back to its default.");
+            ImGui::SameLine();
         }
-        if (ImGui::CollapsingHeader("Rendering", ImGuiTreeNodeFlags_DefaultOpen)) {
-            std::vector<std::pair<std::string, uint32_t>> scales{{"Auto (output resolution)", 0}};
-            for (uint32_t i = 1; i <= kMaxRenderScale; i++) {
-                char name[48];
-                std::snprintf(name, sizeof(name), "%ux (%ux%u)", i, 640 * i, 480 * i);
-                scales.push_back({name, i});
-            }
-            if (Choice<uint32_t>("Render scale", s.render_scale, scales)) {
-                if (!s.render_scale) s.render_percent = 100;
-                Changed();
-            }
-            if (Choice<uint32_t>("Anisotropic filtering", s.aniso,
-                                 {{"As the game asks", 0}, {"2x", 2}, {"4x", 4}, {"8x", 8}, {"16x", 16}}))
-                Changed();
-            if (Choice<uint32_t>("Anti-aliasing", s.anti_aliasing, {{"Off", 0}, {"FXAA", 1}, {"SMAA", 2}})) Changed();
-            ImGui::TextDisabled("A render scale above your display's resolution also smooths edges (supersampling).");
-            int sharpen = int(s.sharpen);
-            if (ImGui::SliderInt("Sharpening", &sharpen, 0, 20, sharpen ? "%d" : "Off")) {
-                s.sharpen = uint32_t(sharpen);
-                Changed();
-            }
-            ImGui::TextDisabled("AMD's contrast-adaptive sharpening (RCAS) on the finished picture.");
-            int detail = int(s.texture_detail);
-            if (ImGui::SliderInt("Texture sharpness", &detail, 0, 15, detail ? "+%d" : "As the game")) {
-                s.texture_detail = uint32_t(detail);
-                Changed();
-            }
-            ImGui::TextDisabled("Uses sharper texture levels at a distance (a mip bias of up to -1.5). High values can "
-                                "shimmer while moving; anisotropic filtering helps.");
+        if (ImGui::Button(close)) open = false;
+        Hint("Closes the menu. On a controller: B, or Back and Start together.");
+        ImGui::PopStyleColor(2);
+
+        // LB and RB change the page
+        constexpr int kTabs = 4;
+        if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) &&
+            !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)) {
+            if (ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false)) want_tab = (tab + kTabs - 1) % kTabs;
+            if (ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false)) want_tab = (tab + 1) % kTabs;
         }
-        if (ImGui::CollapsingHeader("Performance", ImGuiTreeNodeFlags_DefaultOpen)) {
-            if (Choice<uint32_t>("Performance overlay", s.perf_overlay,
-                                 {{"Off", 0}, {"FPS counter", 1}, {"FPS counter and diagnostics", 2}}))
-                Changed();
-            bool log = s.diagnostics_log;
-            if (ImGui::Checkbox("Frame timing in the log (every 10 s)", &log)) {
-                s.diagnostics_log = log;
-                Changed();
+        const float hint_h = ImGui::GetTextLineHeight() * 3 + st.ItemSpacing.y;  // three lines of description
+        const float foot_h = hint_h + st.ItemSpacing.y * 3;
+        if (ImGui::BeginTabBar("##pages", ImGuiTabBarFlags_NoTooltip | ImGuiTabBarFlags_FittingPolicyResizeDown)) {
+            constexpr const char* kNames[kTabs] = {"Display", "Graphics", "Game", "Controls"};
+            for (int i = 0; i < kTabs; i++) {
+                ImGuiTabItemFlags tf = want_tab == i ? ImGuiTabItemFlags_SetSelected : 0;
+                bool shown = ImGui::BeginTabItem(kNames[i], nullptr, tf);
+                if (shown) TabUnderline();
+                if (!shown) continue;
+                tab = i;
+                ImGui::Dummy(ImVec2(0, st.ItemSpacing.y * 0.5f));
+                ImGui::BeginChild("##page", ImVec2(0, -foot_h), ImGuiChildFlags_NavFlattened);
+                Rows(true);
+                MenuTab page = MenuTab(i);
+                if (page == MenuTab::Display) DisplayPage(s);
+                if (page == MenuTab::Graphics) GraphicsPage(s);
+                if (kGame.menu) kGame.menu(page);  // breakdown-recomp patch: the game's rows
+                Rows(false);
+                ImGui::EndChild();
+                ImGui::EndTabItem();
             }
+            ImGui::EndTabBar();
         }
-        if (kGame.menu) kGame.menu();  // breakdown-recomp patch: the game's sections
-        ImGui::Spacing();
-        if (ImGui::Button("Reset video settings")) {
-            Settings d;
-            s.display_mode = d.display_mode;
-            s.width = d.width;
-            s.height = d.height;
-            s.render_percent = d.render_percent;
-            s.render_scale = d.render_scale;
-            s.fps_cap = d.fps_cap;
-            s.vsync = d.vsync;
-            s.aniso = d.aniso;
-            s.perf_overlay = d.perf_overlay;
-            s.diagnostics_log = d.diagnostics_log;
-            s.anti_aliasing = d.anti_aliasing;
-            s.sharpen = d.sharpen;
-            s.texture_detail = d.texture_detail;
-            s.refresh_hz = d.refresh_hz;
-            s.aspect_ratio = d.aspect_ratio;
-            Changed(true);
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("Close (F1)")) open = false;
-        ImGui::PopItemWidth();
+        want_tab = -1;
+
+        // the foot: the description of the row under the mouse or selected
+        ImGui::SetCursorPosY(ImGui::GetWindowHeight() - st.WindowPadding.y - foot_h);
+        ImGui::Separator();
+        ImGui::Dummy(ImVec2(0, st.ItemSpacing.y * 0.5f));
+        ImGui::BeginChild("##hint", ImVec2(0, hint_h), ImGuiChildFlags_None,
+                          ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs);
+        ImGui::PushTextWrapPos(0);
+        if (!g_hint.empty())
+            ImGui::TextUnformatted(g_hint.c_str());
+        else
+            ImGui::TextDisabled("Point at a setting to see what it does. On a controller: A changes, B closes, LB "
+                                "and RB change the page.");
+        ImGui::PopTextWrapPos();
+        ImGui::EndChild();
+
         // B closes the menu once nothing inside it (an open list, an item being edited) takes it
         bool popup = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
         if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !popup && !popup_before &&
@@ -436,24 +572,90 @@ void Menu() {
 
 }  // namespace
 
+void Rows(bool on) {
+    if (on == g_rows) return;
+    if (!on) {
+        ImGui::EndTable();
+        g_rows = false;
+        return;
+    }
+    char id[16];
+    std::snprintf(id, sizeof(id), "##rows%d", g_rows_id++);
+    g_rows = ImGui::BeginTable(id, 2, ImGuiTableFlags_None);
+    if (g_rows) {
+        ImGui::TableSetupColumn("##name", ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableSetupColumn("##control", ImGuiTableColumnFlags_WidthFixed, 14.0f * ImGui::GetFontSize());
+    }
+}
+
+void Row(const char* label) {
+    Rows(true);
+    ImGui::TableNextRow();
+    ImGui::TableNextColumn();
+    g_row_top = ImGui::GetCursorScreenPos().y;
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(label);
+    ImGui::TableNextColumn();
+    ImGui::SetNextItemWidth(-FLT_MIN);
+}
+
+void Hint(const char* text) {
+    // the control under the mouse or selected with a pad or keys (IsItemHovered follows the selection while they
+    // drive), or with the mouse anywhere along its row
+    bool row = false;
+    if (g_rows && MouseMode() && ImGui::IsWindowHovered()) {
+        float y = ImGui::GetIO().MousePos.y;
+        row = y >= g_row_top && y < ImGui::GetItemRectMax().y + ImGui::GetStyle().ItemSpacing.y;
+    }
+    if (row || ImGui::IsItemHovered()) g_hint = text;
+}
+
+void Heading(const char* text) {
+    Rows(true);
+    ImGui::TableNextRow();
+    ImGui::TableNextColumn();
+    ImGui::Dummy(ImVec2(0, ImGui::GetStyle().ItemSpacing.y));
+    ImGui::TextDisabled("%s", text);
+    ImGui::TableNextColumn();
+}
+
 bool MenuOpen() { return g_menu.load(std::memory_order_relaxed); }
 void ToggleMenu() {
     g_menu = !g_menu;
     LOGR("settings menu %s", g_menu ? "opened" : "closed");
 }
 
+void LoadMenuFont() {
+    ImGuiIO& io = ImGui::GetIO();
+    std::string path;
+#ifdef _WIN32
+    char dir[MAX_PATH];
+    UINT n = GetWindowsDirectoryA(dir, MAX_PATH);
+    if (n && n < MAX_PATH) path = std::string(dir) + "\\Fonts\\segoeui.ttf";
+#endif
+    if (const char* f = std::getenv("BD_MENU_FONT")) path = f;  // another font, or a preview off Windows
+    if (path.empty() || GetFileAttributesA(path.c_str()) == INVALID_FILE_ATTRIBUTES) return;
+    ImFontConfig cfg;
+    cfg.OversampleH = 2;
+    cfg.OversampleV = 2;
+    static const ImWchar kRanges[] = {0x0020, 0x00FF, 0x2013, 0x2014, 0x2018, 0x201D, 0x2026, 0x2026, 0};
+    g_font_loaded = io.Fonts->AddFontFromFileTTF(path.c_str(), kFontLoadPx, &cfg, kRanges) != nullptr;
+    if (!g_font_loaded) io.Fonts->AddFontDefault();
+}
+
 void DrawOverlay() {
     ImGuiIO& io = ImGui::GetIO();
-    static bool styled = false;
-    if (!styled) {
-        Style();
-        styled = true;
-    }
     input::MenuPad pad = input::ReadMenuPad();
     if (pad.toggle) ToggleMenu();
     FeedControllers(pad);
-    // readable from 720p to 4K
-    io.FontGlobalScale = std::clamp(io.DisplaySize.y / 720.0f, 1.0f, 3.0f);
+    // readable from 720p to 4K: the font at kFontPx a 720-line display, the menu's sizes with it
+    float scale = std::clamp(io.DisplaySize.y / 720.0f, 1.0f, 3.0f);
+    io.FontGlobalScale = g_font_loaded ? scale * kFontPx / kFontLoadPx : scale;
+    static float styled = 0;
+    if (styled != scale) {
+        Style(g_font_loaded ? scale * kFontPx / 13.0f : scale);
+        styled = scale;
+    }
     io.MouseDrawCursor = false;
     if (uint32_t o = Get().perf_overlay) FpsCounter(o >= 2);
     if (g_menu) Menu();

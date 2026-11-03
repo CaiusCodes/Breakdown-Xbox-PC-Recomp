@@ -3,4 +3,5 @@
 namespace app {
 void DrawOverlay();  // each frame inside the ImGui frame, UiLock held, before GameInfo::ui
 void ToggleMenu();   // window thread: F1
+void LoadMenuFont(); // once, after ImGui::CreateContext
 }  // namespace app
