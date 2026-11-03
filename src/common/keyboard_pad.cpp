@@ -26,6 +26,9 @@
 
 namespace breakdown {
 
+bool MenuPointer();                                // src/game/menu_mouse.cpp: the mouse points in the game's menus
+void MenuPointerPad(int port, input::Pad& pad);    // and its START on the title screen
+
 namespace {
 
 enum Control : int {
@@ -206,6 +209,10 @@ int TakeWheelSeen() {
 bool Down(int vk) {
     if (vk == kWheelUp) return WheelNow() > 0;
     if (vk == kWheelDown) return WheelNow() < 0;
+    // in the game's menus the mouse buttons point and click (menu_mouse.cpp), not their bindings
+    if ((vk == VK_LBUTTON || vk == VK_RBUTTON || vk == VK_MBUTTON || vk == VK_XBUTTON1 || vk == VK_XBUTTON2) &&
+        MenuPointer())
+        return false;
     return vk && (GetAsyncKeyState(vk) & 0x8000) != 0;
 }
 bool Held(int c) {
@@ -235,6 +242,7 @@ void OnWheel(int delta) {
 }
 
 void KeyboardPad(int port, input::Pad& pad) {
+    MenuPointerPad(port, pad);
 #ifdef _WIN32
     if (port != 0) return;
     if (app::MenuOpen()) ClearWheel();  // the wheel scrolls the menu, not the game behind it
