@@ -91,9 +91,9 @@ bettou hon_hon plant labo1 labo2 shaft kyodo1 gesui tunnel2 park hill silo futur
 ending` (the game's own table at 0x2439D8).
 
 All areas share one world coordinate system, and the game loads an area's blocks as the hero walks through trigger
-volumes. The level select (`src/game/level_select.cpp`) finds where the hero would arrive: the trigger in another area's
-event data that loads this one (its doorway), turned to face the area's first trigger, or that first trigger itself when
-no doorway is found. It puts the hero there standing, so the hero does not fall out of the world. The spot is a guess
+volumes. The level select (`src/game/level_select.cpp`) finds where the hero would arrive from the area before: where the
+doorway in another area's event data moves the hero (a lift or a scripted move), else the nearest walk point to that doorway
+or to the area's first trigger. It puts the hero there standing, so the hero does not fall out of the world. The spot is a guess
 from the event data: the story's state (doors, enemies, items already met) is the New Game state, so an area can look
 emptier or different than when reached in play. Glitches seen this way are worth checking against a real playthrough
 before calling them a bug.

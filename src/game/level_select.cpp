@@ -6,19 +6,23 @@
 // read a developer start list (0x2A8E38: area, block letter at +0x17, x y z turn at +0x40) that the retail game leaves
 // empty. With an area chosen, index 0 loads that area and the hero's matrix is moved to the area's entrance.
 //
-// The areas share one world: walking out of one keeps the hero where they stand while the next loads. An area's
-// entrance is found in the game's event data (romdata/area/<area>/<area>[_<block>].evd: records of named fields):
-// another area's EV_TYPE_LOAD with NAME_ID "AREA" and LOAD_FILENAME "area/<this area>" is started by an
-// EV_TYPE_OBSERVE_AND/OR (MOVE_TGT the load) watching an EV_TYPE_AREAHIT (LOOK_TGT) whose position is the doorway.
-// Without one (the first area after the opening is reached by a script), the first EV_TYPE_AREAHIT of the area's first
-// block (the trigger that loads its second block) is used, else a character's start in that block (EV_TYPE_CHAR_CREATE,
-// BLOCK holds its block letters), else any block's trigger. The block loaded first is the one the area's own .evd
-// loads from the start (an EV_TYPE_LOAD with MODE 1), else block A.
+// Areas share one coordinate system. An area's entrance is found in the game's event data
+// (romdata/area/<area>/<area>[_<block>].evd: records of named fields; an observe repeats its LOOK_ and MOVE_ fields per
+// look and move): another area's EV_TYPE_LOAD with NAME_ID "AREA" and LOAD_FILENAME "area/<this area>" is started by an
+// EV_TYPE_OBSERVE_AND/OR (a MOVE_TGT the load) watching an EV_TYPE_AREAHIT (a LOOK_TGT, MODE 2: the hero inside), the
+// doorway. The same observe often moves the hero into the new area, and that is where the hero starts:
+// - moves of HERO POSITION_X/Y/Z (and ROTATION_Y, degrees) put the hero at an exact spot (park3 to ending);
+// - a move with subject HERO_JMP_SET names an areahit the hero jumps to (HERO_JMP_GO on the doorway), as on lifts
+//   (plant to labo1, hill_D to silo). The hero stands just over it, facing the area's nearest walk points.
+// A doorway that moves nothing keeps the hero where they stand while the next area loads. Without a doorway (the
+// first area after the opening is reached by a script), the first EV_TYPE_AREAHIT of the area's first block (the
+// trigger that loads its second block) is used, else a character's start in that block (EV_TYPE_CHAR_CREATE, BLOCK
+// holds its block letters), else any block's trigger. The block loaded first is the one the area's own .evd loads from
+// the start (an EV_TYPE_LOAD with MODE 1), else block A.
 //
-// A trigger can be in mid air or on the far side of the doorway, where nothing of this area is loaded, and the hero
-// falls to his death (seven areas did in the first sweep). So the hero stands on the area's AI walk point
-// (EV_TYPE_NETWORK_PT, on walkable floor, in the area's own .evd) nearest that spot, facing the first block's trigger,
-// or away from the doorway.
+// Such a doorway or trigger can be in mid air or on the far side of the doorway, where nothing of this area is loaded,
+// and the hero would fall. So there the hero stands on the area's AI walk point (EV_TYPE_NETWORK_PT, on walkable floor,
+// in the area's own .evd) nearest that spot, facing the first block's trigger, or away from the doorway.
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -70,7 +74,12 @@ struct Field {
     float f = 0;
     std::string s;
 };
-using Event = std::unordered_map<std::string, Field>;
+// a record: its fields by name (a repeated name keeps its last value) and in order (an observe repeats its LOOK_ and
+// MOVE_ fields once per look and move)
+struct Event {
+    std::unordered_map<std::string, Field> by_name;
+    std::vector<std::pair<std::string, Field>> fields;
+};
 
 // .evd: ".evd" magic, then at +0x10 the offset table's place, the count and the records' base; a record is a field
 // count, then per field a 32-byte name, its type and its value (a string: its offset from the record)
@@ -103,7 +112,9 @@ std::vector<Event> ParseEvd(const std::vector<uint8_t>& d) {
             f.i = int32_t(v);
             std::memcpy(&f.f, &v, 4);
             if (f.type == 3 && r + v < d.size()) f.s = text(r + v, 256);
-            e[text(a, 0x20)] = std::move(f);
+            std::string name = text(a, 0x20);
+            e.fields.emplace_back(name, f);
+            e.by_name[name] = std::move(f);
         }
         out.push_back(std::move(e));
     }
@@ -111,14 +122,16 @@ std::vector<Event> ParseEvd(const std::vector<uint8_t>& d) {
 }
 
 std::string Str(const Event& e, const char* k) {
-    auto it = e.find(k);
-    return it == e.end() ? std::string() : it->second.s;
+    auto it = e.by_name.find(k);
+    return it == e.by_name.end() ? std::string() : it->second.s;
 }
 
+float Val(const Field& f) { return f.type == 1 ? f.f : float(f.i); }
+
 std::optional<float> Num(const Event& e, const char* k) {
-    auto it = e.find(k);
-    if (it == e.end()) return std::nullopt;
-    return it->second.type == 1 ? it->second.f : float(it->second.i);
+    auto it = e.by_name.find(k);
+    if (it == e.by_name.end()) return std::nullopt;
+    return Val(it->second);
 }
 
 struct Spot3 {
@@ -131,6 +144,8 @@ std::optional<Spot3> Position(const Event& e) {
     if (!x && !y && !z) return std::nullopt;
     return Spot3{x.value_or(0), y.value_or(0), z.value_or(0)};
 }
+
+constexpr float kLift = 5.0f;  // over an areahit's position, so the hero drops onto the floor rather than through it
 
 float Dist2(const Spot3& a, const Spot3& b) {
     float dx = a.x - b.x, dy = (a.y - b.y) * 3.0f, dz = a.z - b.z;  // a floor above or below counts for more
@@ -150,15 +165,68 @@ std::vector<std::pair<std::string, std::vector<Event>>> AreaEvents(const std::st
     return out;
 }
 
-// the areahit that starts the event named target, in the same file
-std::optional<Spot3> TriggerOf(const std::vector<Event>& evs, const std::string& target) {
+// an observe's looks or moves, in order: a target, a subject (a field name) and a value
+struct Step {
+    std::string tgt, subject;
+    Field value;
+};
+std::vector<Step> Steps(const Event& o, const char* kind) {
+    std::vector<Step> out;
+    std::string tgt = std::string(kind) + "_TGT", subject = std::string(kind) + "_SUBJECT",
+                value = std::string(kind) + "_VALUE";
+    for (const auto& [name, f] : o.fields) {
+        if (name == tgt) out.push_back({f.s, {}, {}});
+        else if (out.empty()) continue;
+        else if (name == subject) out.back().subject = f.s;
+        else if (name == value) out.back().value = f;
+    }
+    return out;
+}
+
+const Event* AreaHit(const std::vector<Event>& evs, const std::string& name) {
+    for (const Event& a : evs)
+        if (Str(a, "TYPE") == "EV_TYPE_AREAHIT" && (Str(a, "NAME") == name || Str(a, "NAME_ID") == name)) return &a;
+    return nullptr;
+}
+
+// how the hero enters an area from another: the trigger there, and where the game puts the hero
+struct Entry {
+    Spot3 door{};                 // the trigger the hero walks into
+    std::optional<Spot3> at;      // set by the observe: a hero move or a jump
+    std::optional<float> degrees;  // the hero's turn, from a hero move
+    bool moved = false;            // at is a hero move (exact), not a jump to an areahit
+    std::string how;
+};
+
+// the observe in this file that runs the load named target
+std::optional<Entry> EntryOf(const std::vector<Event>& evs, const std::string& target) {
     for (const Event& o : evs) {
         std::string type = Str(o, "TYPE");
-        if ((type != "EV_TYPE_OBSERVE_AND" && type != "EV_TYPE_OBSERVE_OR") || Str(o, "MOVE_TGT") != target) continue;
-        std::string look = Str(o, "LOOK_TGT");
-        for (const Event& a : evs)
-            if (Str(a, "TYPE") == "EV_TYPE_AREAHIT" && (Str(a, "NAME") == look || Str(a, "NAME_ID") == look))
-                if (auto p = Position(a)) return p;
+        if (type != "EV_TYPE_OBSERVE_AND" && type != "EV_TYPE_OBSERVE_OR") continue;
+        auto moves = Steps(o, "MOVE");
+        if (std::none_of(moves.begin(), moves.end(), [&](const Step& m) { return m.tgt == target; })) continue;
+        const Event* hit = nullptr;  // the trigger: an areahit watched for MODE 2 (the hero inside), else any
+        for (const Step& l : Steps(o, "LOOK"))
+            if (const Event* a = AreaHit(evs, l.tgt); a && (!hit || (l.subject == "MODE" && Val(l.value) == 2))) hit = a;
+        auto door = hit ? Position(*hit) : std::nullopt;
+        if (!door) continue;
+        Entry en;
+        en.door = *door;
+        Spot3 hero = *door;
+        bool moved = false;
+        for (const Step& m : moves) {
+            if (m.tgt == "HERO") {
+                if (m.subject == "POSITION_X") hero.x = Val(m.value), moved = true;
+                if (m.subject == "POSITION_Y") hero.y = Val(m.value), moved = true;
+                if (m.subject == "POSITION_Z") hero.z = Val(m.value), moved = true;
+                if (m.subject == "ROTATION_Y") en.degrees = Val(m.value);
+            } else if (m.subject == "HERO_JMP_SET") {  // the hero jumps from the trigger to this areahit
+                if (const Event* a = AreaHit(evs, m.tgt))
+                    if (auto p = Position(*a)) en.at = *p, en.how = ", jumping to " + Str(*a, "NAME");
+            }
+        }
+        if (moved) en.at = hero, en.moved = true, en.how = ", moved there by the doorway";
+        return en;
     }
     return std::nullopt;
 }
@@ -195,6 +263,7 @@ std::optional<Start> FindStart(const std::string& area) {
         }
     std::string letter = s.block.substr(3), first = area + "_" + letter;
     std::optional<Spot3> door, inner;
+    std::optional<Entry> entry;
     std::string inner_how;
     for (auto& [name, evs] : own)
         if (name == first)
@@ -226,13 +295,39 @@ std::optional<Start> FindStart(const std::string& area) {
         for (auto& [name, evs] : AreaEvents(other)) {
             for (const Event& e : evs)
                 if (Str(e, "TYPE") == "EV_TYPE_LOAD" && Str(e, "NAME_ID") == "AREA" && Str(e, "LOAD_FILENAME") == want &&
-                    (door = TriggerOf(evs, Str(e, "NAME")))) {
-                    s.how = "the doorway from " + name;
+                    (entry = EntryOf(evs, Str(e, "NAME")))) {
+                    door = entry->door;
+                    s.how = "the doorway from " + name + entry->how;
                     break;
                 }
             if (door) break;
         }
         if (door) break;
+    }
+    // the hero's forward is (-sin, 0, cos) of the turn (0x18C130)
+    auto face = [&](float dx, float dz) {
+        if (dx * dx + dz * dz < 50.0f * 50.0f) return false;
+        s.turn = std::atan2(-dx, dz) * 65536.0f / 6.2831853f;
+        return true;
+    };
+    if (entry && entry->at) {  // where the game itself puts the hero
+        s.at = *entry->at;
+        if (!entry->moved) s.at.y += kLift;  // a jump lands on an areahit, whose position is about floor level
+        if (entry->degrees) {  // degrees, 0 facing +z like the given spot's turn
+            s.turn = *entry->degrees * 65536.0f / 360.0f;
+        } else if (!walk.empty()) {  // toward the walk points nearby: into the area
+            std::vector<std::pair<float, Spot3>> near;
+            for (auto& w : walk) near.emplace_back(Dist2(w.first, s.at), w.first);
+            size_t n = std::min<size_t>(8, near.size());
+            std::partial_sort(near.begin(), near.begin() + n, near.end(),
+                              [](const auto& a, const auto& b) { return a.first < b.first; });
+            float cx = 0, cz = 0;
+            for (size_t i = 0; i < n; i++) cx += near[i].second.x / n, cz += near[i].second.z / n;
+            if (!face(cx - s.at.x, cz - s.at.z) && inner) face(inner->x - s.at.x, inner->z - s.at.z);
+        } else if (inner) {
+            face(inner->x - s.at.x, inner->z - s.at.z);
+        }
+        return s;
     }
     Spot3 anchor;
     if (door) {
@@ -258,12 +353,6 @@ std::optional<Start> FindStart(const std::string& area) {
                       std::sqrt(Dist2(best->first, anchor)));
         s.how += note;
     }
-    // the hero's forward is (-sin, 0, cos) of the turn (0x18C130)
-    auto face = [&](float dx, float dz) {
-        if (dx * dx + dz * dz < 50.0f * 50.0f) return false;
-        s.turn = std::atan2(-dx, dz) * 65536.0f / 6.2831853f;
-        return true;
-    };
     if (!(inner && face(inner->x - s.at.x, inner->z - s.at.z)) && door) face(s.at.x - door->x, s.at.z - door->z);
     return s;
 }
