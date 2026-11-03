@@ -481,6 +481,7 @@ struct PsoKey {
     float zslope;
     uint32_t rtfmt;
     uint32_t sprite;  // DrawShaders::sprite
+    uint32_t zclamp;  // breakdown-recomp patch: depth clamped, not clipped, at the near and far planes (KeyDepthClip)
 };
 
 // Blit's settings past the source and its rectangle
@@ -1838,7 +1839,7 @@ void D3D12Backend::FillPipelineDesc(const PsoKey& k, ID3DBlob* vs, ID3DBlob* ps,
     d.RasterizerState.FrontCounterClockwise = k.ccw;
     d.RasterizerState.DepthBias = k.zbias;
     d.RasterizerState.SlopeScaledDepthBias = k.zslope;
-    d.RasterizerState.DepthClipEnable = TRUE;
+    d.RasterizerState.DepthClipEnable = k.zclamp ? FALSE : TRUE;  // breakdown-recomp patch: KeyDepthClip
     FillDepthStencilDesc(k, d.DepthStencilState);
     d.PrimitiveTopologyType = TopologyType(k.topo);
     d.NumRenderTargets = k.has_rt ? 1 : 0;
@@ -2480,6 +2481,19 @@ void KeyRasterizer(const State& s, const Assembled& a, PsoKey& k) {
     k.fill = s.rs[kRsFillMode];
 }
 
+// breakdown-recomp patch: NV097_SET_ZMIN_MAX_CONTROL (kMDepthClipControl): bits 0-3 CULL_NEAR_FAR_EN, bits 4-7
+// ZCLAMP_EN (0 cull, 1 clamp), bits 8-11 CULL_IGNORE_W. Clamp keeps what lies past the near or far plane, at the
+// plane's depth: D3D12's depth clip off
+void KeyDepthClip(const State& s, PsoKey& k) {
+    uint32_t v = SimpleState(s, kMDepthClipControl);
+    k.zclamp = (v >> 4 & 0xF) != 0;
+    static uint32_t seen[8], n_seen = 0;  // each value once in the log
+    if (std::find(seen, seen + n_seen, v) == seen + n_seen && n_seen < 8) {
+        seen[n_seen++] = v;
+        LOGR("d3d12: depth clip control %08X (%s)", v, k.zclamp ? "clamp" : "clip");
+    }
+}
+
 void D3D12Backend::BuildPipelineKey(const State& s, const Assembled& a, uint64_t vh, uint64_t ph, PsoKey& k) {
     std::memset(&k, 0, sizeof(k));
     k.vs = vh;
@@ -2498,6 +2512,7 @@ void D3D12Backend::BuildPipelineKey(const State& s, const Assembled& a, uint64_t
     KeyBlend(s, k);
     if (k.has_ds) KeyDepthStencil(s, a, k);
     KeyRasterizer(s, a, k);
+    KeyDepthClip(s, k);
 }
 
 // alpha test off: compare always, in Cmp() minus 1 terms like the enabled test
