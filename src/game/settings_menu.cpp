@@ -92,11 +92,7 @@ void GameMenu(app::MenuTab tab) {
                              "The mouse turns the view through the game's right stick, finer than a pad allows. The "
                              "cursor is held while the game is in front.");
         app::Row("Mouse sensitivity");
-        int sens = int(g_mouse_sensitivity);
-        if (ImGui::SliderInt("##sens", &sens, 10, 400, "%d%%", ImGuiSliderFlags_AlwaysClamp)) {
-            g_mouse_sensitivity = uint32_t(sens);
-            changed = true;
-        }
+        changed |= app::Slider("##sens", g_mouse_sensitivity, 10, 400, "%d%%");
         app::Hint("How far the view turns for a move of the mouse.");
         changed |= Check("Invert mouse Y", g_mouse_invert_y,
                          "Mouse forward looks down. Up and down move in the game's own steps.");

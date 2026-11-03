@@ -221,9 +221,10 @@ void OnWheel(int delta) {
     int notches = g_wheel_rest / WHEEL_DELTA;
     g_wheel_rest -= notches * WHEEL_DELTA;
     if (!notches) return;
+    g_wheel_seen = notches > 0 ? 1 : -1;
+    if (app::MenuOpen()) return;  // the wheel scrolls the menu; nothing waits for the game once it closes
     if ((notches > 0) != (g_wheel_queue > 0)) g_wheel_queue = 0;
     g_wheel_queue = std::clamp(g_wheel_queue + notches, -kMaxQueued, kMaxQueued);
-    g_wheel_seen = notches > 0 ? 1 : -1;
 #else
     (void)delta;
 #endif

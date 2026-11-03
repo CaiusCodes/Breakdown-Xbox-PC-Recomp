@@ -59,6 +59,8 @@ void Row(const char* label);
 void Hint(const char* text);
 void Heading(const char* text);
 void Rows(bool on);
+// a slider filling the control column with its value written beside it, not under the handle; true when it changed
+bool Slider(const char* id, uint32_t& value, int lo, int hi, const char* format);
 // breakdown-recomp patch: the console's vertical blank on the display's own (vblank.cpp); false: use the timer
 bool WaitDisplayVBlank();
 double DisplayHz();   // measured, 0 before

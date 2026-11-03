@@ -151,6 +151,7 @@ bool g_rows = false;     // a rows table is open
 int g_rows_id = 0;       // tables this frame
 float g_row_top = 0;     // the current row's top, screen y
 std::string g_hint;      // the hovered or selected row's description, this frame
+bool g_slider_hovered = false;  // Slider's handle is under the mouse or selected (its value text is the last item)
 
 bool MouseMode() { return !ImGui::GetCurrentContext()->NavDisableMouseHover; }
 
@@ -189,9 +190,9 @@ void Style(float scale) {
     ImVec4* c = st.Colors;
     c[ImGuiCol_Text] = rgb(236, 236, 236);
     c[ImGuiCol_TextDisabled] = rgb(138, 138, 142);
-    c[ImGuiCol_WindowBg] = rgb(15, 15, 17, 0.96f);
+    c[ImGuiCol_WindowBg] = rgb(15, 15, 17);
     c[ImGuiCol_ChildBg] = none;
-    c[ImGuiCol_PopupBg] = rgb(24, 24, 27, 0.99f);
+    c[ImGuiCol_PopupBg] = rgb(24, 24, 27);
     c[ImGuiCol_Border] = white(0.08f);
     c[ImGuiCol_BorderShadow] = none;
     c[ImGuiCol_FrameBg] = white(0.06f);
@@ -288,9 +289,7 @@ bool RowCheck(const char* label, bool& value, const char* hint) {
 bool RowSlider(const char* label, uint32_t& value, int lo, int hi, const char* format, const char* hint) {
     Row(label);
     ImGui::PushID(label);
-    int v = int(value);
-    bool changed = ImGui::SliderInt("##v", &v, lo, hi, format, ImGuiSliderFlags_AlwaysClamp);
-    if (changed) value = uint32_t(v);
+    bool changed = Slider("##v", value, lo, hi, format);
     ImGui::PopID();
     Hint(hint);
     return changed;
@@ -515,6 +514,7 @@ void Menu() {
             !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)) {
             if (ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false)) want_tab = (tab + kTabs - 1) % kTabs;
             if (ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false)) want_tab = (tab + 1) % kTabs;
+            if (want_tab >= 0) LOGR("settings menu: LB or RB on a controller, page %d", want_tab);
         }
         const float hint_h = ImGui::GetTextLineHeight() * 3 + st.ItemSpacing.y;  // three lines of description
         const float foot_h = hint_h + st.ItemSpacing.y * 3;
@@ -559,8 +559,10 @@ void Menu() {
         // B closes the menu once nothing inside it (an open list, an item being edited) takes it
         bool popup = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
         if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !popup && !popup_before &&
-            ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false) && !ImGui::IsAnyItemActive())
+            ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false) && !ImGui::IsAnyItemActive()) {
             open = false;
+            LOGR("settings menu: B on a controller closes it");
+        }
         popup_before = popup;
     }
     ImGui::End();
@@ -581,11 +583,30 @@ void Rows(bool on) {
     }
     char id[16];
     std::snprintf(id, sizeof(id), "##rows%d", g_rows_id++);
-    g_rows = ImGui::BeginTable(id, 2, ImGuiTableFlags_None);
+    // as wide on a page without a scrollbar as on one with it, so the controls line up from page to page
+    float w = ImGui::GetContentRegionAvail().x;
+    if (!ImGui::GetCurrentWindow()->ScrollbarY) w -= ImGui::GetStyle().ScrollbarSize;
+    g_rows = ImGui::BeginTable(id, 2, ImGuiTableFlags_None, ImVec2(std::max(w, 1.0f), 0));
     if (g_rows) {
         ImGui::TableSetupColumn("##name", ImGuiTableColumnFlags_WidthStretch);
         ImGui::TableSetupColumn("##control", ImGuiTableColumnFlags_WidthFixed, 14.0f * ImGui::GetFontSize());
     }
+}
+
+bool Slider(const char* id, uint32_t& value, int lo, int hi, const char* format) {
+    char text[32];
+    std::snprintf(text, sizeof(text), format, int(value));
+    const ImGuiStyle& st = ImGui::GetStyle();
+    float text_w = 5.5f * ImGui::GetFontSize();  // "Game default" fits
+    ImGui::SetNextItemWidth(std::max(ImGui::GetContentRegionAvail().x - text_w - st.ItemInnerSpacing.x, 1.0f));
+    int v = int(value);
+    bool changed = ImGui::SliderInt(id, &v, lo, hi, "", ImGuiSliderFlags_AlwaysClamp);
+    if (changed) value = uint32_t(v);
+    g_slider_hovered = ImGui::IsItemHovered();
+    ImGui::SameLine(0, st.ItemInnerSpacing.x);
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(text);
+    return changed;
 }
 
 void Row(const char* label) {
@@ -607,7 +628,8 @@ void Hint(const char* text) {
         float y = ImGui::GetIO().MousePos.y;
         row = y >= g_row_top && y < ImGui::GetItemRectMax().y + ImGui::GetStyle().ItemSpacing.y;
     }
-    if (row || ImGui::IsItemHovered()) g_hint = text;
+    if (row || ImGui::IsItemHovered() || g_slider_hovered) g_hint = text;
+    g_slider_hovered = false;
 }
 
 void Heading(const char* text) {
@@ -647,6 +669,10 @@ void DrawOverlay() {
     ImGuiIO& io = ImGui::GetIO();
     input::MenuPad pad = input::ReadMenuPad();
     if (pad.toggle) ToggleMenu();
+    // which controller buttons reach the open menu (B closes it, LB and RB change the page)
+    static uint32_t logged_buttons = 0;
+    if (g_menu && pad.buttons != logged_buttons) LOGR("settings menu: controller buttons %03X", pad.buttons);
+    logged_buttons = g_menu ? pad.buttons : 0;
     FeedControllers(pad);
     // readable from 720p to 4K: the font at kFontPx a 720-line display, the menu's sizes with it
     float scale = std::clamp(io.DisplaySize.y / 720.0f, 1.0f, 3.0f);
