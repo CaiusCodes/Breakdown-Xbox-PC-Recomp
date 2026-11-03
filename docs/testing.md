@@ -15,8 +15,10 @@ small window in the bottom-right corner of the screen:
 - The run saves pictures and a `result.txt`, then closes itself. If no frame comes for 60 seconds (`stuck`), it writes
   the result and ends.
 
-The game must have been set up once first (start Breakdown.exe normally, so the game is imported and its code built). A
-test run that finds no game code ends at once with "not set up".
+A release must have imported the game once (its installer); a test run never opens the installer and ends at once with
+"not set up" instead. Game code that is missing or out of date (after an update or a rebuild) is built by the test run
+itself, without a window, at below normal priority, before the game starts. No message box ever opens: a failure ends
+the run with its reason in `result.txt`.
 
 ## Running one test
 
@@ -30,7 +32,7 @@ set:
 
 - `pictures\frame_NNNNNN.png`: the frames the file asked for, at the render resolution.
 - `result.txt`: the test, its options, frames presented, pictures saved, and how it ended (`finished`, `crashed`,
-  `stuck`, `closed before the end`, `not set up`).
+  `stuck`, `closed before the end`, `not set up`, or why the game could not start).
 - The run's log (`*-test_NNN.log`) and a crash dump if it crashed.
 - `hdd\`: the run's own console hard disk.
 

@@ -813,12 +813,31 @@ bool PrepareGameCode(const GameFiles& game) {
     std::vector<Image> images = Images();
     std::vector<Target> stale = StaleTargets(game, images);
     for (const Target& target : stale) LOGR("Game code: building %ls.dll", target.image->exe.c_str());
-    bool built = stale.empty() || BuildWithWindow(stale);
+    // breakdown-recomp patch: a test run builds without a window or questions, below normal priority (its compilers
+    // inherit it), and ends with a result instead of a message
+    bool built = stale.empty();
+    if (!built && Testing()) {
+        SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
+        if (std::wstring blocker = Blocker(stale); !blocker.empty()) {
+            LOGR("test: the game code cannot be built: %ls", blocker.c_str());
+        } else {
+            ResetProgress();
+            built = Build(stale);
+            if (!built) LOGR("test: building the game code failed: %ls", g_failure.c_str());
+        }
+        if (!built) TestEnd("the game code could not be built, see the log and logs\\compile.log");
+    } else if (!built) {
+        built = BuildWithWindow(stale);
+    }
     ReleaseMutex(lock);
     CloseHandle(lock);
     if (!built) return false;
     for (const Image& image : images)
         if (image.xbe == IMAGE_XBE && dispatch::Load(CodeDll(image))) return true;
+    if (Testing()) {  // breakdown-recomp patch
+        TestEnd("the game code could not be loaded");
+        return false;
+    }
     MessageBoxW(nullptr, L"The game's code could not be loaded, see the log in the logs folder.", kGame.title,
                 MB_ICONERROR);
     return false;

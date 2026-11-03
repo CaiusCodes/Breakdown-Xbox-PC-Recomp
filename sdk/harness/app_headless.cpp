@@ -82,5 +82,9 @@ bool MenuOpen() { return false; }  // breakdown-recomp patch
 bool WaitDisplayVBlank() { return false; }
 double DisplayHz() { return 0; }
 int VBlankEvery() { return 0; }
+// breakdown-recomp patch: the background test mode is Windows only (app/test_mode.cpp); the harness has its own scripts
+bool Testing() { return false; }
+void TestEnd(const char*) {}
+std::string TestOption(const char*) { return {}; }
 
 }  // namespace app

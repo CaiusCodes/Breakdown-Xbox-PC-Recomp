@@ -314,6 +314,11 @@ void SetFrameBuffers(const char* caller, uint32_t pp) {
         g_backend = gpu::CreateBackend();
         if (!g_backend->Init(w, h)) {
             LOGE("d3d: renderer init failed");
+            // breakdown-recomp patch: a test run ends with a result, no message
+            if (app::Testing()) {
+                app::TestEnd("Direct3D 12 could not be started");
+                kernel::Shutdown(1);
+            }
             // no owner window: this runs on the title's thread and the window may already be fullscreen over the box
             MessageBoxW(nullptr,
                         L"Direct3D 12 could not be started. Make sure your graphics card supports it and its driver "

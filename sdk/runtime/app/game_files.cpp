@@ -112,7 +112,15 @@ bool FindGame(GameFiles& game) {
     }
 
     if (other_name.empty()) {
+        if (Testing()) {  // breakdown-recomp patch: a test run ends with a result, no message
+            TestEnd("the game files were not found");
+            return false;
+        }
         MessageBoxW(nullptr, kGame.missing, kGame.short_title, MB_ICONERROR);
+        return false;
+    }
+    if (Testing()) {  // breakdown-recomp patch
+        TestEnd("the game files are a different release than this build");
         return false;
     }
     std::wstring text = other_name.filename().wstring() +

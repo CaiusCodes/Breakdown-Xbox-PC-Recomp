@@ -311,13 +311,14 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
             if (!app::FindGame(game)) return 1;
             have_game = true;
         }
-        if (!imported || app::GameCodeStale(game)) {
-            // breakdown-recomp patch: a test run does not open the installer: the game is set up beforehand
-            if (app::Testing()) {
-                LOGR("test: the game is not imported or its code is out of date: start Breakdown normally first");
-                app::TestEnd("not set up: start the game normally once first");
-                return 2;
-            }
+        // breakdown-recomp patch: a test run never opens the installer: the game must be imported beforehand; game code
+        // out of date is built without a window (PrepareGameCode)
+        if (app::Testing() && !imported) {
+            LOGR("test: the game is not imported: start Breakdown normally once first");
+            app::TestEnd("not set up: start the game normally once first");
+            return 2;
+        }
+        if (!app::Testing() && (!imported || app::GameCodeStale(game))) {
             if (!app::RunSetup(*profile, game, have_game)) return 0;
             have_game = true;
         }
