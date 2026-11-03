@@ -27,7 +27,7 @@ Already in the SDK: `fps_cap`, `vsync`, `aniso`, texture replacement and dumping
   (src/game/frame_rate.cpp, progress.md 58). Play paces itself at the end of the frame instead of waiting for the
   emulated blank, and the frame time's floor of one blank is lowered to one frame. Menus stay at 60. Still to check
   on Windows: effects and cutscenes counted per frame, if any, which 60 fps did not show (progress.md 34).
-- Sharper shadows: the game's shadow maps are 512x512 render targets; render them at a multiple.
+- Sharper shadows: done as F1 > Graphics > Shadow detail (src/game/shadow_detail.cpp, progress.md 60). Every target already follows the render scale; the option multiplies the 512x512 shadow maps by 2 or 4 more (at most 4096 a side).
 - Smoother glows: the glow filter works at 256x128 (progress.md 56); a larger glow buffer needs its depth copy and
   composite scaled with it.
 - Sharpening: done, RCAS at the frame's own size after anti-aliasing (`D3D12Backend::Sharpen`).

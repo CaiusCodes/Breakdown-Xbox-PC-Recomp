@@ -87,6 +87,7 @@ Options Breakdown reads (`src/common/game_info.cpp`):
 | `infinite_health 1` | The hero never dies. |
 | `completion_100 1` | The 100% completion extras. |
 | `frame_rate 2` | Play at 120 fps (0 30, 1 60, 2 120, 3 144; the default is 0). |
+| `shadow_detail 2` | Shadow maps at 4x the render scale (0 as the render scale, 1 2x, 2 4x; the default is 0). |
 
 ## Level select
 
