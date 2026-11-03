@@ -306,6 +306,26 @@ void SaveBindings(void* table) {
 #endif
 }
 
+// the name of what a pad control is bound to for the menus' button prompts (src/game/prompt_icons.cpp): its first
+// key, else its first mouse button ("Mouse1".."Mouse5"), else "" (control: 0 A, 1 B, ...)
+std::string PromptBinding(int control) {
+#ifdef _WIN32
+    if (control < 0 || control >= kControls) return "";
+    std::string mouse;
+    for (int s = 0; s < kSlots; s++) {
+        uint8_t vk = g_bind[control][s];
+        if (!vk) continue;
+        bool button = vk == VK_LBUTTON || vk == VK_RBUTTON || vk == VK_MBUTTON || vk == VK_XBUTTON1 || vk == VK_XBUTTON2;
+        if (!button) return Name(vk);
+        if (mouse.empty()) mouse = Name(vk);
+    }
+    return mouse;
+#else
+    (void)control;
+    return "";
+#endif
+}
+
 // the F1 menu's Controls section, under the mouse settings: click a binding, then press a key or mouse button
 void BindingsMenu() {
 #ifdef _WIN32
