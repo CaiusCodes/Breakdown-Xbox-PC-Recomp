@@ -6,13 +6,19 @@
 // place first:
 // scaling the clip x column by 1 / WideView shows more at the sides with nothing stretched once the frame is shown
 // in the display's shape, and the game culls with the same wider frustum. The renderer squeezes flat draws (HUD,
-// menus) back to 4:3 in the middle (gpu/widescreen.h).
+// menus) back to 4:3 in the middle (gpu/widescreen.h), except the HUD's corner pieces, kept to the display's edges
+// (below).
+#include <algorithm>
 #include <bit>
+#include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <mutex>
+#include <vector>
 
 #include "app/app.h"
 #include "core/log.h"
+#include "gpu/widescreen.h"
 #include "kernel/kernel.h"
 #include "xdk/hle.h"
 
@@ -71,4 +77,143 @@ X86_EXTERN_FUNC(__imp__sub_0018D730);
 X86_FUNC(sub_0018D730) {
     breakdown::Widen();
     __imp__sub_0018D730(ctx, base);
+}
+
+// HUD at the screen edges. In true widescreen the renderer squeezes every flat draw back into the 4:3 frame in the
+// middle, which suits menus, subtitles and prompts but leaves the corner HUD inset from the display's edges. The
+// game's HUD is its own 2D display (0x3EA470, made by 0x1290D0, drawn each frame by the 2D manager task's callback
+// 0x128FD0): a list of groups (+0x38 first, +0x10 next; +0x08 first entry, +0x0C end, +0x40 shown), each a run of
+// tagged entries: 'TEXT' sprites (0x50 bytes, drawn by 0x192A90), 'GTEX' (0x80, 0x138550) and 'BRDR' boxes (0x30,
+// 0x138340), all with their x in 640 x 448 frame pixels first. The health bar, its gauges and the like are groups
+// there; subtitles, menus and pause screens draw elsewhere. Each group that lies wholly in the frame's left or right
+// third is moved gpu::wide::kAnchorShift frame widths out for the draw (and put back after), which the renderer reads
+// as "keep to this edge": it lands as far from the display's edge as it was from the frame's. The gauges' tick
+// marks are drawn apart by their tasks' callbacks (0x129FC0 life, 0x12A7C0 the second gauge, 0x1295A0 the life
+// effect) from copies of those sprites, so sprites drawn inside those take the same rule one by one.
+namespace breakdown {
+
+// settings.toml: hud_edges; on by default, only acts in true widescreen
+bool g_hud_edges = true;
+
+namespace {
+
+constexpr float kFrame = 640;                                  // the 2D camera's width (0x129240)
+constexpr float kShift = gpu::wide::kAnchorShift * kFrame;     // what the renderer reads as kept to an edge
+constexpr uint32_t kTagText = 0x54455854, kTagGtex = 0x47544558, kTagBrdr = 0x42524452;
+
+float Fl(uint32_t a) { return std::bit_cast<float>(kernel::R32(a)); }
+
+bool Active() {
+#if !defined(_WIN32)
+    static const bool off = std::getenv("BD_HUD_CENTRED") != nullptr;  // harness: the old look
+    if (off) return false;
+#endif
+    return g_hud_edges && app::WideView() > 1.001f;
+}
+
+// a sprite's x extent: centre x + half width times the pivot's x (0x225580: 1 for anchors 0-2, 0 for 3-5, -1 for 6-8)
+void SpriteExtent(uint32_t s, float& lo, float& hi) {
+    float half = 0.5f * Fl(s + 0x18) * Fl(s + 0x20);
+    uint32_t anchor = kernel::R32(s + 0x2C);
+    float pivot = anchor < 3 ? 1.0f : anchor < 6 ? 0.0f : anchor < 9 ? -1.0f : 1.0f;
+    float centre = Fl(s) + half * pivot;
+    lo = std::min(lo, centre - std::abs(half));
+    hi = std::max(hi, centre + std::abs(half));
+}
+
+// -1 left, 1 right, 0 middle
+int Side(float lo, float hi) {
+    if (!(lo <= hi)) return 0;
+    if (hi <= kFrame / 3) return -1;
+    if (lo >= kFrame * 2 / 3) return 1;
+    return 0;
+}
+
+template <typename F>
+void ForEachEntry(uint32_t group, F f) {
+    uint32_t end = kernel::R32(group + 0x0C);
+    for (uint32_t e = kernel::R32(group + 0x08), n = 0; e && e < end && n < 4096; n++) {
+        uint32_t tag = kernel::R32(e);
+        f(tag, e + 4);
+        e += 4 + (tag == kTagText ? 0x50 : tag == kTagGtex ? 0x80 : tag == kTagBrdr ? 0x30 : 0);
+    }
+}
+
+struct Moved {
+    uint32_t addr, bits;
+};
+std::vector<Moved> g_moved;  // x fields moved for this draw, to put back exactly
+int g_task_depth = 0;        // inside a gauge task's own draw
+
+void Move(uint32_t addr, int side) {
+    uint32_t bits = kernel::R32(addr);
+    g_moved.push_back({addr, bits});
+    kernel::W32(addr, std::bit_cast<uint32_t>(std::bit_cast<float>(bits) + side * kShift));
+}
+void PutBack(size_t from) {
+    while (g_moved.size() > from) {
+        kernel::W32(g_moved.back().addr, g_moved.back().bits);
+        g_moved.pop_back();
+    }
+}
+
+void MoveGroups(uint32_t display) {
+    uint32_t n = 0;
+    for (uint32_t g = kernel::R32(display + 0x38); g && n < 1024; g = kernel::R32(g + 0x10), n++) {
+        if (!kernel::R32(g + 0x40)) continue;
+        float lo = 1e9f, hi = -1e9f;
+        ForEachEntry(g, [&](uint32_t tag, uint32_t p) {
+            if (tag == kTagText || tag == kTagGtex) SpriteExtent(p, lo, hi);
+            else if (tag == kTagBrdr) {
+                lo = std::min(lo, Fl(p));
+                hi = std::max(hi, Fl(p) + float(kernel::R16(p + 0x0C)));
+            }
+        });
+        int side = Side(lo, hi);
+        if (!side) continue;
+        ForEachEntry(g, [&](uint32_t tag, uint32_t p) {
+            if (tag == kTagText || tag == kTagGtex || tag == kTagBrdr) Move(p, side);
+        });
+        static int logged = 0;
+        if (logged++ < 8) LOGR("breakdown: HUD group %08X x %.0f..%.0f kept to the %s edge", g, lo, hi, side < 0 ? "left" : "right");
+    }
+}
+
+}  // namespace
+}  // namespace breakdown
+
+// (task): the 2D manager's draw, every group of the HUD display
+X86_EXTERN_FUNC(__imp__sub_00128FD0);
+X86_FUNC(sub_00128FD0) {
+    if (!breakdown::Active()) return __imp__sub_00128FD0(ctx, base);
+    size_t mark = breakdown::g_moved.size();
+    breakdown::MoveGroups(kernel::R32(ctx.esp + 4));
+    __imp__sub_00128FD0(ctx, base);
+    breakdown::PutBack(mark);
+}
+
+// (task): the gauges' own draws of their tick marks
+#define BREAKDOWN_GAUGE_DRAW(addr)                         \
+    X86_EXTERN_FUNC(__imp__sub_##addr);                    \
+    X86_FUNC(sub_##addr) {                                 \
+        breakdown::g_task_depth++;                         \
+        __imp__sub_##addr(ctx, base);                      \
+        breakdown::g_task_depth--;                         \
+    }
+BREAKDOWN_GAUGE_DRAW(00129FC0)
+BREAKDOWN_GAUGE_DRAW(0012A7C0)
+BREAKDOWN_GAUGE_DRAW(001295A0)
+
+// (sprite): one 'TEXT' sprite; inside a gauge's draw, kept to an edge by its own place
+X86_EXTERN_FUNC(__imp__sub_00192A90);
+X86_FUNC(sub_00192A90) {
+    if (!breakdown::g_task_depth || !breakdown::Active()) return __imp__sub_00192A90(ctx, base);
+    uint32_t s = kernel::R32(ctx.esp + 4);
+    float lo = 1e9f, hi = -1e9f;
+    breakdown::SpriteExtent(s, lo, hi);
+    int side = breakdown::Side(lo, hi);
+    size_t mark = breakdown::g_moved.size();
+    if (side) breakdown::Move(s, side);
+    __imp__sub_00192A90(ctx, base);
+    breakdown::PutBack(mark);
 }

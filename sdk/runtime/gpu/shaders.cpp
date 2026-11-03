@@ -229,8 +229,11 @@ const char* kVsEpilogue = R"(
     // surf.w set: a point, which stays put since pulled out it would leave the target
     if (surf.w == 0 && abs(p.x - (surf.x - 0.5)) < 1e-3) p.x = surf.x;
     if (surf.w == 0 && abs(p.y - (surf.y - 0.5)) < 1e-3) p.y = surf.y;
-    // breakdown-recomp patch: true widescreen, flat vertices back to 4:3 in the middle (gpu/widescreen.h)
-    if (wide.x > 0 && wide.x != 1 && p.w == 1 && (wide.y != 0 || (p.x > 0.5 && p.x < surf.x - 0.5)))
+    // breakdown-recomp patch: true widescreen, flat vertices back to 4:3 in the middle, or kept to the edge a HUD
+    // hook's shift of 32 frame widths names (gpu/widescreen.h)
+    if (p.w == 1 && p.x < -16 * surf.x) p.x = (p.x + 32 * surf.x) * (wide.x > 0 ? wide.x : 1);
+    else if (p.w == 1 && p.x > 17 * surf.x) p.x = surf.x - (33 * surf.x - p.x) * (wide.x > 0 ? wide.x : 1);
+    else if (wide.x > 0 && wide.x != 1 && p.w == 1 && (wide.y != 0 || (p.x > 0.5 && p.x < surf.x - 0.5)))
         p.x = surf.x * 0.5 + (p.x - surf.x * 0.5) * wide.x;
     q.x = p.x * 2 / surf.x - 1;
     q.y = 1 - p.y * 2 / surf.y;
@@ -892,8 +895,11 @@ std::string FixedVertexHlsl(uint16_t regs, bool pretransformed, uint64_t decode,
     float2 sp = (float2(cp.x, -cp.y) / cp.w + 1) * 0.5 * surf.xy;
     if (surf.w == 0 && abs(sp.x - (surf.x - 0.5)) < 1e-3) cp.x = cp.w;
     if (surf.w == 0 && abs(sp.y - (surf.y - 0.5)) < 1e-3) cp.y = -cp.w;
-    // breakdown-recomp patch: true widescreen, flat vertices back to 4:3 in the middle (gpu/widescreen.h)
-    if (wide.x > 0 && wide.x != 1 && cp.w == 1 && (wide.y != 0 || (sp.x > 0.5 && sp.x < surf.x - 0.5))) cp.x *= wide.x;
+    // breakdown-recomp patch: true widescreen, flat vertices back to 4:3 in the middle, or kept to the edge a HUD
+    // hook's shift of 32 frame widths (64 in clip x) names (gpu/widescreen.h)
+    if (cp.w == 1 && cp.x < -33) cp.x = (cp.x + 65) * (wide.x > 0 ? wide.x : 1) - 1;
+    else if (cp.w == 1 && cp.x > 33) cp.x = 1 - (65 - cp.x) * (wide.x > 0 ? wide.x : 1);
+    else if (wide.x > 0 && wide.x != 1 && cp.w == 1 && (wide.y != 0 || (sp.x > 0.5 && sp.x < surf.x - 0.5))) cp.x *= wide.x;
     o.pos = cp;
     o.d0 = saturate(oD0);
     o.d1 = saturate(oD1);

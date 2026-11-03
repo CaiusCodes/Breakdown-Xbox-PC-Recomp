@@ -1,6 +1,6 @@
 # Known issues
 
-Upstream = gap in the TGP SDK that any title could hit. Game = specific to Breakdown. Status as of 2026-11-02.
+Upstream = gap in the TGP SDK that any title could hit. Game = specific to Breakdown. Status as of 2026-11-03.
 
 ## Fixed (patches marked `breakdown-recomp patch` in sdk/)
 
@@ -53,5 +53,7 @@ Upstream = gap in the TGP SDK that any title could hit. Game = specific to Break
 | 30 or 60 fps play on a 100 Hz display cannot have an even cadence (frames alternate 3 and 4, or 1 and 2, refreshes) | Display | use VRR (G-Sync Compatible / FreeSync) or a 60/120 Hz mode |
 | On the bed in the first room the game turns the view at least 1.5 degrees a frame (pad too), so slow mouse moves turn in those steps there; walking, yaw turns in 0.11 degree steps and pitch exactly | Game (script response) | input-plan.md, Mouse look as built |
 | Light shafts, floor light pools and the Rehab Room ceiling glow drew as solid grey or white shapes with blocky edges once the camera was inside their corridor | Upstream | likely fixed by 8432c7a (render states the title pushes itself were skipped, see the fixed table); Windows check pending. One new tall bright strip at the right edge of a harness frame (4200 of the r77 script) needs a look on Windows |
+| HUD at the screen edges in widescreen (progress.md 47) and 100% game completion (48) tested in the harness only | Project | Windows check pending: the health bar at 16:9 and 21:9, the gallery (20) and music player (29) counts, which the cloud test copy cannot open (no romdata/area/extra_back) |
+| Black screen after `title.pak` opened at boot, once in about ten harness boots run five at a time | Unknown | not seen alone or on Windows; may be another loader race like the 0x2C650 and 0x2C980 ones |
 | 60 fps play (fbe1e4b) tested in the harness only | Project | Windows check pending: speed of walking, cutscenes and animations against 30 fps |
 | Looking down in the first room showed the player's legs semi-transparent with inner faces visible | Upstream | solid in the harness since 8432c7a (pushed render states); Windows check pending |

@@ -24,6 +24,8 @@ namespace breakdown {
 
 // settings.toml: frame_rate_60; off by default, 30 fps as on the console (j's choice)
 bool g_frame_rate_60 = false;
+extern bool g_completion_100;  // src/game/unlocks.cpp
+extern bool g_hud_edges;       // src/game/widescreen.cpp
 
 void MouseMenu();
 
@@ -65,6 +67,17 @@ void GameMenu() {
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
         ImGui::TextWrapped("The game runs at 30 fps on the console. It times every frame, so at 60 fps it still plays "
                            "at the same speed, only smoother.");
+        ImGui::PopStyleColor();
+        if (ImGui::Checkbox("HUD at the screen edges", &g_hud_edges)) app::Save();
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::TextWrapped("In widescreen the health bar and gauges sit at the sides of the display, as far in as on "
+                           "a 4:3 TV. Off keeps the whole HUD in the 4:3 picture in the middle. Subtitles and menus "
+                           "always stay in the middle.");
+        ImGui::PopStyleColor();
+        if (ImGui::Checkbox("100% game completion", &g_completion_100)) app::Save();
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::TextWrapped("Extras opens as after finishing the story: every gallery picture, every sound room track "
+                           "and the bonus. Your saves are not changed; off shows your own progress again.");
         ImGui::PopStyleColor();
     }
 #endif

@@ -1,0 +1,21 @@
+# harness pad script: title, main menu EXTRAS (left stick down twice: LOAD GAME is skipped without saves), then the
+# music player (the gallery needs romdata/area/extra_back) and its track list, then the trailer movie
+900 START 6
+1400 START 6
+1500 START 6
+1800 LSD 8
+1880 LSD 8
+2000 A 8
+2150 LSD 8
+2250 A 8
+2450 LSD 8
+2500 LSD 8
+2550 LSD 8
+2600 LSD 8
+2650 LSD 8
+2700 LSD 8
+2750 LSD 8
+2800 LSD 8
+2900 B 8
+3050 LSD 8
+3150 A 8

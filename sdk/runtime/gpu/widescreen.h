@@ -22,8 +22,17 @@ float Factor(uint32_t gw, uint32_t gh, bool reads_target);
 // a texture format (D3DFORMAT) a movie's frames come in: its draw is squeezed edges and all
 inline bool MovieFormat(uint32_t format) { return format == 0x24 || format == 0x25; }  // YUY2, UYVY
 
+// HUD at the screen edges: a title hook moves a flat draw kAnchorShift frame widths left or right of the frame to
+// have it kept against that edge of a wider display instead of in the middle (k 1, at 4:3: only moved back). No real
+// flat vertex is 16 frame widths out, so the shift cannot be mistaken; the shaders decode it the same way.
+inline constexpr float kAnchorShift = 32;
+inline bool AnchoredLeft(float x, float width) { return x < -0.5f * kAnchorShift * width; }
+inline bool AnchoredRight(float x, float width) { return x > (0.5f * kAnchorShift + 1) * width; }
+
 // one vertex: x in target pixels, w its clip w, width the target's
 inline float SqueezeX(float x, float w, float width, float k, bool edges) {
+    if (w == 1.0f && AnchoredLeft(x, width)) return (x + kAnchorShift * width) * k;
+    if (w == 1.0f && AnchoredRight(x, width)) return width - (width - (x - kAnchorShift * width)) * k;
     if (k == 1.0f || w != 1.0f || (!edges && (x <= 0.5f || x >= width - 0.5f))) return x;
     return 0.5f * width + (x - 0.5f * width) * k;
 }

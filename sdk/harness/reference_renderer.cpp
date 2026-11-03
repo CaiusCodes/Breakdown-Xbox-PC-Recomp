@@ -1294,8 +1294,8 @@ void Draw(const State& s, uint32_t prim, uint32_t start, uint32_t count, const u
         }
         TextureDesc movie;
         bool edges = s.textures[0] && Describe(s.textures[0], movie) && gpu::wide::MovieFormat(movie.format);
-        if (k != 1.0f)
-            for (Shaded& o : verts) o.pos[0] = gpu::wide::SqueezeX(o.pos[0], o.pos[3], float(gw), k, edges);
+        // at k 1 too: HUD kept to an edge comes back from its shift
+        for (Shaded& o : verts) o.pos[0] = gpu::wide::SqueezeX(o.pos[0], o.pos[3], float(gw), k, edges);
     }
 
     // raster and output state
