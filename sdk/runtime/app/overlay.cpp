@@ -369,7 +369,7 @@ void Menu() {
             if (Choice<uint32_t>("Anisotropic filtering", s.aniso,
                                  {{"As the game asks", 0}, {"2x", 2}, {"4x", 4}, {"8x", 8}, {"16x", 16}}))
                 Changed();
-            if (Choice<uint32_t>("Anti-aliasing", s.anti_aliasing, {{"Off", 0}, {"FXAA", 1}})) Changed();
+            if (Choice<uint32_t>("Anti-aliasing", s.anti_aliasing, {{"Off", 0}, {"FXAA", 1}, {"SMAA", 2}})) Changed();
             ImGui::TextDisabled("A render scale above your display's resolution also smooths edges (supersampling).");
             int sharpen = int(s.sharpen);
             if (ImGui::SliderInt("Sharpening", &sharpen, 0, 20, sharpen ? "%d" : "Off")) {

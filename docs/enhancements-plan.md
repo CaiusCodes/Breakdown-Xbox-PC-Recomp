@@ -2,8 +2,8 @@
 
 Status (2026-11-03): **partly done.** Requested by j on 2026-11-01. Original behaviour stays the default. Done:
 render scale 1x/2x/3x, FXAA, true widescreen (progress.md), 60, 120 and 144 fps play (progress.md 29, 34, 58),
-Sharpening (RCAS after anti-aliasing) and Texture sharpness (mip bias) in F1 > Rendering. Not started: FSR, MSAA,
-sharper shadows and glows (below).
+Sharpening (RCAS after anti-aliasing), Texture sharpness (mip bias) and SMAA in F1 > Rendering. Not started: FSR,
+MSAA, sharper shadows and glows (below).
 Work starts after gameplay runs correctly with a controller. Every option should apply **without a restart**
 where the renderer allows it; any that cannot will say so in the menu.
 
@@ -14,7 +14,7 @@ where the renderer allows it; any that cannot will say so in the menu.
 | Output resolution / display mode | any mode, fullscreen / borderless / windowed | `width`, `height`, `display_mode` in settings.toml, `ApplyDisplay()` callable from any thread | menu entries; check live switch on D3D12 |
 | Render scale | 1x, 2x, 3x (of 640x480) | `render_percent` of output height, applied per render target (`RenderScale`) | map 1x/2x/3x onto it; verify live resize of guest render targets (Breakdown's 640x448 afterimage pass samples the other swap buffer: must scale consistently) |
 | FSR | off / FSR 1 (EASU+RCAS) at a quality level | none | upscale pass after the guest frame, before present; sharpness slider |
-| Anti-aliasing | off, MSAA 2x/4x/8x, possibly SMAA | none in core (BLACK's game repo adds MSAA/SMAA) | MSAA targets plus resolve before any guest texture read of a render target (afterimage pass, 256x128 glow targets); SMAA as post option. Review BLACK's implementation first |
+| Anti-aliasing | off, MSAA 2x/4x/8x, possibly SMAA | SMAA done (sdk/third_party/smaa, built in); MSAA none | MSAA targets plus resolve before any guest texture read of a render target (afterimage pass, 256x128 glow targets); SMAA as post option. Review BLACK's implementation first |
 | Keyboard and mouse rebinding | per action, plus mouse sensitivity, invert Y | none | see input-plan.md |
 
 Already in the SDK: `fps_cap`, `vsync`, `aniso`, texture replacement and dumping.

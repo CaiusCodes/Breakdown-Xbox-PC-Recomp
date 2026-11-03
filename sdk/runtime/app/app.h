@@ -37,7 +37,8 @@ struct Settings {
     uint32_t perf_overlay = 0;       // 0 off, 1 FPS counter, 2 FPS counter and frame timing diagnostics
     bool diagnostics_log = false;    // a frame timing summary in the log every 10 seconds
     uint32_t vblank_sync = 0;        // 0: the console's blank follows the display's where it can (vblank.cpp); 1: timer
-    uint32_t anti_aliasing = 0;      // 0 off, 1 FXAA on the finished frame (render scale above the display supersamples)
+    uint32_t anti_aliasing = 0;      // on the finished frame: 0 off, 1 FXAA, 2 SMAA (render scale above the display
+                                     // supersamples)
     uint32_t refresh_hz = 0;         // Fullscreen mode's refresh rate, 0 the desktop's (60 or 120 Hz shows 60 fps evenly)
     uint32_t aspect_ratio = kAspect43;    // the picture: kAspect43, kAspectWide (a wider view in the display's shape,
                                           // WideView), kAspect169 or kAspectFill (the 4:3 picture stretched; they

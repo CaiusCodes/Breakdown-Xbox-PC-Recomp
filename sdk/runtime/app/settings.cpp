@@ -69,7 +69,7 @@ void Load() {
     s.perf_overlay = std::min(t["perf_overlay"].value_or(s.perf_overlay), 2u);
     s.diagnostics_log = t["diagnostics_log"].value_or(s.diagnostics_log);
     s.vblank_sync = std::min(t["vblank_sync"].value_or(s.vblank_sync), 1u);
-    s.anti_aliasing = std::min(t["anti_aliasing"].value_or(s.anti_aliasing), 1u);
+    s.anti_aliasing = std::min(t["anti_aliasing"].value_or(s.anti_aliasing), 2u);
     s.sharpen = std::min(t["sharpening"].value_or(s.sharpen), 20u);
     s.texture_detail = std::min(t["texture_detail"].value_or(s.texture_detail), 15u);
     s.refresh_hz = std::min(t["refresh_rate"].value_or(s.refresh_hz), 1000u);
