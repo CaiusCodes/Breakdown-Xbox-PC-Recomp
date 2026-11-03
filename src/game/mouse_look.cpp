@@ -444,6 +444,7 @@ bool MouseMessage(void* hwnd_, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t
     (void)result;
     switch (msg) {
         case WM_INPUT: {
+            if (app::Testing()) break;  // a background test run leaves the mouse alone
             bool want = g_mouse_look && !app::MenuOpen() && GetForegroundWindow() == hwnd && !IsIconic(hwnd);
             if (!want) {
                 Release();

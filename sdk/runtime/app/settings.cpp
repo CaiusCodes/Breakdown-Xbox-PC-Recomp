@@ -34,6 +34,7 @@ Settings& Get() {
 }
 
 void Load() {
+    if (Testing()) return;  // breakdown-recomp patch: a test run keeps the defaults (test_mode.cpp)
     Settings& s = Get();
     toml::table t;
     try {
@@ -103,6 +104,7 @@ toml::table Table() {
 }  // namespace
 
 void Save() {
+    if (Testing()) return;  // breakdown-recomp patch: a test run leaves the player's settings alone
     std::ofstream f(File());
     f << Table() << "\n";
 }

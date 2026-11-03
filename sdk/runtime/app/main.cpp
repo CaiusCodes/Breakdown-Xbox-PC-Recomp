@@ -51,6 +51,7 @@ LONG WINAPI WriteCrashDump(EXCEPTION_POINTERS* e) {
         }
         kernel::LogGuestStack(*t->ctx, 256);
     }
+    TestEnd("crashed");  // breakdown-recomp patch: a test run's result (test_mode.cpp)
     auto dir = Paths().logs / "CrashDumps";  // breakdown-recomp patch: Paths()
     CreateDirectoryW(dir.c_str(), nullptr);
     SYSTEMTIME t;
@@ -81,6 +82,21 @@ void DumpThreads() {
 
 // window thread only
 void ApplyNow() {
+    // breakdown-recomp patch: a test run's window: 480 x 360 inside, in the bottom right corner of the main display's
+    // work area, never activated, no display mode change
+    if (Testing()) {
+        HMONITOR mon = MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
+        MONITORINFO mi{sizeof(mi)};
+        GetMonitorInfoW(mon, &mi);
+        DWORD style = (WS_OVERLAPPEDWINDOW & ~WS_MAXIMIZEBOX) | (IsWindowVisible(g_hwnd) ? WS_VISIBLE : 0);
+        RECT r{0, 0, 480, 360};
+        AdjustWindowRectEx(&r, style, FALSE, WS_EX_NOACTIVATE | WS_EX_APPWINDOW);
+        int w = r.right - r.left, h = r.bottom - r.top;
+        SetWindowLongPtrW(g_hwnd, GWL_STYLE, style);
+        SetWindowPos(g_hwnd, HWND_BOTTOM, mi.rcWork.right - w - 16, mi.rcWork.bottom - h - 16, w, h,
+                     SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        return;
+    }
     const Settings& s = Get();
     HMONITOR mon = MonitorFromWindow(g_hwnd, MONITOR_DEFAULTTOPRIMARY);
     MONITORINFOEXW mi{};
@@ -183,6 +199,10 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case kOpenWindow:
             CloseSplash();
             if (wp) ApplyNow();
+            if (Testing()) {  // breakdown-recomp patch: a test run never takes the focus
+                ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+                return 0;
+            }
             ShowWindow(hwnd, SW_SHOW);
             SetForegroundWindow(hwnd);
             return 0;
@@ -273,7 +293,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     bool relaunched = std::wcsstr(GetCommandLineW(), L"--relaunched") != nullptr;
     std::string log = app::kGame.log;
     if (app::Instance() > 1) log += "-" + std::to_string(app::Instance());
-    logx::Init(app::Paths().logs.string(), log, relaunched);  // breakdown-recomp patch: Paths()
+    // breakdown-recomp patch: Paths(); a test run's log goes into its own folder (test_mode.cpp)
+    if (app::Testing()) log += "-test";
+    logx::Init((app::Testing() ? app::TestOut() : app::Paths().logs).string(), log, relaunched);
     app::Load();
     if (app::kGame.init) app::kGame.init();
     if (relaunched && !logx::kVerbose) LOGR("Relaunched: %s", IMAGE_XBE);
@@ -290,6 +312,12 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
             have_game = true;
         }
         if (!imported || app::GameCodeStale(game)) {
+            // breakdown-recomp patch: a test run does not open the installer: the game is set up beforehand
+            if (app::Testing()) {
+                LOGR("test: the game is not imported or its code is out of date: start Breakdown normally first");
+                app::TestEnd("not set up: start the game normally once first");
+                return 2;
+            }
             if (!app::RunSetup(*profile, game, have_game)) return 0;
             have_game = true;
         }
@@ -297,7 +325,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     if (!have_game && !app::FindGame(game)) return 1;
     if (!app::PrepareGameCode(game)) return 1;
 
-    bool splash = app::OpenSplash(), handover = app::StartHandover();
+    // breakdown-recomp patch: a test run has no splash (the window stays out of the way)
+    bool splash = !app::Testing() && app::OpenSplash(), handover = app::StartHandover();
 
     WNDCLASSEXW wc{sizeof(wc)};
     wc.style = CS_HREDRAW | CS_VREDRAW;
@@ -307,14 +336,15 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     wc.hbrBackground = static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));
     wc.lpszClassName = app::kGame.name;
     RegisterClassExW(&wc);
-    app::g_hwnd = CreateWindowExW(0, wc.lpszClassName, app::kGame.title, WS_POPUP, 0, 0, 1280, 720,
-                                  nullptr, nullptr, inst, nullptr);
+    // breakdown-recomp patch: a test run's window is never activated, and keeps its taskbar button
+    app::g_hwnd = CreateWindowExW(app::Testing() ? WS_EX_NOACTIVATE | WS_EX_APPWINDOW : 0, wc.lpszClassName,
+                                  app::kGame.title, WS_POPUP, 0, 0, 1280, 720, nullptr, nullptr, inst, nullptr);
     // behind a splash the window stays hidden until the game's first frame; handed over, it is set up hidden
     if (handover) {
         app::ApplyNow();
     } else if (!splash) {
         app::ApplyNow();
-        ShowWindow(app::g_hwnd, SW_SHOW);
+        ShowWindow(app::g_hwnd, app::Testing() ? SW_SHOWNOACTIVATE : SW_SHOW);
     }
 
     IMGUI_CHECKVERSION();
@@ -329,9 +359,16 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     // breakdown-recomp patch: the hard disk in Paths().saves; a second instance's beside it with its number
     std::filesystem::path hdd = app::Paths().saves;
     if (app::Instance() > 1) hdd += std::to_wstring(app::Instance());
+    if (app::Testing()) hdd = app::TestOut() / L"hdd";  // breakdown-recomp patch: a test run's own, fresh
     if (app::Instance())
         SetWindowTextW(app::g_hwnd, (std::wstring(app::kGame.title) + L" [" + std::to_wstring(app::Instance()) + L"]").c_str());
+    if (app::Testing()) {  // breakdown-recomp patch
+        SetWindowTextW(app::g_hwnd, (std::wstring(app::kGame.title) + L" [test]").c_str());
+        app::TestStart();
+    }
     if (!kernel::Boot(std::move(game.xbe), IMAGE_XBE, game.dir.string(), hdd.string())) {
+        app::TestEnd("the game failed to start");  // breakdown-recomp patch
+        if (app::Testing()) return 1;
         MessageBoxW(app::g_hwnd, L"The game failed to start, see the log in the logs folder.", app::kGame.short_title,
                     MB_ICONERROR);
         return 1;
@@ -343,6 +380,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
         DispatchMessageW(&msg);
     }
     if (app::g_mode_changed) ChangeDisplaySettingsW(nullptr, 0);
+    app::TestEnd("closed before the end");  // breakdown-recomp patch: the window was closed (a finished run wrote its own)
     logx::Flush();
     kernel::Shutdown(0);
 }

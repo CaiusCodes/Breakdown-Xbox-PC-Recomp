@@ -1,0 +1,36 @@
+# Breakdown background test: start a new game in one area and look around (docs/testing.md).
+# Run: Breakdown.exe --test tests\look_around.txt --test-set area=bettou
+# Frames count the game's presented frames (30 a second). Presses: frame, buttons, frames held.
+
+area opening          # the area to start in; tests\sweep.ps1 sets it per run
+skip_intro 1          # straight to the title screen
+infinite_health 1     # enemies at the entrance cannot end the run
+quit 3100             # about 100 seconds of game
+
+# title screen: Start, then New Game and through the difficulty and confirm screens
+270 START 6
+770 START 6
+870 START 6
+1070 A 6
+1220 A 6
+1370 A 6
+1520 A 6
+
+# the area is up by about frame 1800: a picture, then eight turns to the right with a picture after each
+shot 1800
+1920 RSR 15
+2020 RSR 15
+2120 RSR 15
+2220 RSR 15
+2320 RSR 15
+2420 RSR 15
+2520 RSR 15
+2620 RSR 15
+shots 1900 100 2700
+
+# a few steps forward, then a look back
+2750 LS 150
+shot 2850
+shot 2950
+2960 RSR 40
+shot 3060

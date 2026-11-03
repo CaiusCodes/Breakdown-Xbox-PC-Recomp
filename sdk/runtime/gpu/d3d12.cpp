@@ -709,6 +709,7 @@ private:
     };
     void CapSave(const CapImage& img, const char* name);
     void CapSave(Target& t, const char* name);
+    void SavePicture(Target& t, std::filesystem::path file);  // breakdown-recomp patch: a test run's picture
     // a surface's place in targets_: its key, console size and entry, end when it has none
     struct TargetSlot {
         uint32_t data;
@@ -920,7 +921,10 @@ bool D3D12Backend::CreateDevice() {
     ComPtr<IDXGIFactory6> f6;
     ComPtr<IDXGIAdapter1> adapter;
     if (SUCCEEDED(factory_.As(&f6))) {
-        f6->EnumAdapterByGpuPreference(0, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE, IID_PPV_ARGS(&adapter));
+        // breakdown-recomp patch: a test run can ask for the integrated graphics, leaving the fast GPU to the player
+        bool low = app::Testing() && app::TestOption("gpu") == "low-power";
+        f6->EnumAdapterByGpuPreference(0, low ? DXGI_GPU_PREFERENCE_MINIMUM_POWER : DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE,
+                                       IID_PPV_ARGS(&adapter));
     }
     if (FAILED(D3D12CreateDevice(adapter.Get(), D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&dev_))) &&
         FAILED(D3D12CreateDevice((adapter = nullptr).Get(), D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&dev_)))) {
@@ -3645,6 +3649,12 @@ void D3D12Backend::Present(const Surface& front) {
     Target* t = EnsureTarget(front, false);
     if (t && LatchCpuWrite(*t)) UploadTarget(*t, front);
     if (t) Resolve(*t);
+    // breakdown-recomp patch: a test run's pictures and its end (app/test_mode.cpp)
+    if (app::Testing()) {
+        std::filesystem::path file;
+        if (t && !t->depth && app::TestShotDue(presents_ + 1, file)) SavePicture(*t, std::move(file));
+        app::TestFrame(presents_ + 1);
+    }
     if (ramp_dirty_) UploadGammaRamp();
     Transition(lut_.Get(), lut_state_, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
 
@@ -3946,6 +3956,14 @@ void D3D12Backend::CapSave(const CapImage& img, const char* name) {
     fwrite(hd, 1, kBmpHeaderBytes, f);
     fwrite(px.data(), 1, px.size(), f);
     fclose(f);
+}
+
+// breakdown-recomp patch: the frame as the player sees it before scaling to the window, a PNG on its own thread
+void D3D12Backend::SavePicture(Target& t, std::filesystem::path file) {
+    uint32_t w = t.w ? t.w : t.gw, h = t.h ? t.h : t.gh;
+    ComPtr<ID3D12Resource> down = Shrink(t.res.Get(), t.state, t.fmt, w, h, {.mul = t.range});
+    std::vector<uint8_t> px;
+    if (down && ReadBack(down.Get(), w, h, px)) app::SaveTestPicture(std::move(file), std::move(px), w, h);
 }
 
 void D3D12Backend::CapSave(Target& t, const char* name) {

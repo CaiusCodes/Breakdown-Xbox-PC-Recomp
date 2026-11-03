@@ -635,24 +635,39 @@ HLE_STDCALL(D3DDevice_SetRenderTargetFast, 3) {
     return 0;
 }
 
+// breakdown-recomp patch: the caller's reference, as D3DResource_AddRef takes it: a surface's first one also holds its
+// parent, the texture it is a level of. Without that, a game that renders into a texture level and releases the
+// surface it got from GetRenderTarget drops the texture's own reference with it, and the library frees a texture
+// header that was never allocated (Breakdown, entering the annex: a heap crash in RtlFreeHeap).
+namespace {
+void UserAddRef(uint32_t res) {
+    if (!res) return;
+    uint32_t common = R32(res);
+    if (!(common & 0xFFFF) && (common & 0x70000) == 0x50000)
+        if (uint32_t parent = R32(res + 0x14)) UserAddRef(parent);
+    W32(res, R32(res) + 1);
+}
+}  // namespace
+
 HLE_STDCALL(D3DDevice_GetBackBuffer2, 1) {
     int32_t i = int32_t(a[0]);
     uint32_t s = i < 0 ? g_buffers[0] : g_buffers[std::min<uint32_t>(uint32_t(i) + 1, g_buffer_count - 1)];
-    W32(s, R32(s) + 1);
+    UserAddRef(s);
     return s;
 }
 
 HLE_STDCALL(D3DDevice_GetRenderTarget2, 0) {
     uint32_t s = Dev(kDevRenderTarget);
-    if (s) W32(s, R32(s) + 1);
+    UserAddRef(s);
     return s;
 }
 
 HLE_STDCALL(D3DDevice_GetDepthStencilSurface2, 0) {
     uint32_t s = Dev(kDevDepth);
-    if (s) W32(s, R32(s) + 1);
+    UserAddRef(s);
     return s;
 }
+// ---- end of breakdown-recomp patch ---------------------------------------------------------------------------------
 
 namespace {
 std::atomic<uint32_t> g_presents{0};

@@ -1,3 +1,5 @@
+#include <string>
+
 #include "app/app.h"
 #include "core/game_import.h"
 #include "core/input.h"
@@ -18,9 +20,24 @@ extern bool g_skip_intro;
 extern bool g_hud_edges;
 extern bool g_infinite_health;
 extern uint32_t g_language;
+extern std::string g_start_area;
+extern std::string g_start_spot;
 }
 
 namespace {
+
+// a background test run (--test <file>, sdk/runtime/app/test_mode.cpp) sets the game's options from its file: area
+// and spot (src/game/level_select.cpp), skip_intro (on unless 0), infinite_health, completion_100 (off unless 1)
+void TestInit() {
+#ifdef _WIN32
+    if (!app::Testing()) return;
+    breakdown::g_skip_intro = app::TestOption("skip_intro") != "0";
+    breakdown::g_infinite_health = app::TestOption("infinite_health") == "1";
+    breakdown::g_completion_100 = app::TestOption("completion_100") == "1";
+    breakdown::g_start_area = app::TestOption("area");
+    breakdown::g_start_spot = app::TestOption("spot");
+#endif
+}
 
 // the game languages on the US disc, in the order of the language setting (src/game/language.cpp)
 const wchar_t* const kLanguages[] = {L"English (US)",  L"English (UK)", L"Deutsch", L"Fran\u00e7ais",
@@ -69,7 +86,7 @@ const app::GameInfo app::kGame = {
                 {"language", nullptr, &breakdown::g_language}},  // text language, 0 English (src/game/language.cpp)
     .load = breakdown::LoadBindings,      // [bindings]: keys and mouse buttons (src/common/keyboard_pad.cpp)
     .save = breakdown::SaveBindings,      // writes them back
-    .init = nullptr,                      // after the settings load, before the window and boot
+    .init = TestInit,                     // after the settings load, before the window and boot
     .loaded = nullptr,                    // image in memory, before its entry point runs
     .window = breakdown::MouseWindow,     // the game window is up: raw mouse input (src/game/mouse_look.cpp)
     .message = breakdown::MouseMessage,   // window messages first; true takes one

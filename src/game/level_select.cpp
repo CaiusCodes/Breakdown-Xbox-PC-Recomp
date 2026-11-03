@@ -1,0 +1,286 @@
+// Level select (a test aid for now): New Game starts in another area, the hero standing at its entrance.
+//
+// New Game (the title task, 0x1C652) calls 0x2BFC0 (start index 0, 1, 0), which loads "area/opening" through 0x2DF10
+// (0, name, 3, a, b, 0x2BF70, "BLKA"), then builds the hero's matrix (0x18C180 translate -296, -143, 94; 0x18C120
+// turn 0) and makes the hero from it (0x3F2B0, its only caller). Index 0x100 is the Extras backdrop; other indexes
+// read a developer start list (0x2A8E38: area, block letter at +0x17, x y z turn at +0x40) that the retail game leaves
+// empty. With an area chosen, index 0 loads that area and the hero's matrix is moved to the area's entrance.
+//
+// The areas share one world: walking out of one keeps the hero where they stand while the next loads. An area's
+// entrance is found in the game's event data (romdata/area/<area>/<area>[_<block>].evd: records of named fields):
+// another area's EV_TYPE_LOAD with NAME_ID "AREA" and LOAD_FILENAME "area/<this area>" is started by an
+// EV_TYPE_OBSERVE_AND/OR (MOVE_TGT the load) watching an EV_TYPE_AREAHIT (LOOK_TGT) whose position is the doorway.
+// Without one (the first area after the opening is reached by a script), the first EV_TYPE_AREAHIT of the area's first
+// block (the trigger that loads its second block) is used. The hero faces that trigger from a doorway. The block
+// loaded first is the one the area's own .evd loads from the start (an EV_TYPE_LOAD with MODE 1), else block A.
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <optional>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+#include "core/log.h"
+#include "kernel/kernel.h"
+#include "kernel/memory.h"
+#include "xdk/hle.h"
+
+namespace breakdown {
+
+// the area to start in (a name from the table at 0x2439D8), empty for the opening
+std::string g_start_area;
+// the spot, "x,y,z", "x,y,z,turn" (degrees, 0 faces +z) or "x,y,z,turn,block" (a letter, the block loaded first),
+// empty to find the entrance
+std::string g_start_spot;
+
+namespace {
+
+constexpr uint32_t kAreas = 0x2439D8;  // name[16] and more, 0x24 bytes each
+constexpr uint32_t kAreaBytes = 0x24;
+
+std::string Area() {
+#if !defined(_WIN32)
+    if (const char* env = std::getenv("BD_AREA")) return env;  // harness
+#endif
+    return g_start_area;
+}
+
+std::string Spot() {
+#if !defined(_WIN32)
+    if (const char* env = std::getenv("BD_START")) return env;  // harness
+#endif
+    return g_start_spot;
+}
+
+// a field of an event record: 0 a number, 1 a float, 3 a string
+struct Field {
+    uint32_t type = 0;
+    int32_t i = 0;
+    float f = 0;
+    std::string s;
+};
+using Event = std::unordered_map<std::string, Field>;
+
+// .evd: ".evd" magic, then at +0x10 the offset table's place, the count and the records' base; a record is a field
+// count, then per field a 32-byte name, its type and its value (a string: its offset from the record)
+std::vector<Event> ParseEvd(const std::vector<uint8_t>& d) {
+    std::vector<Event> out;
+    auto u32 = [&](size_t o) {
+        uint32_t v = 0;
+        if (o + 4 <= d.size()) std::memcpy(&v, &d[o], 4);
+        return v;
+    };
+    auto text = [&](size_t o, size_t max) {
+        size_t n = 0;
+        while (n < max && o + n < d.size() && d[o + n]) n++;
+        return std::string(reinterpret_cast<const char*>(d.data() + o), n);
+    };
+    if (d.size() < 0x20 || std::memcmp(d.data(), ".evd", 4)) return out;
+    uint32_t table = u32(0x10), count = u32(0x14), records = u32(0x18);
+    if (size_t(table) + size_t(count) * 4 > d.size()) return out;
+    out.reserve(count);
+    for (uint32_t n = 0; n < count; n++) {
+        size_t r = size_t(records) + u32(table + n * 4);
+        uint32_t fields = u32(r);
+        if (r + 4 + size_t(fields) * 0x28 > d.size()) break;
+        Event e;
+        for (uint32_t k = 0; k < fields; k++) {
+            size_t a = r + 4 + size_t(k) * 0x28;
+            Field f;
+            f.type = u32(a + 0x20);
+            uint32_t v = u32(a + 0x24);
+            f.i = int32_t(v);
+            std::memcpy(&f.f, &v, 4);
+            if (f.type == 3 && r + v < d.size()) f.s = text(r + v, 256);
+            e[text(a, 0x20)] = std::move(f);
+        }
+        out.push_back(std::move(e));
+    }
+    return out;
+}
+
+std::string Str(const Event& e, const char* k) {
+    auto it = e.find(k);
+    return it == e.end() ? std::string() : it->second.s;
+}
+
+std::optional<float> Num(const Event& e, const char* k) {
+    auto it = e.find(k);
+    if (it == e.end()) return std::nullopt;
+    return it->second.type == 1 ? it->second.f : float(it->second.i);
+}
+
+struct Spot3 {
+    float x, y, z;
+};
+
+std::optional<Spot3> Position(const Event& e) {
+    auto x = Num(e, "POSITION_X"), y = Num(e, "POSITION_Y"), z = Num(e, "POSITION_Z");
+    if (!x || !y || !z) return std::nullopt;
+    return Spot3{*x, *y, *z};
+}
+
+// an area's event files: its own, then its blocks' (A, B, ...)
+std::vector<std::pair<std::string, std::vector<Event>>> AreaEvents(const std::string& area) {
+    std::vector<std::pair<std::string, std::vector<Event>>> out;
+    std::vector<std::string> names{area};
+    for (char b = 'A'; b <= 'L'; b++) names.push_back(area + "_" + b);
+    for (const std::string& n : names) {
+        std::vector<uint8_t> d;
+        if (!kernel::ReadGameFile("D:\\romdata\\area\\" + area + "\\" + n + ".evd", d)) continue;
+        out.emplace_back(n, ParseEvd(d));
+    }
+    return out;
+}
+
+// the areahit that starts the event named target, in the same file
+std::optional<Spot3> TriggerOf(const std::vector<Event>& evs, const std::string& target) {
+    for (const Event& o : evs) {
+        std::string type = Str(o, "TYPE");
+        if ((type != "EV_TYPE_OBSERVE_AND" && type != "EV_TYPE_OBSERVE_OR") || Str(o, "MOVE_TGT") != target) continue;
+        std::string look = Str(o, "LOOK_TGT");
+        for (const Event& a : evs)
+            if (Str(a, "TYPE") == "EV_TYPE_AREAHIT" && (Str(a, "NAME") == look || Str(a, "NAME_ID") == look))
+                if (auto p = Position(a)) return p;
+    }
+    return std::nullopt;
+}
+
+std::vector<std::string> AreaNames() {
+    std::vector<std::string> v;
+    for (uint32_t i = 0; i < 32; i++) {
+        std::string n = kernel::ReadCString(kAreas + i * kAreaBytes, 16);
+        if (n.empty()) break;
+        v.push_back(n);
+    }
+    return v;
+}
+
+struct Start {
+    Spot3 at{};
+    std::optional<float> turn;  // 16-bit angle units
+    std::string block = "BLKA";
+    std::string how;
+};
+
+// the area's entrance, its facing and its first block
+std::optional<Start> FindStart(const std::string& area) {
+    Start s;
+    auto own = AreaEvents(area);
+    if (own.empty()) {
+        LOGR("breakdown: level select: no event data for area %s", area.c_str());
+        return std::nullopt;
+    }
+    for (const Event& e : own.front().second)  // the area's own file: the block it loads from the start
+        if (Str(e, "TYPE") == "EV_TYPE_LOAD" && Num(e, "MODE").value_or(0) == 1 && Str(e, "NAME_ID").rfind("BLK", 0) == 0) {
+            s.block = Str(e, "NAME_ID");
+            break;
+        }
+    std::string first = area + "_" + s.block.substr(3);
+    std::optional<Spot3> door, inner;
+    for (auto& [name, evs] : own)
+        if (name == first)
+            for (const Event& e : evs)
+                if (Str(e, "TYPE") == "EV_TYPE_AREAHIT" && (inner = Position(e))) break;
+    const std::string want = "area/" + area;
+    for (const std::string& other : AreaNames()) {
+        if (other == area) continue;
+        for (auto& [name, evs] : AreaEvents(other)) {
+            for (const Event& e : evs)
+                if (Str(e, "TYPE") == "EV_TYPE_LOAD" && Str(e, "NAME_ID") == "AREA" && Str(e, "LOAD_FILENAME") == want &&
+                    (door = TriggerOf(evs, Str(e, "NAME")))) {
+                    s.how = "the doorway from " + name;
+                    break;
+                }
+            if (door) break;
+        }
+        if (door) break;
+    }
+    if (door) {
+        s.at = *door;
+        if (inner) {
+            float dx = inner->x - door->x, dz = inner->z - door->z;
+            // the hero's forward is (-sin, 0, cos) of the turn (0x18C130)
+            if (dx * dx + dz * dz > 50.0f * 50.0f) s.turn = std::atan2(-dx, dz) * 65536.0f / 6.2831853f;
+        }
+    } else if (inner) {
+        s.at = *inner;
+        s.how = "the trigger of " + first;
+    } else {
+        LOGR("breakdown: level select: no entrance found for area %s", area.c_str());
+        return std::nullopt;
+    }
+    return s;
+}
+
+std::optional<Start> g_start;  // New Game took the chosen area: the hero goes there
+
+}  // namespace
+}  // namespace breakdown
+
+// (start index, a, b) -> 0x2A8E20, the start position
+X86_EXTERN_FUNC(__imp__sub_0002BFC0);
+X86_FUNC(sub_0002BFC0) {
+    uint32_t index = kernel::R32(ctx.esp + 4);
+    std::string area = breakdown::Area();
+    breakdown::g_start.reset();
+    if (index != 0 || area.empty() || area == "opening") {
+        __imp__sub_0002BFC0(ctx, base);
+        return;
+    }
+    breakdown::Start s;
+    std::string spot = breakdown::Spot();
+    float x, y, z, turn;
+    char letter = 0;
+    int got = spot.empty() ? 0 : std::sscanf(spot.c_str(), "%f,%f,%f,%f,%c", &x, &y, &z, &turn, &letter);
+    if (got >= 3) {
+        s.at = {x, y, z};
+        if (got >= 4) s.turn = turn * 65536.0f / 360.0f;
+        if (got == 5) s.block = std::string("BLK") + letter;
+        s.how = "the given spot";
+    } else if (auto found = breakdown::FindStart(area)) {
+        s = *found;
+    } else {
+        __imp__sub_0002BFC0(ctx, base);  // the opening, as without a choice
+        return;
+    }
+    breakdown::g_start = s;
+    static const uint32_t name = mem::AllocSystem(64), block = mem::AllocSystem(16);
+    std::string path = "area/" + area;
+    path.resize(std::min<size_t>(path.size(), 63));
+    s.block.resize(std::min<size_t>(s.block.size(), 15));
+    std::memcpy(kernel::HostPtr(name), path.c_str(), path.size() + 1);
+    std::memcpy(kernel::HostPtr(block), s.block.c_str(), s.block.size() + 1);
+    for (uint32_t a = 0x2A8E20; a < 0x2A8E30; a += 4) kernel::W32(a, 0);
+    uint32_t a1 = kernel::R32(ctx.esp + 8), a2 = kernel::R32(ctx.esp + 12);
+    LOGR("breakdown: level select: new game starts in %s %s at %g, %g, %g turned %g (%s)", path.c_str(),
+         s.block.c_str(), s.at.x, s.at.y, s.at.z, s.turn.value_or(0) * 360.0f / 65536.0f, s.how.c_str());
+    kernel::CallGuest(ctx, 0x2DF10, {0, name, 3, a1, a2, 0x2BF70, block});
+    kernel::Return(ctx, 0x2A8E20, 0);
+}
+
+// (matrix, b): New Game's hero, made at the matrix
+X86_EXTERN_FUNC(__imp__sub_0003F2B0);
+X86_FUNC(sub_0003F2B0) {
+    if (const auto& s = breakdown::g_start) {
+        uint32_t m = kernel::R32(ctx.esp + 4);
+        auto put = [&](uint32_t o, float v) {
+            uint32_t u;
+            std::memcpy(&u, &v, 4);
+            kernel::W32(m + o, u);
+        };
+        if (s->turn) {  // rows 0 and 2 as 0x18C130 turns them from the identity
+            float a = *s->turn * 6.2831853f / 65536.0f, c = std::cos(a), sn = std::sin(a);
+            put(0x00, c), put(0x04, 0), put(0x08, sn);
+            put(0x20, -sn), put(0x24, 0), put(0x28, c);
+        }
+        put(0x30, s->at.x), put(0x34, s->at.y), put(0x38, s->at.z);
+        breakdown::g_start.reset();
+    }
+    __imp__sub_0003F2B0(ctx, base);
+}

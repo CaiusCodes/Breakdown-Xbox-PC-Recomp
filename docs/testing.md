@@ -1,0 +1,103 @@
+# Testing in the background
+
+Breakdown.exe has a test mode for checking areas without taking over the PC. A test run plays the game by itself in a
+small window in the bottom-right corner of the screen:
+
+- The window never takes the focus and starts behind other windows. Typing and clicking stay with whatever you are
+  doing.
+- No keyboard, mouse or controller input reaches the game. Pad 1 plays the presses written in the test file; the other
+  ports are unplugged.
+- The sound is muted and controllers never rumble.
+- The display mode is never changed. The F1 menu is off.
+- Settings are the defaults and are never saved, and the run has its own console hard disk (`hdd` in its output
+  folder), so your settings and saves are untouched.
+- The game runs at below normal priority.
+- The run saves pictures and a `result.txt`, then closes itself. If no frame comes for 60 seconds (`stuck`), it writes
+  the result and ends.
+
+The game must have been set up once first (start Breakdown.exe normally, so the game is imported and its code built). A
+test run that finds no game code ends at once with "not set up".
+
+## Running one test
+
+```
+Breakdown.exe --test tests\look_around.txt --test-set area=plant
+```
+
+`--test-set key=value` sets an option over the file's own; it can be given any number of times. The output goes to
+`resources\tests\<test>-<area>-<date>-<time>\` (or `tests\` beside the logs in the development layout) unless `out` is
+set:
+
+- `pictures\frame_NNNNNN.png`: the frames the file asked for, at the render resolution.
+- `result.txt`: the test, its options, frames presented, pictures saved, and how it ended (`finished`, `crashed`,
+  `stuck`, `closed before the end`, `not set up`).
+- The run's log (`*-test_NNN.log`) and a crash dump if it crashed.
+- `hdd\`: the run's own console hard disk.
+
+## Every area: tests\sweep.ps1
+
+```
+powershell -ExecutionPolicy Bypass -File tests\sweep.ps1
+powershell -ExecutionPolicy Bypass -File tests\sweep.ps1 -Areas bettou,plant
+powershell -ExecutionPolicy Bypass -File tests\sweep.ps1 -Gpu low-power
+```
+
+The sweep runs `look_around.txt` once per area, one area after another, into `resources\tests\sweep-<date>-<time>\<area>`,
+and writes `summary.txt` with each area's ending, picture count and time. `-Exe` points at another build (default
+`out\build\release\Breakdown.exe`). `-Gpu low-power` uses the integrated graphics on a PC that has them, which leaves
+the fast GPU free.
+
+## The test file
+
+```
+# comment
+area plant          # an option: key value
+shots 1900 100 2700 # pictures at frame 1900 and every 100 frames up to 2700
+1070 A 6            # a press: frame, buttons, frames held (default 1)
+1920 RSR 15
+```
+
+Frames count the frames the game presented since boot (about 60 a second). Buttons are the harness pad script's names
+(`sdk/harness/pad_script.cpp`): `A B X Y BLACK WHITE START BACK UP DOWN LEFT RIGHT LT RT LSB RSB`, the sticks as `LS LSD
+LSL LSR` and `RS RSD RSL RSR` (up, down, left, right at full tilt), joined with `+` to press together.
+
+Options the runtime reads:
+
+| Option | Meaning |
+|---|---|
+| `quit F` | Close at frame F (default 3000). |
+| `shots F N [U]` | A picture at frame F and every N frames after, up to frame U. |
+| `shot F` | One picture at frame F (any number of lines). |
+| `out folder` | Where everything goes. |
+| `gpu low-power` | The integrated graphics. |
+| `stuck S` | Give up when no frame came for S seconds (default 60; 240 more before the first frame). |
+
+Options Breakdown reads (`src/common/game_info.cpp`):
+
+| Option | Meaning |
+|---|---|
+| `area name` | New Game starts in this area (level select, below). `opening` or none: the normal start. |
+| `spot x,y,z[,turn[,block]]` | The spot in the area, the turn in degrees, the first block's letter. Default: found from the area's event data. |
+| `skip_intro 1` | Skip the intro movies (default on; `0` keeps them). |
+| `infinite_health 1` | The hero never dies. |
+| `completion_100 1` | The 100% completion extras. |
+
+## Level select
+
+`area` makes New Game start in another area instead of the hospital. The areas, in story order: `opening hon_under
+bettou hon_hon plant labo1 labo2 shaft kyodo1 gesui tunnel2 park hill silo future future2 park2 hill2 silo2 axis park3
+ending` (the game's own table at 0x2439D8).
+
+All areas share one world coordinate system, and the game loads an area's blocks as the hero walks through trigger
+volumes. The level select (`src/game/level_select.cpp`) finds where the hero would arrive: the trigger in another area's
+event data that loads this one (its doorway), turned to face the area's first trigger, or that first trigger itself when
+no doorway is found. It puts the hero there standing, so the hero does not fall out of the world. The spot is a guess
+from the event data: the story's state (doors, enemies, items already met) is the New Game state, so an area can look
+emptier or different than when reached in play. Glitches seen this way are worth checking against a real playthrough
+before calling them a bug.
+
+## The look-around test
+
+`tests\look_around.txt` presses through the title (Start, then A through New Game and the difficulty), takes a picture
+once the area is up, turns the camera right in steps with a picture each, walks forward, and turns again. Each area takes
+about a minute and a half, so all 21 take about half an hour.

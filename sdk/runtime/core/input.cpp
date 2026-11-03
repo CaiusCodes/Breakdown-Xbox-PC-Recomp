@@ -107,6 +107,11 @@ void Init() {
 
 Pad Poll(int port) {
     Pad p;
+    // breakdown-recomp patch: a test run plays its file on pad 1; no controller or keyboard reaches the game
+    if (app::Testing()) {
+        app::TestPad(port, p);
+        return p;
+    }
     {
         std::lock_guard lock(g_lock);
         UpdatePads();
@@ -162,6 +167,7 @@ Pad Poll(int port) {
 
 MenuPad ReadMenuPad() {
     MenuPad m;
+    if (app::Testing()) return m;  // breakdown-recomp patch: no menu in a test run
     std::lock_guard lock(g_lock);
     UpdatePads();
     UpdateCombo();
@@ -186,6 +192,7 @@ MenuPad ReadMenuPad() {
 }
 
 uint16_t HeldOnAnyController() {
+    if (app::Testing()) return 0;  // breakdown-recomp patch
     constexpr std::pair<SDL_GamepadButton, uint16_t> kFaceButtons[] = {
         {SDL_GAMEPAD_BUTTON_SOUTH, 0x1000}, {SDL_GAMEPAD_BUTTON_EAST, 0x2000},
         {SDL_GAMEPAD_BUTTON_WEST, 0x4000},  {SDL_GAMEPAD_BUTTON_NORTH, 0x8000}};
@@ -200,6 +207,7 @@ uint16_t HeldOnAnyController() {
 
 // the motors run until set again
 void Rumble(int port, uint16_t left, uint16_t right) {
+    if (app::Testing()) return;  // breakdown-recomp patch: a test run leaves the player's controllers still
     if (app::kGame.rumble) app::kGame.rumble(port, left, right);
     std::lock_guard lock(g_lock);
     if (port >= 0 && port < 4 && g_pads[port]) SDL_RumbleGamepad(g_pads[port], left, right, 0);

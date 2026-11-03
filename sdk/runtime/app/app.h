@@ -134,6 +134,20 @@ void FinishHandover();  // any thread but the window thread's: opens the game wi
 // held around ImGui: the window thread's messages and the renderer's frame
 std::recursive_mutex& UiLock();
 
+// breakdown-recomp patch: the background test mode, --test <file> (test_mode.cpp): the game runs unattended in a
+// corner window that never takes the focus, pad 1 plays the file's presses, no sound, default settings never saved,
+// its own hard disk; pictures and a result go to TestOut()
+bool Testing();
+const std::filesystem::path& TestOut();
+std::string TestOption(const char* key);  // the file's "key value" lines; empty when not given
+void TestStart();                         // window thread, once the window is up
+void TestEnd(const char* ended);          // writes the result, once
+uint64_t TestFrames();                    // frames presented so far
+void TestFrame(uint64_t frame);           // render thread, each present: closes the window at the quit frame
+bool TestShotDue(uint64_t frame, std::filesystem::path& file);  // a picture of this frame, into file
+void TestPad(int port, input::Pad& pad);  // the file's presses on pad 1, nothing on the others
+void SaveTestPicture(std::filesystem::path file, std::vector<uint8_t> bgra, uint32_t w, uint32_t h);
+
 // what the game repo defines once
 struct Option {  // a setting in the settings file, flag or value
     const char* key;

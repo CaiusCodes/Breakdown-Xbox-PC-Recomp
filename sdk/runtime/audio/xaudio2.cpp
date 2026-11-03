@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "audio/audio.h"
+#include "app/app.h"
 #include "core/log.h"
 
 namespace audio {
@@ -36,6 +37,7 @@ void StartOutput(std::function<void(float*, uint32_t)> render) {
             LOGE("audio: XAudio2 unavailable (%08X), no sound", unsigned(hr));
             return;
         }
+        if (app::Testing()) master->SetVolume(0.0f);  // breakdown-recomp patch: a test run is silent
         voice->Start();
         constexpr uint32_t kFrames = kRate / 100;
         constexpr uint32_t kMinQueued = 3;
