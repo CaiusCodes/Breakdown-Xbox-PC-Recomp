@@ -145,7 +145,7 @@ std::optional<Spot3> Position(const Event& e) {
     return Spot3{x.value_or(0), y.value_or(0), z.value_or(0)};
 }
 
-constexpr float kLift = 5.0f;  // over an areahit's position, so the hero drops onto the floor rather than through it
+constexpr float kLift = 5.0f;  // over an areahit's position (about 10-30 over the floor, below its box's centre)
 
 float Dist2(const Spot3& a, const Spot3& b) {
     float dx = a.x - b.x, dy = (a.y - b.y) * 3.0f, dz = a.z - b.z;  // a floor above or below counts for more
@@ -343,12 +343,14 @@ std::optional<Start> FindStart(const std::string& area) {
     };
     if (entry && entry->at) {  // where the game itself puts the hero
         s.at = *entry->at;
-        if (!entry->exact) s.at.y += kLift;  // an areahit's position is about floor level
-        if (entry->relative && !walk.empty()) {  // moved on from somewhere in the doorway: onto a floor nearby
+        if (!entry->exact) s.at.y += kLift;  // an areahit's position is a little over the floor
+        // a jump's areahit can be on a lift that later carries the hero on (axis: the test walked off its top and fell)
+        // or over a structure (labo1), and a relative move is from somewhere in the doorway: onto the nearest floor
+        if (!entry->exact && !walk.empty()) {
             auto best = std::min_element(walk.begin(), walk.end(), [&](const auto& a, const auto& b) {
                 return Dist2(a.first, s.at) < Dist2(b.first, s.at);
             });
-            if (float d = std::sqrt(Dist2(best->first, s.at)); d < 300.0f) {
+            if (float d = std::sqrt(Dist2(best->first, s.at)); !entry->relative || d < 300.0f) {
                 char note[96];
                 std::snprintf(note, sizeof note, ", on walk point %s %.0f away", best->second.c_str(), d);
                 s.how += note;
