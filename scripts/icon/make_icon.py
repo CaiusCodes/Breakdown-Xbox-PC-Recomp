@@ -1,5 +1,5 @@
 # Draws res/breakdown.ico, the "breaking comb" icon: honeycomb.py's breaking() drawn for each size (a simpler drawing
-# at 16-20 and 24-40 px), rendered by Chromium through Playwright, packed as 32-bit DIBs with a PNG at 256 px.
+# at 16-40 px), rendered by Chromium through Playwright, packed as 32-bit DIBs with a PNG at 256 px.
 #   python scripts/icon/make_icon.py        (needs Python 3 with Pillow, Node with Playwright)
 import io, os, re, struct, subprocess, sys, tempfile
 from PIL import Image
@@ -8,7 +8,8 @@ sys.path.insert(0, here)
 import honeycomb as hc
 
 SIZES = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256]
-def detail(s): return 256 if s >= 48 else (32 if s >= 24 else 16)
+# the title bar (16-20 px) shows the same drawing as the taskbar (24-32 px)
+def detail(s): return 256 if s >= 48 else 32
 
 tmp = tempfile.mkdtemp()
 parts = []
