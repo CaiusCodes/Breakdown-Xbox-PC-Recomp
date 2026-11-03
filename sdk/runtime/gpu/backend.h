@@ -67,10 +67,4 @@ inline std::atomic<uint64_t> g_perf_sync_late{0}, g_perf_sync_block{0};  // read
 // F3: save the next frame, every draw and target, under diag::CaptureDir
 inline std::atomic<bool> g_capture{false};
 
-// breakdown-recomp patch: a title's extra detail for some render targets (Breakdown's shadow maps): a factor on top of
-// the render scale for a target the console made gw x gh (1 keeps the render scale). Changing the answer bumps the
-// epoch, and the D3D12 renderer then makes its targets again.
-inline float (*g_target_detail)(uint32_t gw, uint32_t gh) = nullptr;
-inline std::atomic<uint32_t> g_target_detail_epoch{0};
-
 }  // namespace gpu

@@ -905,7 +905,6 @@ private:
     uint32_t bb_w_ = 0;
     uint32_t bb_h_ = 0;
     float scale_ = 1.0f;
-    uint32_t detail_epoch_ = 0;  // breakdown-recomp patch: g_target_detail_epoch as last applied
     // surfaces locked without a wait: copies in flight, the newest finished one goes to guest memory
     struct Late {
         ComPtr<ID3D12Resource> rb[kFrames];
@@ -1222,11 +1221,6 @@ void D3D12Backend::ReleaseTarget(std::unordered_map<uint64_t, Target>::iterator 
 bool D3D12Backend::CreateTargetResource(Target& t, const Surface& s) {
     float sc = scale_;
     if (ext_) ext_->MakeTarget(s, t.depth, t.gw, t.gh, sc, t.fmt);
-    // breakdown-recomp patch: the title's extra detail for this target, at most 4096 texels a side
-    if (g_target_detail && t.gw && t.gh) {
-        float m = g_target_detail(t.gw, t.gh);
-        if (m > 1) sc = std::max(sc, std::min(sc * m, 4096.0f / float(std::max(t.gw, t.gh))));
-    }
     t.w = std::max(1u, uint32_t(std::lround(t.gw * sc)));
     t.h = std::max(1u, uint32_t(std::lround(t.gh * sc)));
     D3D12_HEAP_PROPERTIES hp{D3D12_HEAP_TYPE_DEFAULT};
@@ -3955,11 +3949,6 @@ void D3D12Backend::ApplySettings() {
     if (texturedumper::Update()) ReleasePackTextures();
     float want = app::RenderScale(guest_h_);
     bool remake = ext_ && ext_->Settings();
-    // breakdown-recomp patch: the title's target detail changed (g_target_detail)
-    if (uint32_t epoch = g_target_detail_epoch.load(std::memory_order_relaxed); epoch != detail_epoch_) {
-        detail_epoch_ = epoch;
-        remake = true;
-    }
     if (std::fabs(want - scale_) > 1e-4f || remake) {
         Flush();
         for (auto& [key, tg] : targets_) (tg.depth ? free_dsv_ : free_rtv_).push_back(tg.view);

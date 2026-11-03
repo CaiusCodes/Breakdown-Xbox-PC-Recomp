@@ -13,7 +13,6 @@ bool MouseMessage(void* hwnd, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t*
 void GameMenu();
 extern bool g_frame_rate_60;
 extern uint32_t g_frame_rate;
-extern uint32_t g_shadow_detail;
 extern const wchar_t* const kFrameRates[];
 void MigrateFrameRate();
 extern bool g_mouse_look;
@@ -32,7 +31,7 @@ namespace {
 
 // a background test run (--test <file>, sdk/runtime/app/test_mode.cpp) sets the game's options from its file: area
 // and spot (src/game/level_select.cpp), skip_intro (on unless 0), infinite_health, completion_100 (off unless 1),
-// frame_rate (0 30 fps unless 1 60, 2 120 or 3 144), shadow_detail (0 unless 1 2x or 2 4x)
+// frame_rate (0 30 fps unless 1 60, 2 120 or 3 144)
 void TestInit() {
     breakdown::MigrateFrameRate();
 #ifdef _WIN32
@@ -44,8 +43,6 @@ void TestInit() {
     breakdown::g_start_spot = app::TestOption("spot");
     std::string rate = app::TestOption("frame_rate");
     breakdown::g_frame_rate = rate.size() == 1 && rate[0] >= '0' && rate[0] <= '3' ? uint32_t(rate[0] - '0') : 0;
-    std::string shadows = app::TestOption("shadow_detail");
-    breakdown::g_shadow_detail = shadows.size() == 1 && shadows[0] >= '0' && shadows[0] <= '2' ? uint32_t(shadows[0] - '0') : 0;
 #endif
 }
 
@@ -87,7 +84,6 @@ const app::GameInfo app::kGame = {
     .images = {{"default.xbe", "Breakdown"}},  // breakdown-recomp: exe/DLL name; each recompiled xbe and its exe, for title launches
     .options = {{"frame_rate_60", &breakdown::g_frame_rate_60, nullptr},  // game settings kept in the settings file
                 {"frame_rate", nullptr, &breakdown::g_frame_rate},  // 0 30 fps, 1 60, 2 120, 3 144 (src/game/frame_rate.cpp)
-                {"shadow_detail", nullptr, &breakdown::g_shadow_detail},  // 0 as the render scale, 1 2x, 2 4x (shadow_detail.cpp)
                 {"mouse_look", &breakdown::g_mouse_look, nullptr},
                 {"mouse_sensitivity", nullptr, &breakdown::g_mouse_sensitivity},  // percent, 100 = 0.04 degrees a count
                 {"mouse_invert_y", &breakdown::g_mouse_invert_y, nullptr},

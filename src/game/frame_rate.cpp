@@ -50,7 +50,6 @@ bool g_frame_rate_60 = false;
 uint32_t g_frame_rate = 0;
 extern const wchar_t* const kFrameRates[] = {L"30 fps (as on the Xbox)", L"60 fps", L"120 fps", L"144 fps", nullptr};
 extern bool g_completion_100;  // src/game/unlocks.cpp
-void ShadowMenu();             // src/game/shadow_detail.cpp
 extern bool g_skip_intro;      // src/game/intro_skip.cpp
 extern bool g_hud_edges;       // src/game/widescreen.cpp
 extern bool g_infinite_health;  // src/game/cheats.cpp
@@ -136,7 +135,6 @@ void GameMenu() {
                            "as pictures stay English too.");
         ImGui::PopStyleColor();
     }
-    if (ImGui::CollapsingHeader("Graphics", ImGuiTreeNodeFlags_DefaultOpen)) ShadowMenu();
     if (ImGui::CollapsingHeader("Cheats")) {
         if (ImGui::Checkbox("Infinite health", &g_infinite_health)) app::Save();
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
