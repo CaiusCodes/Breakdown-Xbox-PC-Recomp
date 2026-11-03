@@ -28,6 +28,7 @@ extern bool g_completion_100;  // src/game/unlocks.cpp
 extern bool g_skip_intro;      // src/game/intro_skip.cpp
 extern bool g_hud_edges;       // src/game/widescreen.cpp
 extern bool g_infinite_health;  // src/game/cheats.cpp
+extern uint32_t g_language;     // src/game/language.cpp
 
 void MouseMenu();
 
@@ -85,6 +86,17 @@ void GameMenu() {
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
         ImGui::TextWrapped("From the next start: straight to the title screen, without the Namco and Dolby logos or the "
                            "opening movie.");
+        ImGui::PopStyleColor();
+        const char* languages[] = {"English (US)", "English (UK)", "Deutsch", "Fran\xc3\xa7" "ais", "Espa\xc3\xb1" "ol",
+                                   "Italiano"};
+        int language = g_language < 6 ? int(g_language) : 0;
+        if (ImGui::Combo("Language", &language, languages, 6)) {
+            g_language = uint32_t(language);
+            app::Save();
+        }
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::TextWrapped("Subtitles and menu text, from the next start. The voices stay English, and menu titles drawn "
+                           "as pictures stay English too.");
         ImGui::PopStyleColor();
     }
     if (ImGui::CollapsingHeader("Cheats")) {

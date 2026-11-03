@@ -173,6 +173,9 @@ struct GameInfo {
         const wchar_t* detail;
         bool* flag;
         bool half = false;  // shares its row with the next extra (a short detail that fits half the width)
+        // a choice instead of a tick: its names (null ended), and the setting that keeps the chosen index
+        const wchar_t* const* choices = nullptr;
+        uint32_t* value = nullptr;
     };
     std::vector<Extra> extras = {};
     const wchar_t* controls = nullptr;

@@ -122,7 +122,7 @@ struct State {
 
     // the extras
     bool fullscreen = true, shortcut = true, delete_compiler = false;
-    std::vector<bool> game_extras;
+    std::vector<uint32_t> game_extras;  // 0 or 1 for a tick, the index for a choice
     uint64_t compiler_bytes = 0;
     bool shortcut_made = false;
 
@@ -254,6 +254,42 @@ int Check(HDC dc, int id, int x, int y, int right, bool on, const std::wstring& 
     return h;
 }
 
+// a choice: its label and a line under it, and a button with the chosen name that steps to the next on a click
+int Choice(HDC dc, int id, int x, int y, int right, const std::wstring& label, const std::wstring& name,
+           const std::wstring& detail, bool enabled) {
+    int bw = S(118);
+    RECT b{right - bw, y - S(2), right, y + S(22)};
+    Box(dc, b, enabled && g->hover == id ? kButtonHover : kButton, kButtonLine);
+    RECT t = b;
+    t.left += S(8);
+    t.right -= S(8);
+    Text(dc, t, name, g->fonts.body, enabled ? kBone : kOff, DT_LEFT);
+    Text(dc, t, L"\u203a", g->fonts.bold, enabled ? kBloodHi : kOff, DT_RIGHT);
+    Text(dc, {x, y, b.left - S(8), y + S(22)}, label, g->fonts.body, enabled ? kBone : kAsh);
+    int h = S(22);
+    if (!detail.empty()) h += Paragraph(dc, {x, y + S(21), right, y + S(60)}, detail, g->fonts.caption, kAsh);
+    if (enabled) AddHit(id, {x, y, right, y + h});
+    return h;
+}
+
+size_t ChoiceCount(const GameInfo::Extra& e) {
+    size_t n = 0;
+    while (e.choices[n]) n++;
+    return n;
+}
+
+// one of the game's extras, a tick or a choice
+void GameExtra(HDC dc, size_t i, int x, int y, int right, bool can) {
+    const auto& e = kGame.extras[i];
+    const wchar_t* detail = e.detail ? e.detail : L"";
+    if (e.choices) {
+        uint32_t v = g->game_extras[i] < ChoiceCount(e) ? g->game_extras[i] : 0;
+        Choice(dc, int(kExtraGame + int(i)), x, y, right, e.label, e.choices[v], detail, can);
+    } else {
+        Check(dc, int(kExtraGame + int(i)), x, y, right, g->game_extras[i] != 0, e.label, detail, can);
+    }
+}
+
 // a line of the progress and summary lists: 0 waiting, 1 now, 2 done
 void StepLine(HDC dc, int x, int& y, int right, int state, const std::wstring& t) {
     if (state == 2) Tick(dc, x, y + S(6), S(10), kBloodHi, Pen1());
@@ -379,16 +415,9 @@ void PaintGame(HDC dc, int x, int y, int right) {
           L"An icon that starts this copy.", can);
     cy += row;
     for (size_t i = 0; i < kGame.extras.size(); i++) {
-        const auto& e = kGame.extras[i];
-        bool left = e.half && i + 1 < kGame.extras.size();
-        Check(dc, int(kExtraGame + int(i)), in, cy, left ? mid : inr, g->game_extras[i], e.label,
-              e.detail ? e.detail : L"", can);
-        if (left) {
-            i++;
-            const auto& r = kGame.extras[i];
-            Check(dc, int(kExtraGame + int(i)), mid + cgap, cy, inr, g->game_extras[i], r.label,
-                  r.detail ? r.detail : L"", can);
-        }
+        bool left = kGame.extras[i].half && i + 1 < kGame.extras.size();
+        GameExtra(dc, i, in, cy, left ? mid : inr, can);
+        if (left) GameExtra(dc, ++i, mid + cgap, cy, inr, can);
         cy += row;
     }
     std::wstring freed =
@@ -443,8 +472,15 @@ void PaintPlay(HDC dc, int x, int y, int right) {
     lines.push_back(L"Game imported · " + (g->check.title_name.empty() ? name : Wide(g->check.title_name)));
     lines.push_back(L"Game code built for this PC");
     std::wstring extras = g->fullscreen ? L"Fullscreen" : L"Windowed";
-    for (size_t i = 0; i < kGame.extras.size(); i++)
-        if (g->game_extras[i]) extras += L" · " + std::wstring(kGame.extras[i].label);
+    for (size_t i = 0; i < kGame.extras.size(); i++) {
+        const auto& e = kGame.extras[i];
+        if (e.choices) {
+            if (g->game_extras[i] && g->game_extras[i] < ChoiceCount(e))
+                extras += L" · " + std::wstring(e.choices[g->game_extras[i]]);
+        } else if (g->game_extras[i]) {
+            extras += L" · " + std::wstring(e.label);
+        }
+    }
     lines.push_back(extras);
     if (g->shortcut_made) lines.push_back(L"Desktop shortcut created");
     if (g->delete_compiler) lines.push_back(L"The compiler is deleted when you press Play");
@@ -637,7 +673,11 @@ void ApplyExtras() {
     Settings& s = Get();
     if (!g->fullscreen) s.display_mode = DisplayMode::Windowed;
     else if (s.display_mode == DisplayMode::Windowed) s.display_mode = DisplayMode::Borderless;
-    for (size_t i = 0; i < kGame.extras.size(); i++) *kGame.extras[i].flag = g->game_extras[i];
+    for (size_t i = 0; i < kGame.extras.size(); i++) {
+        const auto& e = kGame.extras[i];
+        if (e.value) *e.value = g->game_extras[i];
+        if (e.flag) *e.flag = g->game_extras[i] != 0;
+    }
     Save();
     if (g->shortcut && !g->shortcut_made) g->shortcut_made = MakeShortcut();
     LOGR("Setup: extras: %s, shortcut %d, delete compiler %d", g->fullscreen ? "fullscreen" : "windowed",
@@ -716,8 +756,12 @@ void Toggle(int id) {
     if (g->step == Step::Ready) return;  // the rest were applied
     if (id == kExtraFullscreen) g->fullscreen = !g->fullscreen;
     else if (id == kExtraShortcut) g->shortcut = !g->shortcut;
-    else if (id >= kExtraGame && size_t(id - kExtraGame) < g->game_extras.size())
-        g->game_extras[size_t(id - kExtraGame)] = !g->game_extras[size_t(id - kExtraGame)];
+    else if (id >= kExtraGame && size_t(id - kExtraGame) < g->game_extras.size()) {
+        size_t i = size_t(id - kExtraGame);
+        const auto& e = kGame.extras[i];
+        uint32_t& v = g->game_extras[i];
+        v = e.choices ? uint32_t((v + 1) % ChoiceCount(e)) : uint32_t(!v);
+    }
 }
 
 int HitTest(LPARAM lp) {
@@ -882,7 +926,7 @@ bool RunSetup(const gameimport::Profile& profile, GameFiles& game, bool have_gam
     state.imported = gameimport::Imported(Paths().game, profile);
     state.source = state.imported ? Source::Imported : Source::None;
     state.fullscreen = Get().display_mode != DisplayMode::Windowed;
-    for (const auto& e : kGame.extras) state.game_extras.push_back(*e.flag);
+    for (const auto& e : kGame.extras) state.game_extras.push_back(e.value ? *e.value : e.flag ? uint32_t(*e.flag) : 0);
     state.compiler_bytes = CompilerFolderBytes();
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     input::Init();
