@@ -1,4 +1,5 @@
 #include "gpu/shaders.h"
+#include "gpu/texture.h"
 #include "gpu/vertex.h"
 
 #include <algorithm>
@@ -478,7 +479,15 @@ const char* kPsSbyte = R"(
 // unorm to byte b, less lo under 128 or hi from 128, over d
 float3 sbyte(float3 u, float lo, float hi, float d) { float3 b = u * 255; return (b - (b >= 128 ? hi : lo)) / d; }
 )";
-const char* kPsTail = R"(float4 spreadtap(Texture2D t, SamplerState s, float2 uv, float4 w, float m) {
+const char* kPsTail = R"(float3 ycc(float3 c) {
+    return float3(16.0 / 255 + dot(c, float3(0.256788, 0.504129, 0.097906)), 128.0 / 255 + dot(c, float3(-0.148223, -0.290993, 0.439216)),
+                  128.0 / 255 + dot(c, float3(0.439216, -0.367788, -0.071427)));
+}
+float3 rgbof(float3 c) {
+    float y = 1.164384 * (c.x - 16.0 / 255), u = c.y - 128.0 / 255, v = c.z - 128.0 / 255;
+    return saturate(float3(y + 1.596027 * v, y - 0.391762 * u - 0.812968 * v, y + 2.017232 * u));
+}
+float4 spreadtap(Texture2D t, SamplerState s, float2 uv, float4 w, float m) {
     float4 c = 0;
     int n = (int)w.z;
     for (int y = 0; y < n; y++)
@@ -631,12 +640,37 @@ void PassMissingTexture(uint32_t* f) {
 
 }  // namespace
 
+// breakdown-recomp patch: D3DRS_YUVENABLE. With it on, the console's texture units hand a YUY2 or UYVY texture to the
+// shader as YCbCr (R Y, G Cb, B Cr) and the colour written is converted from YCbCr to RGB (NV097_SET_CONTROL0's colour
+// space conversion). Breakdown draws its movies this way and tints and fades them in YCbCr: the fade to white after
+// New Game fades to (1, 0.5, 0.5), the game's own conversion of white (0x1894E0). The renderers decode YUY2 to RGB
+// when they upload it, so such a stage converts back after the fetch, and the output converts to RGB.
+void RgbToYcc(const float c[3], float o[3]) {
+    o[0] = 16 / 255.f + 0.256788f * c[0] + 0.504129f * c[1] + 0.097906f * c[2];
+    o[1] = 128 / 255.f - 0.148223f * c[0] - 0.290993f * c[1] + 0.439216f * c[2];
+    o[2] = 128 / 255.f + 0.439216f * c[0] - 0.367788f * c[1] - 0.071427f * c[2];
+}
+void YccToRgb(const float c[3], float o[3]) {
+    float y = 1.164384f * (c[0] - 16 / 255.f), u = c[1] - 128 / 255.f, v = c[2] - 128 / 255.f;
+    o[0] = std::clamp(y + 1.596027f * v, 0.f, 1.f);
+    o[1] = std::clamp(y - 0.391762f * u - 0.812968f * v, 0.f, 1.f);
+    o[2] = std::clamp(y + 2.017232f * u, 0.f, 1.f);
+}
+
 PixelKey MakePixelKey(const State& s, const TexInfo tex[4]) {
     PixelKey k;
     std::memset(&k, 0, sizeof(k));
     for (int i = 0; i < 4; i++) {
         k.tex[i] = tex[i];
         if (s.tss[size_t(i)][kTssAlphaKill] == 4) k.alphakill |= 1u << i;  // D3DTALPHAKILL_ENABLE
+    }
+    if (s.rs[kRsYuvEnable]) {
+        k.yuv = 1;
+        for (int i = 0; i < 4; i++) {
+            TextureDesc d;
+            if (tex[i].kind && s.textures[size_t(i)] && Describe(s.textures[size_t(i)], d) && (d.format == 0x24 || d.format == 0x25))
+                k.yuv |= 2u << i;
+        }
     }
     k.flat = s.simple[kMShadeMode >> 2] == 0x1D00;  // D3DSHADE_FLAT
     k.two_sided = s.rs[kRsTwoSidedLighting] != 0;
@@ -938,6 +972,7 @@ std::string PixelHlsl(const PixelKey& k) {
         for (int i = 0; i < 4; i++) {
             uint32_t m = (k.tex_modes >> (i * 5)) & 0x1F;
             bool fetch = m && m != 4 && m != 5 && m != 0xA && m != 0x11;
+            if (fetch && ((k.yuv >> (1 + i)) & 1)) body += F("t%d.rgb = ycc(t%d.rgb);\n", i, i);
             if (fetch && ((k.alphakill >> i) & 1)) body += F("if (t%d.a == 0) discard;\n", i);
         }
         uint32_t mode0 = k.tex_modes & 0x1F;
@@ -987,6 +1022,7 @@ std::string PixelHlsl(const PixelKey& k) {
             else if (t.kind) body += F("float4 t%d = tex%d.Sample(smp%d, tc%d.xyz);\n", i, i, i, i);
             else body += F("float4 t%d = float4(1,1,1,1);\n", i);
             body += Hooks().Fetched(t, i);
+            if ((k.yuv >> (1 + i)) & 1) body += F("t%d.rgb = ycc(t%d.rgb);\n", i, i);
             if ((k.alphakill >> i) & 1) body += F("if (t%d.a == 0) discard;\n", i);
             const char* dst = f[8] == 5 ? "tmp" : "cur";
             std::string rgb = FfOp(f[0], FfArg(f[1], i, false), FfArg(f[2], i, false), FfArg(f[3], i, false), i, false);
@@ -996,6 +1032,7 @@ std::string PixelHlsl(const PixelKey& k) {
         body += "cur.rgb = saturate(cur.rgb + v1.rgb);\n";
         body += "float4 outc = float4(lerp(fogin.rgb, cur.rgb, fogin.a), cur.a);\n";
     }
+    if (k.yuv & 1) body += "outc.rgb = rgbof(outc.rgb);\n";
     if (k.alphatest) body += "alphatest(outc.a);\n";
     body += Hooks().Output() + "return outc;\n}\n";
     s += body;

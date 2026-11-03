@@ -37,6 +37,18 @@ struct Vec {
     float operator[](int i) const { return c[i]; }
 };
 Vec V(float x, float y, float z, float w) { return {{x, y, z, w}}; }
+// breakdown-recomp patch: D3DRS_YUVENABLE's conversions (gpu/shaders.cpp), alpha kept
+Vec Ycc(const Vec& c) {
+    float in[3] = {c[0], c[1], c[2]}, o[3];
+    gpu::RgbToYcc(in, o);
+    return V(o[0], o[1], o[2], c[3]);
+}
+Vec RgbOf(const Vec& c) {
+    float in[3] = {c[0], c[1], c[2]}, o[3];
+    gpu::YccToRgb(in, o);
+    return V(o[0], o[1], o[2], c[3]);
+}
+
 float Sat(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 float AsFloat(uint32_t bits) {
     float f;
@@ -637,6 +649,8 @@ struct Combiners {
             case 0x10: t[i] = u0.Sample(0, t[src][1], t[src][2]); break;
             default: t[i] = Vec{}; break;
         }
+        bool fetch = mode && mode != 4 && mode != 5 && mode != 0xA && mode != 0x11;
+        if (fetch && (k.yuv >> (1 + i) & 1)) t[i] = Ycc(t[i]);  // breakdown-recomp patch: D3DRS_YUVENABLE (shaders.cpp)
         return !(mode && mode != 4 && mode != 5 && (k.alphakill >> i & 1) && t[i][3] == 0);
     }
 
@@ -836,6 +850,7 @@ bool ShadeStages(const Material& m, const Fragment& f, Vec& out) {
         } else {
             tex = V(1, 1, 1, 1);
         }
+        if (m.info[i].kind && (m.key.yuv >> (1 + i) & 1)) tex = Ycc(tex);  // breakdown-recomp patch: D3DRS_YUVENABLE
         if ((m.key.alphakill >> i & 1) && tex[3] == 0) return false;
         // D3DTA: source, then alpha replicate, then complement
         auto arg = [&](uint32_t a) {
@@ -1462,6 +1477,7 @@ void Draw(const State& s, uint32_t prim, uint32_t start, uint32_t count, const u
                     g_trace.on = watched && x == probes.trace.x && y == probes.trace.y;
                     Vec col;
                     bool keep = mat.key.programmable ? Combiners{mat, frag}.Shade(col) : ShadeStages(mat, frag, col);
+                    if (mat.key.yuv & 1) col = RgbOf(col);  // breakdown-recomp patch: D3DRS_YUVENABLE writes RGB
                     if (g_trace.on && dbg) {
                         const auto& ts = s.tss[0];
                         LOGI("  dbg col %.3f %.3f %.3f %.3f keep%d prog%d diffuse %.3f %.3f %.3f %.3f tc0 %.2f %.2f cop %u %u %u aop %u %u %u blend %u %u %u",

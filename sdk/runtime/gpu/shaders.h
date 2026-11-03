@@ -34,12 +34,18 @@ struct PixelKey {
     uint32_t proj = 0;       // fixed function: bit per stage sampled at coordinates divided by w
     uint32_t quad = 0;       // a screen quad: QuadHlsl
     uint32_t alphatest = 0;  // alpha test on: only then may the shader discard, which turns off early depth tests
+    // breakdown-recomp patch: D3DRS_YUVENABLE. Bit 0: the output is YCbCr (R Y, G Cb, B Cr), converted to RGB as it is
+    // written; bit 1 + i: stage i's texture is YUY2 or UYVY, which the shader then reads as YCbCr, not RGB (YuvShader)
+    uint32_t yuv = 0;
     bool operator==(const PixelKey& o) const;
 };
 
 uint64_t Hash(const void* p, size_t n, uint64_t h = 1469598103934665603ull);
 
 PixelKey MakePixelKey(const State& s, const TexInfo tex[4]);
+// breakdown-recomp patch: BT.601 studio range, the YUY2 decode's (texture.cpp), in 0..1 units
+void RgbToYcc(const float rgb[3], float ycc[3]);
+void YccToRgb(const float ycc[3], float rgb[3]);
 // breakdown-recomp patch: stages whose texture the pixel shader can read, bit per stage
 uint32_t SampledStages(const PixelKey& k);
 
