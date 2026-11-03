@@ -154,7 +154,7 @@ float Dist2(const Spot3& a, const Spot3& b) {
 
 // an area's event files: its own, then its blocks' (A, B, ...)
 std::vector<std::pair<std::string, std::vector<Event>>> AreaEvents(const std::string& area) {
-    std::vector<std::pair<std::string, std::vector<Event>>> out;
+    std::vector<std::pair<std::string, std::vector<Event>>> out;  // (file name, records)
     std::vector<std::string> names{area};
     for (char b = 'A'; b <= 'L'; b++) names.push_back(area + "_" + b);
     for (const std::string& n : names) {
@@ -166,66 +166,98 @@ std::vector<std::pair<std::string, std::vector<Event>>> AreaEvents(const std::st
 }
 
 // an observe's looks or moves, in order: a target, a subject (a field name) and a value
+// an observe's looks or moves, in order: a target, a subject (a field name), a value and flags
 struct Step {
     std::string tgt, subject;
     Field value;
+    int flag = 0;
 };
 std::vector<Step> Steps(const Event& o, const char* kind) {
     std::vector<Step> out;
-    std::string tgt = std::string(kind) + "_TGT", subject = std::string(kind) + "_SUBJECT",
-                value = std::string(kind) + "_VALUE";
+    std::string k = kind, tgt = k + "_TGT", subject = k + "_SUBJECT", value = k + "_VALUE", flag = k + "_FLAG";
     for (const auto& [name, f] : o.fields) {
-        if (name == tgt) out.push_back({f.s, {}, {}});
+        if (name == tgt) out.push_back({f.s, {}, {}, 0});
         else if (out.empty()) continue;
         else if (name == subject) out.back().subject = f.s;
         else if (name == value) out.back().value = f;
+        else if (name == flag) out.back().flag = int(Val(f));
     }
     return out;
 }
 
-const Event* AreaHit(const std::vector<Event>& evs, const std::string& name) {
-    for (const Event& a : evs)
-        if (Str(a, "TYPE") == "EV_TYPE_AREAHIT" && (Str(a, "NAME") == name || Str(a, "NAME_ID") == name)) return &a;
+using Files = std::vector<std::pair<std::string, std::vector<Event>>>;
+
+// a record by NAME or NAME_ID (of one TYPE, or any when type is null): in this file, else in the area's other files
+const Event* Named(const Files& files, size_t file, const std::string& name, const char* type) {
+    auto in = [&](const std::vector<Event>& evs) -> const Event* {
+        for (const Event& a : evs)
+            if ((!type || Str(a, "TYPE") == type) && (Str(a, "NAME") == name || Str(a, "NAME_ID") == name)) return &a;
+        return nullptr;
+    };
+    if (const Event* a = in(files[file].second)) return a;
+    for (size_t f = 0; f < files.size(); f++)
+        if (f != file)
+            if (const Event* a = in(files[f].second)) return a;
     return nullptr;
+}
+const Event* AreaHit(const Files& files, size_t file, const std::string& name) {
+    return Named(files, file, name, "EV_TYPE_AREAHIT");
 }
 
 // how the hero enters an area from another: the trigger there, and where the game puts the hero
 struct Entry {
-    Spot3 door{};                 // the trigger the hero walks into
-    std::optional<Spot3> at;      // set by the observe: a hero move or a jump
+    Spot3 door{};                  // the trigger the hero walks into (or the lift they ride)
+    std::optional<Spot3> at;       // set by the observe: a hero move or a jump
     std::optional<float> degrees;  // the hero's turn, from a hero move
-    bool moved = false;            // at is a hero move (exact), not a jump to an areahit
+    bool exact = false;            // at is an absolute hero move
+    bool relative = false;         // at is the door moved by a relative hero move (MOVE_FLAG 32)
     std::string how;
 };
 
 // the observe in this file that runs the load named target
-std::optional<Entry> EntryOf(const std::vector<Event>& evs, const std::string& target) {
+std::optional<Entry> EntryOf(const Files& files, size_t file, const std::string& target) {
+    const std::vector<Event>& evs = files[file].second;
     for (const Event& o : evs) {
         std::string type = Str(o, "TYPE");
         if (type != "EV_TYPE_OBSERVE_AND" && type != "EV_TYPE_OBSERVE_OR") continue;
         auto moves = Steps(o, "MOVE");
         if (std::none_of(moves.begin(), moves.end(), [&](const Step& m) { return m.tgt == target; })) continue;
+        auto looks = Steps(o, "LOOK");
         const Event* hit = nullptr;  // the trigger: an areahit watched for MODE 2 (the hero inside), else any
-        for (const Step& l : Steps(o, "LOOK"))
-            if (const Event* a = AreaHit(evs, l.tgt); a && (!hit || (l.subject == "MODE" && Val(l.value) == 2))) hit = a;
+        for (const Step& l : looks)
+            if (const Event* a = AreaHit(files, file, l.tgt); a && (!hit || (l.subject == "MODE" && Val(l.value) == 2))) hit = a;
+        const Event *jump_to = nullptr, *jump_from = nullptr;  // a jump (a lift): HERO_JMP_SET on the arrival areahit
+        for (const Step& m : moves) {
+            if (m.subject == "HERO_JMP_SET") jump_to = AreaHit(files, file, m.tgt);
+            if (m.subject == "HERO_JMP_GO") jump_from = AreaHit(files, file, m.tgt);
+        }
+        if (!hit) hit = jump_from;  // a lift started by its own object: the jump starts in its areahit
+        for (size_t i = 0; !hit && i < looks.size(); i++)  // else whatever is watched, if it has a place
+            if (const Event* a = Named(files, file, looks[i].tgt, nullptr); a && Position(*a)) hit = a;
         auto door = hit ? Position(*hit) : std::nullopt;
         if (!door) continue;
         Entry en;
         en.door = *door;
-        Spot3 hero = *door;
+        Spot3 hero = *door, delta{};
         bool moved = false;
         for (const Step& m : moves) {
-            if (m.tgt == "HERO") {
-                if (m.subject == "POSITION_X") hero.x = Val(m.value), moved = true;
-                if (m.subject == "POSITION_Y") hero.y = Val(m.value), moved = true;
-                if (m.subject == "POSITION_Z") hero.z = Val(m.value), moved = true;
-                if (m.subject == "ROTATION_Y") en.degrees = Val(m.value);
-            } else if (m.subject == "HERO_JMP_SET") {  // the hero jumps from the trigger to this areahit
-                if (const Event* a = AreaHit(evs, m.tgt))
-                    if (auto p = Position(*a)) en.at = *p, en.how = ", jumping to " + Str(*a, "NAME");
-            }
+            if (m.tgt != "HERO") continue;
+            bool rel = m.flag & 32;  // added to where the hero stands (plant from hon_hon)
+            float* c = m.subject == "POSITION_X" ? (rel ? &delta.x : &hero.x)
+                       : m.subject == "POSITION_Y" ? (rel ? &delta.y : &hero.y)
+                       : m.subject == "POSITION_Z" ? (rel ? &delta.z : &hero.z)
+                                                   : nullptr;
+            if (c) *c = Val(m.value), moved = true, en.relative |= rel;
+            if (m.subject == "ROTATION_Y" && !rel) en.degrees = Val(m.value);
         }
-        if (moved) en.at = hero, en.moved = true, en.how = ", moved there by the doorway";
+        if (moved && en.relative) {
+            en.at = Spot3{door->x + delta.x, door->y + delta.y, door->z + delta.z};
+            en.how = ", moved on by the doorway";
+        } else if (moved) {
+            en.at = hero, en.exact = true, en.how = ", moved there by the doorway";
+        } else if (jump_to) {
+            if (auto p = Position(*jump_to)) en.at = *p, en.how = ", jumping to " + Str(*jump_to, "NAME");
+        }
         return en;
     }
     return std::nullopt;
@@ -292,16 +324,15 @@ std::optional<Start> FindStart(const std::string& area) {
     const std::string want = "area/" + area;
     for (const std::string& other : AreaNames()) {
         if (other == area) continue;
-        for (auto& [name, evs] : AreaEvents(other)) {
-            for (const Event& e : evs)
+        Files files = AreaEvents(other);
+        for (size_t f = 0; f < files.size() && !door; f++)
+            for (const Event& e : files[f].second)
                 if (Str(e, "TYPE") == "EV_TYPE_LOAD" && Str(e, "NAME_ID") == "AREA" && Str(e, "LOAD_FILENAME") == want &&
-                    (entry = EntryOf(evs, Str(e, "NAME")))) {
+                    (entry = EntryOf(files, f, Str(e, "NAME")))) {
                     door = entry->door;
-                    s.how = "the doorway from " + name + entry->how;
+                    s.how = "the doorway from " + files[f].first + entry->how;
                     break;
                 }
-            if (door) break;
-        }
         if (door) break;
     }
     // the hero's forward is (-sin, 0, cos) of the turn (0x18C130)
@@ -312,7 +343,18 @@ std::optional<Start> FindStart(const std::string& area) {
     };
     if (entry && entry->at) {  // where the game itself puts the hero
         s.at = *entry->at;
-        if (!entry->moved) s.at.y += kLift;  // a jump lands on an areahit, whose position is about floor level
+        if (!entry->exact) s.at.y += kLift;  // an areahit's position is about floor level
+        if (entry->relative && !walk.empty()) {  // moved on from somewhere in the doorway: onto a floor nearby
+            auto best = std::min_element(walk.begin(), walk.end(), [&](const auto& a, const auto& b) {
+                return Dist2(a.first, s.at) < Dist2(b.first, s.at);
+            });
+            if (float d = std::sqrt(Dist2(best->first, s.at)); d < 300.0f) {
+                char note[96];
+                std::snprintf(note, sizeof note, ", on walk point %s %.0f away", best->second.c_str(), d);
+                s.how += note;
+                s.at = best->first;
+            }
+        }
         if (entry->degrees) {  // degrees, 0 facing +z like the given spot's turn
             s.turn = *entry->degrees * 65536.0f / 360.0f;
         } else if (!walk.empty()) {  // toward the walk points nearby: into the area
@@ -328,6 +370,17 @@ std::optional<Start> FindStart(const std::string& area) {
             face(inner->x - s.at.x, inner->z - s.at.z);
         }
         return s;
+    }
+    auto nearest = [&](const Spot3& p) {
+        float best = 1e30f;
+        for (auto& w : walk) best = std::min(best, Dist2(w.first, p));
+        return std::sqrt(best);
+    };
+    // a doorway that moves nothing and lies far from any floor of this area is a script's placeholder (silo to future:
+    // an areahit at 0, -2970, 0 that a cutscene switches on): the area's own trigger is a better guess
+    if (door && inner && !walk.empty() && nearest(*door) > 1500.0f) {
+        door.reset();
+        inner_how += " (the doorway from the area before is a script's)";
     }
     Spot3 anchor;
     if (door) {
