@@ -12,6 +12,9 @@ void MouseWindow(void* hwnd);
 bool MouseMessage(void* hwnd, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* result);
 void GameMenu();
 extern bool g_frame_rate_60;
+extern uint32_t g_frame_rate;
+extern const wchar_t* const kFrameRates[];
+void MigrateFrameRate();
 extern bool g_mouse_look;
 extern uint32_t g_mouse_sensitivity;
 extern bool g_mouse_invert_y;
@@ -27,8 +30,10 @@ extern std::string g_start_spot;
 namespace {
 
 // a background test run (--test <file>, sdk/runtime/app/test_mode.cpp) sets the game's options from its file: area
-// and spot (src/game/level_select.cpp), skip_intro (on unless 0), infinite_health, completion_100 (off unless 1)
+// and spot (src/game/level_select.cpp), skip_intro (on unless 0), infinite_health, completion_100 (off unless 1),
+// frame_rate (0 30 fps unless 1 60, 2 120 or 3 144)
 void TestInit() {
+    breakdown::MigrateFrameRate();
 #ifdef _WIN32
     if (!app::Testing()) return;
     breakdown::g_skip_intro = app::TestOption("skip_intro") != "0";
@@ -36,6 +41,8 @@ void TestInit() {
     breakdown::g_completion_100 = app::TestOption("completion_100") == "1";
     breakdown::g_start_area = app::TestOption("area");
     breakdown::g_start_spot = app::TestOption("spot");
+    std::string rate = app::TestOption("frame_rate");
+    breakdown::g_frame_rate = rate.size() == 1 && rate[0] >= '0' && rate[0] <= '3' ? uint32_t(rate[0] - '0') : 0;
 #endif
 }
 
@@ -76,6 +83,7 @@ const app::GameInfo app::kGame = {
     .missing = L"Put the game in the assets folder: its disc image (.iso), or default.xbe with its folders beside it.",
     .images = {{"default.xbe", "Breakdown"}},  // breakdown-recomp: exe/DLL name; each recompiled xbe and its exe, for title launches
     .options = {{"frame_rate_60", &breakdown::g_frame_rate_60, nullptr},  // game settings kept in the settings file
+                {"frame_rate", nullptr, &breakdown::g_frame_rate},  // 0 30 fps, 1 60, 2 120, 3 144 (src/game/frame_rate.cpp)
                 {"mouse_look", &breakdown::g_mouse_look, nullptr},
                 {"mouse_sensitivity", nullptr, &breakdown::g_mouse_sensitivity},  // percent, 100 = 0.04 degrees a count
                 {"mouse_invert_y", &breakdown::g_mouse_invert_y, nullptr},
@@ -96,8 +104,8 @@ const app::GameInfo app::kGame = {
     .rumble = nullptr,                    // changes a rumble before it is set
     .profile = &kProfile,                 // breakdown-recomp: the setup screen's check (portable releases)
     // breakdown-recomp: the installer's own extras, then its controls summary (the default bindings)
-    .extras = {{L"60 fps gameplay", L"Off: 30 fps as on the Xbox. On: twice that, at the game's normal speed.",
-                &breakdown::g_frame_rate_60},
+    .extras = {{L"Frame rate", L"Gameplay frames a second, at the game's normal speed. The Xbox runs 30.", nullptr,
+                false, breakdown::kFrameRates, &breakdown::g_frame_rate},
                {L"Mouse look", L"Aim the camera with the mouse. The keyboard and a controller always work too.",
                 &breakdown::g_mouse_look},
                {L"100% game completion",  // one line of detail: the setup's rows are one line apart

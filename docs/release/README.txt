@@ -13,7 +13,7 @@ First start
      - the folder with the extracted game files (default.xbe and the romdata and stream folders).
    A copy beside the folder is found by itself. It is checked on the spot: Breakdown (USA) is the release this
    version supports. Your own image or folder is only read, never changed.
-4. Tick the extras you want (fullscreen, a desktop shortcut, 60 fps gameplay, mouse look, deleting the compiler
+4. Tick the extras you want (fullscreen, a desktop shortcut, the gameplay frame rate, mouse look, deleting the compiler
    afterwards) and press Play.
 5. The Prepare tab copies the game into resources\game and builds the game code for your PC from your copy (about a
    minute; this happens once). Then the Play tab shows your setup and the controls: press Play.
@@ -39,7 +39,7 @@ or 60 Hz, or pick Fullscreen in F1 > Display and a refresh rate marked "even 60 
 Keys
 ----
 F1      settings: display, resolution, refresh rate, V-Sync, frame-rate limit, render scale, texture filtering,
-        anti-aliasing, FPS counter, 60 fps gameplay, mouse look and sensitivity, and every key and mouse button
+        anti-aliasing, FPS counter, gameplay frame rate, mouse look and sensitivity, and every key and mouse button
         (Controls)
 F3      saves a thread dump to the log (for bug reports)
 Controller: any XInput/SDL controller, as on the Xbox. Hold Back and press Start for the settings (A changes,

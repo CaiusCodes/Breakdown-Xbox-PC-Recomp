@@ -1,8 +1,8 @@
 # Planned enhancements (Phase 5)
 
 Status (2026-11-03): **partly done.** Requested by j on 2026-11-01. Original behaviour stays the default. Done:
-render scale 1x/2x/3x, FXAA, true widescreen (progress.md), 60 fps play (progress.md 29, 34). Not started: FSR, MSAA,
-higher frame rates, sharper shadows and glows (below).
+render scale 1x/2x/3x, FXAA, true widescreen (progress.md), 60, 120 and 144 fps play (progress.md 29, 34, 58). Not
+started: FSR, MSAA, sharper shadows and glows (below).
 Work starts after gameplay runs correctly with a controller. Every option should apply **without a restart**
 where the renderer allows it; any that cannot will say so in the menu.
 
@@ -21,11 +21,11 @@ Already in the SDK: `fps_cap`, `vsync`, `aniso`, texture replacement and dumping
 ## Notes
 
 - Breakdown renders 2D at 640x448 inside a 640x480 target and samples render targets as textures (afterimage, glow). Scaling, MSAA and FSR must keep those samples aligned.
-- 60 fps and widescreen are done. The F1 frame-rate limit's 120 and 144 are only caps: the game waits for the
-  emulated 60 Hz vertical blank (1 blank a frame at 60 fps), so it never draws more than 60 frames a second.
-- Higher frame rates (j, 2026-11-03: "is 120fps an option as well?"): the game steps its simulation by RDTSC frame time
-  (progress.md 29), so a faster emulated blank in play (120 Hz, or the display's rate) should keep game speed. Check
-  anything counted per frame or per blank (menus, effects, cutscene waits) as progress.md 34 did for 60 fps.
+- 60 fps and widescreen are done. The F1 frame-rate limit's 120 and 144 are only caps.
+- Higher frame rates (j, 2026-11-03: "is 120fps an option as well?"): done as the game frame rate's 120 and 144 fps
+  (src/game/frame_rate.cpp, progress.md 58). Play paces itself at the end of the frame instead of waiting for the
+  emulated blank, and the frame time's floor of one blank is lowered to one frame. Menus stay at 60. Still to check
+  on Windows: effects and cutscenes counted per frame, if any, which 60 fps did not show (progress.md 34).
 - Sharper shadows: the game's shadow maps are 512x512 render targets; render them at a multiple.
 - Smoother glows: the glow filter works at 256x128 (progress.md 56); a larger glow buffer needs its depth copy and
   composite scaled with it.

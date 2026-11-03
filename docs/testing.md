@@ -83,6 +83,7 @@ Options Breakdown reads (`src/common/game_info.cpp`):
 | `skip_intro 1` | Skip the intro movies (default on; `0` keeps them). |
 | `infinite_health 1` | The hero never dies. |
 | `completion_100 1` | The 100% completion extras. |
+| `frame_rate 2` | Play at 120 fps (0 30, 1 60, 2 120, 3 144; the default is 0). |
 
 ## Level select
 

@@ -551,6 +551,7 @@ HLE_STDCALL(D3D_MakeRequestedSpace, 2) {
 // blank event does. A fixed 16 ms sleep added to the title's own frame time: Breakdown's menus, which call this
 // once a frame, ran at 56 fps instead of 60.
 HLE_STDCALL(D3DDevice_BlockUntilVerticalBlank, 0) {
+    if (d3d::g_blank_wait_hook && d3d::g_blank_wait_hook(R32(ctx.esp))) return 0;
     if (!g_blank_thread) {
         std::this_thread::sleep_for(std::chrono::milliseconds(16));
         return 0;

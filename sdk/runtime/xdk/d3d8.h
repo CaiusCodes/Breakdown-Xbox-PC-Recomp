@@ -11,5 +11,9 @@ std::recursive_mutex& Lock();
 // timeout, or when no blank thread runs)
 uint64_t BlanksDone();
 bool WaitBlankDone(uint64_t seen, uint32_t timeout_ms);
+// breakdown-recomp patch: a title's own wait in place of BlockUntilVerticalBlank, given the call's return address;
+// true when it has waited (a frame rate above the display's paces itself instead of waiting for a blank)
+using BlankWaitHook = bool (*)(uint32_t ret);
+inline BlankWaitHook g_blank_wait_hook = nullptr;
 
 }  // namespace d3d
