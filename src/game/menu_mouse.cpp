@@ -44,6 +44,8 @@
 
 namespace breakdown {
 
+void TitleShown();  // build_tag.cpp: the build number shows on the title and the main menu
+
 namespace {
 
 using Clock = std::chrono::steady_clock;
@@ -166,6 +168,7 @@ void Steer(const Screen& s, int cur, const InputBlock& in) {
 std::atomic<int64_t> g_start_until{0};
 void Title() {
     Stamp();
+    TitleShown();
     if (g_frame_left) g_start_until = NowMs() + 150;
     g_frame_left = 0;
 }
@@ -294,7 +297,13 @@ X86_FUNC(sub_00113610) {
         __imp__sub_##addr(ctx, base);                       \
     }
 
-MENU_IDLE(0011C4C0, kMain, 0x3EA594, kFrontEnd)
+// the main menu also shows the build number (build_tag.cpp)
+X86_EXTERN_FUNC(__imp__sub_0011C4C0);
+X86_FUNC(sub_0011C4C0) {
+    TitleShown();
+    Steer(kMain, int(int8_t(Byte(0x3EA594))), kFrontEnd);
+    __imp__sub_0011C4C0(ctx, base);
+}
 MENU_IDLE(00119BA0, kNewGame, 0x3EA595, kFrontEnd)
 MENU_IDLE(0011C140, kOptions, 0x3EA597, kFrontEnd)
 MENU_IDLE(0011AD70, kGameOptions, 0x3EA598, kFrontEnd)

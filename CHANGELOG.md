@@ -4,6 +4,7 @@ Item numbers refer to docs/progress.md, which has the full detail and the test e
 
 ## Unreleased
 
+- The title screen and main menu show the build number, small and faint in the bottom right corner, so screenshots and bug reports say which build they came from (66).
 - The F1 menu is redesigned and simpler: a panel down the left of the screen in Breakdown's style (black with the icon's red, hexagon page markers, a faint honeycomb), four pages (Display, Graphics, Game, Controls) instead of one long list, each setting a short name and its control, and one line at the bottom that explains the setting under the mouse or selected with a pad. Clearer names (Window mode, Render resolution, Texture filtering, Texture detail, FPS limit, FPS counter, HUD position, Unlock all extras); key bindings listed movement first without pad button names. Segoe UI, sharp at any resolution. Window size is now Resolution; Render resolution offers 1x (original), 1.5x, 2x, 3x and Auto. Aspect ratio 16:9 no longer stretches the picture. LB and RB change the page on a controller. Frame timing in the log is now only in settings.toml.
 
 ## v0.4 (2026-11-03)

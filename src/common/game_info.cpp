@@ -12,6 +12,7 @@ void SaveBindings(void* table);
 void MouseWindow(void* hwnd);
 bool MouseMessage(void* hwnd, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* result);
 void GameMenu(app::MenuTab tab);
+void DrawBuildTag(double fps);
 extern bool g_frame_rate_60;
 extern uint32_t g_frame_rate;
 extern const wchar_t* const kFrameRates[];
@@ -99,7 +100,7 @@ const app::GameInfo app::kGame = {
     .loaded = nullptr,                    // image in memory, before its entry point runs
     .window = breakdown::MouseWindow,     // the game window is up: raw mouse input (src/game/mouse_look.cpp)
     .message = breakdown::MouseMessage,   // window messages first; true takes one
-    .ui = nullptr,                        // ImGui drawing each frame
+    .ui = breakdown::DrawBuildTag,        // ImGui each frame: the build number on the title (src/game/build_tag.cpp)
     .menu = breakdown::GameMenu,          // the F1 menu's game rows (src/game/settings_menu.cpp)
     .pad = breakdown::KeyboardPad,        // keyboard and mouse buttons as pad 1, rebindable (src/common/keyboard_pad.cpp)
     .rumble = nullptr,                    // changes a rumble before it is set
