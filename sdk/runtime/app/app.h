@@ -49,6 +49,18 @@ struct Settings {
 inline constexpr uint32_t kMaxRenderScale = 4;
 // breakdown-recomp patch: the PC settings menu (overlay.cpp) is open: the title gets no pad input
 bool MenuOpen();
+// breakdown-recomp patch: the settings menu's pages; GameInfo::menu adds its rows to each
+enum class MenuTab { Display, Graphics, Game, Controls };
+// the menu's rows, for GameInfo::menu: each page is a table of a name and its control. Row starts a row and leaves the
+// next item at the control column's width (give it a hidden label, "##..."); Hint after the control is its
+// description, shown at the menu's foot while the row is under the mouse or selected with a pad or keys; Heading
+// starts a group; Rows ends the table for a page's own layout and Rows(true) starts it again.
+void Row(const char* label);
+void Hint(const char* text);
+void Heading(const char* text);
+void Rows(bool on);
+// a slider filling the control column with its value written beside it, not under the handle; true when it changed
+bool Slider(const char* id, uint32_t& value, int lo, int hi, const char* format);
 // breakdown-recomp patch: the console's vertical blank on the display's own (vblank.cpp); false: use the timer
 bool WaitDisplayVBlank();
 double DisplayHz();   // measured, 0 before
@@ -177,9 +189,9 @@ struct GameInfo {
     // window thread, each message after ImGui's; true returns result instead of the host's handling
     bool (*message)(void* hwnd, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* result);
     void (*ui)(double fps);        // each frame inside the ImGui frame, UiLock held
-    // breakdown-recomp patch: the game's own sections of the F1 settings menu (ImGui, inside its window); app::Save()
-    // keeps what changed
-    void (*menu)() = nullptr;
+    // breakdown-recomp patch: the game's own rows on each page of the F1 settings menu (ImGui, inside the page's
+    // table, see Row): after the runtime's, on Display after Aspect ratio; app::Save() keeps what changed
+    void (*menu)(MenuTab tab) = nullptr;
     void (*pad)(int port, input::Pad& pad);  // a polled pad before the game gets it
     void (*rumble)(int port, uint16_t& left, uint16_t& right);
     // breakdown-recomp patch: what the setup screen accepts (core/game_import.h); null: no setup screen
