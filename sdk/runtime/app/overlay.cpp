@@ -363,7 +363,7 @@ void DisplayPage(Settings& s) {
     std::vector<std::pair<std::string, Resolution>> res{{"Desktop", {0, 0}}};
     for (auto& m : modes) res.push_back({std::to_string(m.w) + " x " + std::to_string(m.h), m});
     Resolution cur{s.width, s.height};
-    if (RowChoice<Resolution>(s.display_mode == DisplayMode::Windowed ? "Window size" : "Resolution", cur, res,
+    if (RowChoice<Resolution>("Resolution", cur, res,
                               "The size of the window or screen. How sharp the game is drawn is Render resolution, "
                               "under Graphics.")) {
         s.width = cur.w;
@@ -416,15 +416,13 @@ void DisplayPage(Settings& s) {
 }
 
 void GraphicsPage(Settings& s) {
-    std::vector<std::pair<std::string, uint32_t>> scales{{"Auto", 0}};
-    for (uint32_t i = 1; i <= kMaxRenderScale; i++) {
-        char name[48];
-        std::snprintf(name, sizeof(name), "%u x %u%s", 640 * i, 480 * i, i == 1 ? "  (original)" : "");
-        scales.push_back({name, i});
-    }
-    if (RowChoice<uint32_t>("Render resolution", s.render_scale, scales,
-                            "How sharp the game is drawn. Auto matches your screen; higher than your screen also "
-                            "smooths edges.")) {
+    std::vector<std::pair<std::string, float>> scales{
+        {"1x (original)", 1.0f}, {"1.5x", 1.5f}, {"2x", 2.0f}, {"3x", 3.0f}, {"Auto", 0.0f}};
+    char hint[160];
+    float now = RenderScale(480);
+    std::snprintf(hint, sizeof(hint), "How sharp the game is drawn: 1x is the Xbox's 640 x 480, now %.0f x %.0f. Auto "
+                  "matches your screen.", 640 * now, 480 * now);
+    if (RowChoice<float>("Render resolution", s.render_scale, scales, hint)) {
         if (!s.render_scale) s.render_percent = 100;
         Changed();
     }

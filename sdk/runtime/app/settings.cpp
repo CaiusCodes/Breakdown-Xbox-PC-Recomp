@@ -42,7 +42,9 @@ void Load() {
         // sets, to compare them
         for (const char* key : {"render_scale", "anisotropic_filtering", "anti_aliasing", "sharpening", "texture_detail"}) {
             std::string v = TestOption(key);
-            if (!v.empty()) t.insert(key, int64_t(std::strtoll(v.c_str(), nullptr, 10)));
+            if (v.empty()) continue;
+            if (std::string(key) == "render_scale") t.insert(key, std::strtod(v.c_str(), nullptr));  // 1.5 too
+            else t.insert(key, int64_t(std::strtoll(v.c_str(), nullptr, 10)));
         }
     } else {
         try {
@@ -65,7 +67,9 @@ void Load() {
     s.texture_dump_format = std::min(t["texture_dump_format"].value_or(s.texture_dump_format), 1u);
     s.join_ip = t["join_ip"].value_or(s.join_ip);
     // breakdown-recomp patch
-    s.render_scale = std::min(t["render_scale"].value_or(s.render_scale), kMaxRenderScale);
+    // a whole number in older files, 1.5 too since the F1 menu offers it
+    s.render_scale = std::clamp(float(t["render_scale"].value_or(double(s.render_scale))), 0.0f, kMaxRenderScale);
+    if (s.render_scale > 0 && s.render_scale < 1) s.render_scale = 1;
     s.perf_overlay = std::min(t["perf_overlay"].value_or(s.perf_overlay), 2u);
     s.diagnostics_log = t["diagnostics_log"].value_or(s.diagnostics_log);
     s.vblank_sync = std::min(t["vblank_sync"].value_or(s.vblank_sync), 1u);
@@ -97,7 +101,7 @@ toml::table Table() {
                   {"texture_dump_format", int64_t(s.texture_dump_format)},
                   {"join_ip", s.join_ip},
                   // breakdown-recomp patch
-                  {"render_scale", int64_t(s.render_scale)},
+                  {"render_scale", double(s.render_scale)},
                   {"perf_overlay", int64_t(s.perf_overlay)},
                   {"diagnostics_log", s.diagnostics_log},
                   {"vblank_sync", int64_t(s.vblank_sync)},
@@ -194,6 +198,8 @@ Mode CachedOutput() {
 }
 
 float WideView() {
+    // breakdown-recomp patch: 16:9 is the same true widescreen at a fixed shape (bars on a display of another shape)
+    if (Get().aspect_ratio == kAspect169) return (16.0f / 9.0f) / (4.0f / 3.0f);
     if (Get().aspect_ratio != kAspectWide) return 1;
     Mode m = CachedOutput();
     if (!m.width || !m.height) return 1;
@@ -202,9 +208,9 @@ float WideView() {
 }
 
 float RenderScale(uint32_t guest_height) {
-    // breakdown-recomp patch: an integer multiple of the title's own resolution
-    if (uint32_t n = Get().render_scale) return float(std::min(n, kMaxRenderScale));
-    // Auto: as many pixels as the picture gets on screen. Widescreen and the stretched modes show the 4:3 render
+    // breakdown-recomp patch: a multiple of the title's own resolution (1, 1.5, 2, 3 in the menu)
+    if (float n = Get().render_scale; n > 0) return std::min(n, kMaxRenderScale);
+    // Auto: as many pixels as the picture gets on screen. The widescreen modes and Fill show the 4:3 render
     // wider than tall, so the shown width decides (3440x1440 renders 3440x2580 and is shrunk to the height)
     Mode m = CachedOutput();
     float aspect = PictureAspect();
