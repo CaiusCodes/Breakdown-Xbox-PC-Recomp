@@ -163,7 +163,7 @@ struct Look {
 };
 const Look& CurrentLook() {
     auto rgb = [](int r, int g, int b, float a = 1.0f) { return ImVec4(r / 255.0f, g / 255.0f, b / 255.0f, a); };
-    static const Look kHive = {rgb(13, 9, 10, 0.97f), rgb(238, 232, 230), rgb(140, 120, 118),
+    static const Look kHive = {rgb(13, 9, 10), rgb(238, 232, 230), rgb(140, 120, 118),
                                rgb(196, 30, 38),      rgb(236, 74, 60),   rgb(196, 30, 38)};
     return kHive;
 }
