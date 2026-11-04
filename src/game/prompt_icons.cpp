@@ -5,9 +5,12 @@
 //
 // Both menus draw the icons from one 64x32 DXT5 texture each, A in the left half and B in the right (harness,
 // 2026-11-03: romdata/common r_BD00 front end, r_PauseMain pause menu; the texture pack names them by the keys below).
-// The icons are made here at 8 times that size with GDI and handed to the renderer as that texture's replacement
-// (gpu/texturedumper.h Provide), so they are sharp at any resolution; the game's own draws place them.
+// They are drawn in the game's own button look: a glossy disc, green for A and red for B, with the key's symbol or
+// name pale on it, or a small mouse with the bound button lit. They are made here at 8 times the texture's size with
+// GDI and handed to the renderer as its replacement (gpu/texturedumper.h Provide), so they are sharp at any
+// resolution; the game's own draws place them.
 #include <algorithm>
+#include <cmath>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -96,29 +99,37 @@ struct Paint {
     }
 };
 
-// short labels for the cap
-std::wstring Label(const std::string& name) {
+// what a key shows: a symbol where one reads at a glance (Segoe UI Symbol), else a short name
+struct Label {
+    std::wstring text;
+    bool symbol = false;
+};
+
+Label LabelFor(const std::string& name) {
     struct Short {
         const char* name;
-        const wchar_t* label;
+        const wchar_t* text;
+        bool symbol;
     };
     static const Short kShort[] = {
-        {"Backspace", L"Bksp"}, {"Enter", L"Enter"},  {"Escape", L"Esc"},   {"Space", L"Space"}, {"Tab", L"Tab"},
-        {"LShift", L"Shift"},   {"RShift", L"Shift"}, {"LCtrl", L"Ctrl"},   {"RCtrl", L"Ctrl"},  {"LAlt", L"Alt"},
-        {"RAlt", L"Alt"},       {"CapsLock", L"Caps"}, {"PageUp", L"PgUp"}, {"PageDown", L"PgDn"},
-        {"Delete", L"Del"},     {"Insert", L"Ins"},   {"Home", L"Home"},    {"End", L"End"},     {"Pause", L"Pause"},
-        {"Up", L"↑"},      {"Down", L"↓"},  {"Left", L"←"},  {"Right", L"→"},
+        {"Enter", L"⏎", true},    {"Backspace", L"⌫", true}, {"Tab", L"⇥", true},
+        {"LShift", L"⇧", true},   {"RShift", L"⇧", true},    {"Up", L"↑", true},
+        {"Down", L"↓", true},     {"Left", L"←", true},      {"Right", L"→", true},
+        {"Escape", L"Esc", false},     {"Space", L"Spc", false},       {"LCtrl", L"Ctrl", false},
+        {"RCtrl", L"Ctrl", false},     {"LAlt", L"Alt", false},        {"RAlt", L"Alt", false},
+        {"CapsLock", L"Caps", false},  {"PageUp", L"PgUp", false},     {"PageDown", L"PgDn", false},
+        {"Delete", L"Del", false},     {"Insert", L"Ins", false},      {"Pause", L"Pse", false},
     };
     for (const Short& s : kShort)
-        if (name == s.name) return s.label;
-    return std::wstring(name.begin(), name.end());
+        if (name == s.name) return {s.text, s.symbol};
+    return {std::wstring(name.begin(), name.end()), false};
 }
 
-// what one half shows: a key cap with its label, or a mouse with one button lit
+// what one half shows: a key's label, or a mouse with one button lit
 struct Glyph {
     bool mouse = false;
     int button = 0;  // mouse: 1 left, 2 right, 3 middle (and the wheel), 4 and 5 the side buttons
-    std::wstring label;
+    Label label;
 };
 
 Glyph GlyphFor(const std::string& binding) {
@@ -130,84 +141,106 @@ Glyph GlyphFor(const std::string& binding) {
         g.mouse = true;
         g.button = 3;
     } else {
-        g.label = Label(binding);
+        g.label = LabelFor(binding);
     }
     return g;
 }
 
-// one half (x0: its left edge), drawn twice: as coverage (white on black, for the alpha) and in colour
-void Draw(HDC dc, int x0, const Glyph& g, COLORREF accent, bool mask) {
-    const int s = kScale;
-    const COLORREF line = mask ? RGB(255, 255, 255) : RGB(28, 28, 30);
-    const COLORREF face = mask ? RGB(255, 255, 255) : RGB(242, 242, 244);
-    const COLORREF side = mask ? RGB(255, 255, 255) : RGB(176, 178, 184);
-    if (!g.mouse) {
-        // a key cap: dark outline, a grey lower edge and a light top face with the label
-        int l = x0 + 3 * s, t = 5 * s, r = x0 + 29 * s, b = 28 * s, rad = 6 * s;
-        {
-            Paint p(dc, side, line, s);
-            RoundRect(dc, l, t, r, b, rad, rad);
+struct Rgb {
+    float r, g, b;
+};
+
+// the game's button look (its A and B icons): a glossy disc in the button's colour with a darker rim, light from the
+// top left and a soft shine across the top, the letter pale on it. cx, cy, rad in canvas pixels.
+void Disc(Canvas& colour, Canvas& mask, int cx, int cy, int rad, Rgb base) {
+    const float r = float(rad);
+    for (int y = cy - rad - 2; y <= cy + rad + 2; y++)
+        for (int x = cx - rad - 2; x <= cx + rad + 2; x++) {
+            if (x < 0 || y < 0 || x >= kW || y >= kH) continue;
+            float dx = (x + 0.5f - cx) / r, dy = (y + 0.5f - cy) / r, d = std::sqrt(dx * dx + dy * dy);
+            float cover = std::clamp((1.0f - d) * r + 0.5f, 0.0f, 1.0f);
+            if (cover <= 0) continue;
+            // body: lighter toward the top left, darker toward the bottom right and at the rim
+            float light = 1.0f + 0.35f * (-dx * 0.6f - dy * 0.8f);
+            float rim = d > 0.86f ? 0.62f : (d > 0.80f ? 0.62f + (0.86f - d) / 0.06f * 0.38f : 1.0f);
+            float k = light * rim;
+            float cr = base.r * k, cg = base.g * k, cb = base.b * k;
+            // shine: a soft ellipse over the upper half
+            float sx = dx / 0.72f, sy = (dy + 0.38f) / 0.42f, sd = sx * sx + sy * sy;
+            if (sd < 1.0f && d < 0.84f) {
+                float w = 0.45f * (1.0f - sd) * std::clamp((-dy + 0.05f) * 2.0f, 0.0f, 1.0f);
+                cr += (255 - cr) * w, cg += (255 - cg) * w, cb += (255 - cb) * w;
+            }
+            auto c8 = [](float v) { return uint32_t(std::clamp(v, 0.0f, 255.0f)); };
+            colour.px[size_t(y) * kW + x] = c8(cb) | c8(cg) << 8 | c8(cr) << 16;
+            uint32_t m = uint32_t(cover * 255.0f + 0.5f);
+            mask.px[size_t(y) * kW + x] = m | m << 8 | m << 16;
         }
-        {
-            Paint p(dc, face, face, 0);
-            RoundRect(dc, l + s, t + s, r - s, b - 4 * s, rad - s, rad - s);
-        }
-        if (mask) return;
-        // the label as large as fits the face
-        int maxw = r - l - 5 * s, maxh = b - t - 9 * s;
-        HFONT font = nullptr;
-        for (int h = maxh; h >= 3 * s; h -= s / 2) {
-            if (font) DeleteObject(font);
-            font = CreateFontW(-h, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
-                               ANTIALIASED_QUALITY, DEFAULT_PITCH, L"Segoe UI");
-            HGDIOBJ old = SelectObject(dc, font);
-            SIZE size{};
-            GetTextExtentPoint32W(dc, g.label.c_str(), int(g.label.size()), &size);
-            SelectObject(dc, old);
-            if (size.cx <= maxw) break;
-        }
+}
+
+// text centred on (cx, cy), as large as fits w x h, pale with a dark edge below like the game's embossed letters
+void Text(HDC dc, int cx, int cy, int w, int h, const Label& label) {
+    const wchar_t* face = label.symbol ? L"Segoe UI Symbol" : L"Segoe UI";
+    HFONT font = nullptr;
+    SIZE size{};
+    for (int fh = h; fh >= h / 4; fh -= std::max(1, h / 24)) {
+        if (font) DeleteObject(font);
+        font = CreateFontW(-fh, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
+                           ANTIALIASED_QUALITY, DEFAULT_PITCH, face);
         HGDIOBJ old = SelectObject(dc, font);
-        SetTextColor(dc, RGB(24, 24, 28));
-        RECT tr{l + s, t + s, r - s, b - 4 * s};
-        DrawTextW(dc, g.label.c_str(), int(g.label.size()), &tr, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+        GetTextExtentPoint32W(dc, label.text.c_str(), int(label.text.size()), &size);
         SelectObject(dc, old);
-        DeleteObject(font);
-        return;
+        if (size.cx <= w) break;
     }
-    // a mouse: a rounded body, the buttons' split, the lit button in the prompt's colour
-    int l = x0 + 8 * s, t = 3 * s, r = x0 + 24 * s, b = 29 * s, mid = (l + r) / 2, split = 13 * s;
+    HGDIOBJ old = SelectObject(dc, font);
+    const int off = std::max(2, h / 14);
+    RECT r{cx - w, cy - h, cx + w, cy + h};
+    UINT flags = DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX;
+    RECT shadow = r;
+    OffsetRect(&shadow, off / 2, off);
+    SetTextColor(dc, RGB(40, 40, 40));
+    DrawTextW(dc, label.text.c_str(), int(label.text.size()), &shadow, flags);
+    SetTextColor(dc, RGB(244, 248, 240));
+    DrawTextW(dc, label.text.c_str(), int(label.text.size()), &r, flags);
+    SelectObject(dc, old);
+    DeleteObject(font);
+}
+
+// a small pale mouse on the disc, the bound button in the disc's own colour, darker
+void Mouse(HDC dc, int cx, int cy, int s, int button, Rgb base) {
+    const COLORREF pale = RGB(244, 248, 240), edge = RGB(40, 40, 40);
+    const COLORREF lit = RGB(int(base.r * 0.55f), int(base.g * 0.55f), int(base.b * 0.55f));
+    int l = cx - 6 * s, t = cy - 9 * s, r = cx + 6 * s, b = cy + 9 * s, split = cy - 2 * s;
     {
-        Paint p(dc, face, line, s);
-        RoundRect(dc, l, t, r, b, 14 * s, 16 * s);
+        Paint p(dc, pale, edge, s);
+        RoundRect(dc, l, t, r, b, 11 * s, 12 * s);
     }
-    if (mask) return;
-    auto lit = [&](int bl, int bt, int br, int bb) {
-        HRGN body = CreateRoundRectRgn(l + s, t + s, r - s + 1, b - s + 1, 12 * s, 14 * s);
+    auto fill = [&](int bl, int bt, int br, int bb) {
+        HRGN body = CreateRoundRectRgn(l + s, t + s, r - s + 1, b - s + 1, 10 * s, 11 * s);
         HRGN part = CreateRectRgn(bl, bt, br, bb);
         CombineRgn(part, part, body, RGN_AND);
-        HBRUSH br_ = CreateSolidBrush(accent);
-        FillRgn(dc, part, br_);
-        DeleteObject(br_);
+        HBRUSH brush = CreateSolidBrush(lit);
+        FillRgn(dc, part, brush);
+        DeleteObject(brush);
         DeleteObject(part);
         DeleteObject(body);
     };
-    if (g.button == 1) lit(l, t, mid, split);
-    if (g.button == 2) lit(mid, t, r, split);
+    if (button == 1) fill(l, t, cx, split);
+    if (button == 2) fill(cx, t, r, split);
     {
-        Paint p(dc, face, line, s);
+        Paint p(dc, pale, edge, s);
         MoveToEx(dc, l, split, nullptr);
         LineTo(dc, r, split);
-        MoveToEx(dc, mid, t, nullptr);
-        LineTo(dc, mid, split);
+        MoveToEx(dc, cx, t, nullptr);
+        LineTo(dc, cx, split);
     }
-    // the wheel (middle button) or a side button
-    if (g.button == 3) {
-        Paint p(dc, accent, line, s / 2);
-        RoundRect(dc, mid - 2 * s, 6 * s, mid + 2 * s, 11 * s, 3 * s, 3 * s);
-    } else if (g.button == 4 || g.button == 5) {
-        Paint p(dc, accent, line, s / 2);
-        int y = g.button == 4 ? 18 * s : 14 * s;
-        RoundRect(dc, l - s, y, l + 2 * s, y + 4 * s, 2 * s, 2 * s);
+    if (button == 3) {
+        Paint p(dc, lit, edge, std::max(1, s / 2));
+        RoundRect(dc, cx - 2 * s, t + 2 * s, cx + 2 * s, t + 7 * s, 3 * s, 3 * s);
+    } else if (button == 4 || button == 5) {
+        Paint p(dc, lit, edge, std::max(1, s / 2));
+        int y = button == 4 ? cy + 1 * s : cy - 3 * s;  // side buttons: back lower, forward higher
+        RoundRect(dc, l - 2 * s, y, l + 2 * s, y + 4 * s, 2 * s, 2 * s);
     }
 }
 
@@ -216,12 +249,20 @@ bool Make(const Glyph& a, const Glyph& b, gpu::texturedumper::Image& out) {
     Canvas mask, colour;
     if (!mask.ok() || !colour.ok()) return false;
     mask.Clear(RGB(0, 0, 0));
-    colour.Clear(RGB(28, 28, 30));  // the outline's colour, so the soft edges do not darken
-    const COLORREF green = RGB(124, 194, 66), red = RGB(214, 64, 56);  // the Xbox A and B colours
-    Draw(mask.dc, 0, a, green, true);
-    Draw(mask.dc, 32 * kScale, b, red, true);
-    Draw(colour.dc, 0, a, green, false);
-    Draw(colour.dc, 32 * kScale, b, red, false);
+    colour.Clear(RGB(40, 40, 40));
+    GdiFlush();  // the discs are written straight into the bitmaps
+    // the console icons' colours, sampled from the texture
+    const Rgb green{112, 178, 70}, red{196, 52, 52};
+    const int s = kScale, rad = 27 * s / 2;
+    const Glyph* glyphs[2] = {&a, &b};
+    const Rgb bases[2] = {green, red};
+    for (int i = 0; i < 2; i++) {
+        int cx = (16 + 32 * i) * s, cy = 16 * s;
+        Disc(colour, mask, cx, cy, rad, bases[i]);
+        GdiFlush();
+        if (glyphs[i]->mouse) Mouse(colour.dc, cx, cy, s, glyphs[i]->button, bases[i]);
+        else Text(colour.dc, cx, cy, 19 * s, glyphs[i]->label.symbol ? 15 * s : 13 * s, glyphs[i]->label);
+    }
     GdiFlush();
     out = {};
     out.format = DXGI_FORMAT_B8G8R8A8_UNORM;
@@ -239,7 +280,7 @@ bool Make(const Glyph& a, const Glyph& b, gpu::texturedumper::Image& out) {
                 for (int dx = 0; dx < kOut; dx++) {
                     size_t i = size_t(y * kOut + dy) * kW + x * kOut + dx;
                     uint32_t c = colour.px[i], m = mask.px[i];
-                    sum[0] += c & 0xFF, sum[1] += c >> 8 & 0xFF, sum[2] += c >> 16 & 0xFF, sum[3] += m >> 16 & 0xFF;
+                    sum[0] += c & 0xFF, sum[1] += c >> 8 & 0xFF, sum[2] += c >> 16 & 0xFF, sum[3] += m & 0xFF;
                 }
             uint8_t* p = &level.px[(size_t(y) * w + x) * 4];
             for (int k = 0; k < 4; k++) p[k] = uint8_t(sum[k] / (kOut * kOut));
