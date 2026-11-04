@@ -42,18 +42,18 @@ struct ControlInfo {
     const char* label;  // F1 menu, the game's action for Buttons type A
 };
 constexpr ControlInfo kInfo[kControls] = {
-    {"a", "Lock-on (A)"},
-    {"b", "Cancel (B)"},
-    {"x", "Access (X)"},
-    {"y", "Change weapon (Y)"},
-    {"black", "Jump (Black)"},
-    {"white", "Grenade (White)"},
-    {"left_trigger", "Attack 2 (left trigger)"},
-    {"right_trigger", "Attack 1 (right trigger)"},
-    {"start", "Pause (Start)"},
+    {"a", "Lock on"},
+    {"b", "Cancel"},
+    {"x", "Access"},
+    {"y", "Change weapon"},
+    {"black", "Jump"},
+    {"white", "Grenade"},
+    {"left_trigger", "Attack 2"},
+    {"right_trigger", "Attack 1"},
+    {"start", "Pause"},
     {"back", "Back"},
-    {"left_thumb", "Guard (left stick click)"},
-    {"right_thumb", "Crouch (right stick click)"},
+    {"left_thumb", "Guard"},
+    {"right_thumb", "Crouch"},
     {"dpad_up", "D-pad up"},
     {"dpad_down", "D-pad down"},
     {"dpad_left", "D-pad left"},
@@ -67,6 +67,10 @@ constexpr ControlInfo kInfo[kControls] = {
     {"look_left", "Look left"},
     {"look_right", "Look right"},
 };
+// the F1 list's order: moving first, then fighting, then the rest
+constexpr Control kMenuOrder[kControls] = {
+    kMoveUp, kMoveDown, kMoveLeft, kMoveRight, kLookUp, kLookDown, kLookLeft, kLookRight,
+    kRT, kLT, kL3, kBlack, kR3, kA, kX, kY, kWhite, kB, kStart, kBack, kDUp, kDDown, kDLeft, kDRight};
 
 constexpr int kSlots = 2;
 
@@ -324,18 +328,15 @@ void BindingsMenu() {
         }
         if (listen_control >= 0 && ImGui::GetTime() - listen_start > 5) listen_control = -1;
     }
-    app::Heading("Keys and mouse buttons");
+    app::Heading("Keys and mouse");
     app::Rows(false);
-    constexpr const char* kHint = "Click, then press a key or mouse button or turn the wheel; right-click clears it. "
-                                  "Actions are named for the game's Buttons type A.";
+    constexpr const char* kHint = "Click, then press a key or mouse button or turn the wheel. Right-click clears it.";
     if (ImGui::BeginTable("##bindings", 3, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg)) {
         ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthStretch, 2.0f);
         ImGui::TableSetupColumn("Key", ImGuiTableColumnFlags_WidthStretch, 1.0f);
-        ImGui::TableSetupColumn("Alternative", ImGuiTableColumnFlags_WidthStretch, 1.0f);
-        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        ImGui::TableHeadersRow();
-        ImGui::PopStyleColor();
-        for (int c = 0; c < kControls; c++) {
+        ImGui::TableSetupColumn("Second key", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+        for (int row = 0; row < kControls; row++) {
+            const int c = kMenuOrder[row];
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
             ImGui::AlignTextToFramePadding();
@@ -365,7 +366,7 @@ void BindingsMenu() {
         ImGui::EndTable();
     }
     ImGui::Spacing();
-    if (ImGui::Button("Reset keys and mouse buttons")) {
+    if (ImGui::Button("Reset keys")) {
         ResetBindings();
         listen_control = -1;
         app::Save();

@@ -188,8 +188,8 @@ struct GameInfo {
     // window thread, each message after ImGui's; true returns result instead of the host's handling
     bool (*message)(void* hwnd, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t* result);
     void (*ui)(double fps);        // each frame inside the ImGui frame, UiLock held
-    // breakdown-recomp patch: the game's own rows on each page of the F1 settings menu, after the runtime's (ImGui,
-    // inside the page's table, see Row); app::Save() keeps what changed
+    // breakdown-recomp patch: the game's own rows on each page of the F1 settings menu (ImGui, inside the page's
+    // table, see Row): after the runtime's, on Display after Aspect ratio; app::Save() keeps what changed
     void (*menu)(MenuTab tab) = nullptr;
     void (*pad)(int port, input::Pad& pad);  // a polled pad before the game gets it
     void (*rumble)(int port, uint16_t& left, uint16_t& right);

@@ -352,11 +352,11 @@ void FeedControllers(const input::MenuPad& m) {
 }
 
 void DisplayPage(Settings& s) {
-    if (RowChoice<DisplayMode>("Display mode", s.display_mode,
+    if (RowChoice<DisplayMode>("Window mode", s.display_mode,
                                {{"Fullscreen", DisplayMode::Fullscreen},
                                 {"Borderless", DisplayMode::Borderless},
                                 {"Windowed", DisplayMode::Windowed}},
-                               "Fullscreen switches the display's mode; Borderless covers the screen with a window."))
+                               "Fullscreen switches the display's mode. Borderless is a window covering the screen."))
         Changed(true);
     static std::vector<Resolution> modes;
     if (ImGui::IsWindowAppearing() || modes.empty()) modes = Resolutions();
@@ -364,7 +364,8 @@ void DisplayPage(Settings& s) {
     for (auto& m : modes) res.push_back({std::to_string(m.w) + " x " + std::to_string(m.h), m});
     Resolution cur{s.width, s.height};
     if (RowChoice<Resolution>(s.display_mode == DisplayMode::Windowed ? "Window size" : "Resolution", cur, res,
-                              "The output size. The game's own picture size is Render scale, under Graphics.")) {
+                              "The size of the window or screen. How sharp the game is drawn is Render resolution, "
+                              "under Graphics.")) {
         s.width = cur.w;
         s.height = cur.h;
         Changed(true);
@@ -389,62 +390,59 @@ void DisplayPage(Settings& s) {
             rates_for = key;
         }
         std::vector<std::pair<std::string, uint32_t>> hz{{"Desktop", 0}};
-        for (uint32_t r : rates) hz.push_back({std::to_string(r) + " Hz" + (EvenFor60(r) ? "  (even)" : ""), r});
-        std::string hint = std::string("Rates marked even show every 60 fps frame for the same time.") + pacing;
+        for (uint32_t r : rates) hz.push_back({std::to_string(r) + " Hz" + (EvenFor60(r) ? "  (smooth 60)" : ""), r});
+        std::string hint = std::string("Rates marked smooth 60 show every 60 fps frame for the same time.") + pacing;
         if (RowChoice<uint32_t>("Refresh rate", s.refresh_hz, hz, hint.c_str())) Changed(true);
     }
     // breakdown-recomp patch: Breakdown draws 4:3 whatever the console reports: Widescreen widens its camera
-    // (src/game/widescreen.cpp), the stretched shapes stretch the 4:3 picture
+    // (src/game/widescreen.cpp), Stretch stretches the 4:3 picture
     if (RowChoice<uint32_t>("Aspect ratio", s.aspect_ratio,
-                            {{"Widescreen", kAspectWide},
-                             {"4:3 (original)", kAspect43},
+                            {{"Fit screen", kAspectWide},
                              {"16:9", kAspect169},
-                             {"Stretch to fill", kAspectFill}},
-                            "Widescreen shows more of the scene at the sides in your screen's shape, up to 32:9; 16:9 "
-                            "does the same at 16:9, with bars on other shapes. The HUD, menus and movies stay 4:3."))
+                             {"4:3 (original)", kAspect43},
+                             {"Stretch", kAspectFill}},
+                            "Fit screen shows more of the scene at the sides, in your screen's shape up to 32:9. 16:9 "
+                            "does the same at 16:9. Menus and movies stay 4:3."))
+        Changed();
+    if (kGame.menu) kGame.menu(MenuTab::Display);  // breakdown-recomp patch: the game's rows (HUD, frame rate)
+    if (RowChoice<uint32_t>("FPS limit", s.fps_cap,
+                            {{"Off", 0}, {"Match display", kFpsCapRefresh}, {"30", 30}, {"60", 60}, {"120", 120},
+                             {"144", 144}},
+                            "A cap only: the game keeps its normal speed at any frame rate. A higher Frame rate "
+                            "lifts it."))
         Changed();
     std::string vsync = std::string("Frames wait for the display, so the picture never tears.") + pacing;
     if (RowCheck("V-Sync", s.vsync, vsync.c_str())) Changed();
-    if (RowChoice<uint32_t>("Frame-rate limit", s.fps_cap,
-                            {{"Off", 0}, {"Display refresh rate", kFpsCapRefresh}, {"30", 30}, {"60", 60},
-                             {"120", 120}, {"144", 144}},
-                            "Only a cap: the game keeps its own speed at any frame rate, and a game frame rate above "
-                            "the limit lifts it."))
-        Changed();
 }
 
 void GraphicsPage(Settings& s) {
     std::vector<std::pair<std::string, uint32_t>> scales{{"Auto", 0}};
     for (uint32_t i = 1; i <= kMaxRenderScale; i++) {
         char name[48];
-        std::snprintf(name, sizeof(name), "%ux  (%u x %u)", i, 640 * i, 480 * i);
+        std::snprintf(name, sizeof(name), "%u x %u%s", 640 * i, 480 * i, i == 1 ? "  (original)" : "");
         scales.push_back({name, i});
     }
-    if (RowChoice<uint32_t>("Render scale", s.render_scale, scales,
-                            "The size the game is drawn at. Auto follows the output resolution; above it, edges are "
-                            "smoothed too (supersampling).")) {
+    if (RowChoice<uint32_t>("Render resolution", s.render_scale, scales,
+                            "How sharp the game is drawn. Auto matches your screen; higher than your screen also "
+                            "smooths edges.")) {
         if (!s.render_scale) s.render_percent = 100;
         Changed();
     }
-    if (RowChoice<uint32_t>("Anisotropic filtering", s.aniso,
-                            {{"Game default", 0}, {"2x", 2}, {"4x", 4}, {"8x", 8}, {"16x", 16}},
-                            "Keeps floors and walls sharp at a slant."))
-        Changed();
     if (RowChoice<uint32_t>("Anti-aliasing", s.anti_aliasing, {{"Off", 0}, {"FXAA", 1}, {"SMAA", 2}},
-                            "Smooths jagged edges on the finished picture. SMAA is sharper than FXAA."))
+                            "Smooths jagged edges. SMAA is sharper than FXAA."))
+        Changed();
+    if (RowChoice<uint32_t>("Texture filtering", s.aniso,
+                            {{"Original", 0}, {"2x", 2}, {"4x", 4}, {"8x", 8}, {"16x", 16}},
+                            "Anisotropic filtering: keeps floors and walls sharp at an angle."))
+        Changed();
+    if (RowSlider("Texture detail", s.texture_detail, 0, 15, s.texture_detail ? "+%d" : "Original",
+                  "Sharper textures in the distance. High values can shimmer while moving; texture filtering helps."))
         Changed();
     if (RowSlider("Sharpening", s.sharpen, 0, 20, s.sharpen ? "%d" : "Off",
-                  "AMD's contrast-adaptive sharpening (RCAS) on the finished picture."))
+                  "Sharpens the finished picture (AMD contrast-adaptive sharpening)."))
         Changed();
-    if (RowSlider("Texture sharpness", s.texture_detail, 0, 15, s.texture_detail ? "+%d" : "Game default",
-                  "Uses sharper texture levels at a distance (a mip bias up to -1.5). High values can shimmer while "
-                  "moving; anisotropic filtering helps."))
-        Changed();
-    Heading("Performance");
-    if (RowChoice<uint32_t>("Performance overlay", s.perf_overlay, {{"Off", 0}, {"FPS", 1}, {"FPS and timing", 2}},
-                            "Shown in the top left corner. F2 turns the FPS counter on and off."))
-        Changed();
-    if (RowCheck("Frame timing in the log", s.diagnostics_log, "Writes frame timing to the log every 10 seconds."))
+    if (RowChoice<uint32_t>("FPS counter", s.perf_overlay, {{"Off", 0}, {"On", 1}, {"Detailed", 2}},
+                            "Top left corner. F2 turns it on and off. Detailed adds frame times, CPU and memory."))
         Changed();
 }
 
@@ -532,7 +530,7 @@ void Menu() {
                 MenuTab page = MenuTab(i);
                 if (page == MenuTab::Display) DisplayPage(s);
                 if (page == MenuTab::Graphics) GraphicsPage(s);
-                if (kGame.menu) kGame.menu(page);  // breakdown-recomp patch: the game's rows
+                if (kGame.menu && page != MenuTab::Display) kGame.menu(page);  // the game's rows (Display: inside)
                 Rows(false);
                 ImGui::EndChild();
                 ImGui::EndTabItem();

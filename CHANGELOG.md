@@ -4,7 +4,7 @@ Item numbers refer to docs/progress.md, which has the full detail and the test e
 
 ## Unreleased
 
-- The F1 menu is simpler and plainer: four pages (Display, Graphics, Game, Controls) instead of one long list, each setting a name and its control in two columns, and one line at the bottom that explains the setting under the mouse or selected with a pad. Segoe UI instead of the bitmap font, sharp at any resolution; one red accent on near black. LB and RB change the page on a controller.
+- The F1 menu is simpler and plainer: four pages (Display, Graphics, Game, Controls) instead of one long list, each setting a short name and its control, and one line at the bottom that explains the setting under the mouse or selected with a pad. Clearer names (Window mode, Render resolution, Texture filtering, Texture detail, FPS limit, FPS counter, HUD position, Unlock all extras); key bindings listed movement first without pad button names. Segoe UI, sharp at any resolution; one red accent on near black. LB and RB change the page on a controller. Frame timing in the log is now only in settings.toml.
 
 ## v0.4 (2026-11-03)
 

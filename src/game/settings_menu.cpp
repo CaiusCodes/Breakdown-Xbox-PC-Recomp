@@ -54,48 +54,48 @@ void GameMenu(app::MenuTab tab) {
 #ifdef _WIN32
     switch (tab) {
     case app::MenuTab::Display: {
+        uint32_t hud = g_hud_edges ? 0 : 1;
+        const char* places[] = {"Screen edges", "Centered (4:3)"};
+        if (Combo("HUD position", hud, places, 2,
+                  "With a wide aspect ratio: the health bar and gauges at the screen's edges, or in the 4:3 middle as "
+                  "on the Xbox.")) {
+            g_hud_edges = hud == 0;
+            app::Save();
+        }
         const char* rates[] = {"30 fps (original)", "60 fps", "120 fps", "144 fps"};
-        if (Combo("Game frame rate", g_frame_rate, rates, 4,
-                  "The Xbox runs the game at 30 fps. It times every frame, so faster rates play at the same speed, "
-                  "only smoother. 120 and 144 need a display that fast; menus stay at 60.")) {
+        if (Combo("Frame rate", g_frame_rate, rates, 4,
+                  "The game runs at its normal speed at any of these, only smoother. 120 and 144 need a display that "
+                  "fast. Menus stay at 60.")) {
             ApplyFrameRate();
             app::Save();
         }
-        if (Check("HUD at the screen edges", g_hud_edges,
-                  "In widescreen the health bar and gauges sit at the sides of the display. Off keeps the whole HUD "
-                  "in the 4:3 picture in the middle."))
-            app::Save();
         break;
     }
     case app::MenuTab::Game: {
         const char* languages[] = {"English (US)", "English (UK)", "Deutsch", "Fran\xc3\xa7" "ais",
                                    "Espa\xc3\xb1" "ol", "Italiano"};
         if (Combo("Language", g_language, languages, 6,
-                  "Subtitles and menu text, from the next start. The voices stay English, as do menu titles drawn "
-                  "as pictures."))
+                  "Subtitles and menu text, from the next start. Voices stay English."))
             app::Save();
-        if (Check("Skip the intro videos", g_skip_intro,
-                  "From the next start: straight to the title screen, without the logos or the opening movie."))
+        if (Check("Skip intro", g_skip_intro, "From the next start: straight to the title screen, no logos or "
+                                               "opening movie."))
             app::Save();
-        if (Check("100% game completion", g_completion_100,
-                  "Extras opens as after finishing the story: every gallery picture, sound room track and the bonus. "
-                  "Your saves are not changed."))
+        if (Check("Unlock all extras", g_completion_100,
+                  "Every gallery picture, sound room track and the bonus movie, as after finishing the story. Your "
+                  "saves are not changed."))
             app::Save();
         app::Heading("Cheats");
-        if (Check("Infinite health", g_infinite_health,
-                  "Hits never lower your health. Healing and the enemies work as usual. Takes effect at once."))
+        if (Check("Infinite health", g_infinite_health, "Hits never lower your health. Takes effect at once."))
             app::Save();
         break;
     }
     case app::MenuTab::Controls: {
         bool changed = Check("Mouse look", g_mouse_look,
-                             "The mouse turns the view through the game's right stick, finer than a pad allows. The "
-                             "cursor is held while the game is in front.");
-        app::Row("Mouse sensitivity");
+                             "Turn the view with the mouse. The cursor is held in the window while you play.");
+        app::Row("Sensitivity");
         changed |= app::Slider("##sens", g_mouse_sensitivity, 10, 400, "%d%%");
         app::Hint("How far the view turns for a move of the mouse.");
-        changed |= Check("Invert mouse Y", g_mouse_invert_y,
-                         "Mouse forward looks down. Up and down move in the game's own steps.");
+        changed |= Check("Invert Y", g_mouse_invert_y, "Mouse forward looks down.");
         if (changed) app::Save();
         BindingsMenu();
         break;
