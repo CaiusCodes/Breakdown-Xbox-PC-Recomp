@@ -62,6 +62,8 @@ void Heading(const char* text);
 void Rows(bool on);
 // a slider filling the control column with its value written beside it, not under the handle; true when it changed
 bool Slider(const char* id, uint32_t& value, int lo, int hi, const char* format);
+// an on/off switch in place of a tick box; true when it was flipped
+bool Toggle(const char* id, bool& value);
 // breakdown-recomp patch: the console's vertical blank on the display's own (vblank.cpp); false: use the timer
 bool WaitDisplayVBlank();
 double DisplayHz();   // measured, 0 before
