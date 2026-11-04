@@ -256,9 +256,17 @@ int Check(HDC dc, int id, int x, int y, int right, bool on, const std::wstring& 
 }
 
 // a choice: its label and a line under it, and a button with the chosen name that steps to the next on a click
-int Choice(HDC dc, int id, int x, int y, int right, const std::wstring& label, const std::wstring& name,
-           const std::wstring& detail, bool enabled) {
+// the button is as wide as its longest name, so none is cut ("30 fps (as on the Xbox)" was, at 118 px)
+int Choice(HDC dc, int id, int x, int y, int right, const std::wstring& label, const wchar_t* const* names,
+           const std::wstring& name, const std::wstring& detail, bool enabled) {
     int bw = S(118);
+    HGDIOBJ old = SelectObject(dc, g->fonts.body);
+    for (const wchar_t* const* n = names; n && *n; n++) {
+        SIZE sz{};
+        if (GetTextExtentPoint32W(dc, *n, int(wcslen(*n)), &sz)) bw = std::max(bw, int(sz.cx) + S(32));
+    }
+    SelectObject(dc, old);
+    bw = std::min(bw, (right - x) / 2);
     RECT b{right - bw, y - S(2), right, y + S(22)};
     Box(dc, b, enabled && g->hover == id ? kButtonHover : kButton, kButtonLine);
     RECT t = b;
@@ -285,7 +293,7 @@ void GameExtra(HDC dc, size_t i, int x, int y, int right, bool can) {
     const wchar_t* detail = e.detail ? e.detail : L"";
     if (e.choices) {
         uint32_t v = g->game_extras[i] < ChoiceCount(e) ? g->game_extras[i] : 0;
-        Choice(dc, int(kExtraGame + int(i)), x, y, right, e.label, e.choices[v], detail, can);
+        Choice(dc, int(kExtraGame + int(i)), x, y, right, e.label, e.choices, e.choices[v], detail, can);
     } else {
         Check(dc, int(kExtraGame + int(i)), x, y, right, g->game_extras[i] != 0, e.label, detail, can);
     }
@@ -388,7 +396,7 @@ void PaintGame(HDC dc, int x, int y, int right) {
             const gameimport::Check& c = g->check;
             Tick(dc, in, cy + S(5), S(10), kBloodHi, Pen1());
             std::wstring line = imported ? name + L" · imported into resources\\game"
-                                         : Wide(c.title_name) + L" · " + std::to_wstring(c.files) +
+                                         : name + L" · " + std::to_wstring(c.files) +
                                                L" files · " + Megabytes(c.bytes) + L" · supported release";
             Text(dc, {in + S(20), cy, inr, cy + S(20)}, line, g->fonts.body, kGoodText);
             break;
