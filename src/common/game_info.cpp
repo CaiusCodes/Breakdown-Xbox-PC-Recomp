@@ -1,6 +1,7 @@
 #include <string>
 
 #include "app/app.h"
+#include "breakdown_version.h"  // CMake writes it (src/common/version.h.in)
 #include "core/game_import.h"
 #include "core/input.h"
 
@@ -120,4 +121,5 @@ const app::GameInfo app::kGame = {
                 L"Shift guard \u00b7 C crouch \u00b7 E access \u00b7 Q change weapon \u00b7 G grenade \u00b7 "
                 L"Middle click lock-on \u00b7 Esc pause",
     .platform_line = L"Original Xbox \u00b7 Title ID 4E4D0009",
+    .version = BREAKDOWN_VERSION[0] ? BREAKDOWN_VERSION : nullptr,  // the installer's header
 };

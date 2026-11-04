@@ -1,0 +1,3 @@
+// breakdown-recomp: written by CMake (CMakeLists.txt, git describe); empty outside a git checkout
+#pragma once
+#define BREAKDOWN_VERSION L"@BREAKDOWN_VERSION@"

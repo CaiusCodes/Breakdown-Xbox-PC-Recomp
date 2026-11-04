@@ -326,8 +326,11 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
             app::TestEnd("not set up: start the game normally once first");
             return 2;
         }
-        if (!app::Testing() && (!imported || app::GameCodeStale(game))) {
-            if (!app::RunSetup(*profile, game, have_game)) return 0;
+        // breakdown-recomp patch: the player can open it again on a set-up game (Shift held at start, or --setup)
+        bool stale = imported && app::GameCodeStale(game);
+        bool again = !relaunched && (std::wcsstr(GetCommandLineW(), L"--setup") || (GetAsyncKeyState(VK_SHIFT) & 0x8000));
+        if (!app::Testing() && (!imported || stale || again)) {
+            if (!app::RunSetup(*profile, game, have_game, imported && !stale)) return 0;
             have_game = true;
         }
     }
