@@ -23,7 +23,7 @@ Later starts go straight into the game. After an update the setup window opens o
 Picture and smoothness
 ----------------------
 The game starts as the Xbox showed it: render resolution 640 x 480 (the Xbox's own), 4:3, no anti-aliasing, at your
-display's native resolution. F1 changes any of it. F1 > Graphics > Render resolution draws at 2, 3 or 4 times the
+display's native resolution. F1 changes any of it. F1 > Graphics > Render resolution draws at 1.5, 2 or 3 times the
 Xbox's resolution; above your display's resolution it is supersampling, which smooths edges further, and Auto draws as
 many pixels as the picture gets on your screen. Anti-aliasing (FXAA or SMAA), sharpening and texture filtering
 (sharper floors and walls at an angle) are on the same page.
@@ -38,10 +38,10 @@ or 60 Hz, or pick Fullscreen in F1 > Display and a refresh rate marked "smooth 6
 
 Keys
 ----
-F1      settings, on four pages: Display (mode, resolution, aspect ratio, V-Sync, frame rates), Graphics (render
-        scale, filtering, anti-aliasing, sharpening, FPS counter), Game (language, intro, extras, cheats) and
-        Controls (mouse look and every key and mouse button). The line at the bottom explains the setting under
-        the mouse.
+F1      settings, in a panel down the left of the screen, on four pages: Display (mode, resolution, aspect
+        ratio, V-Sync, frame rates), Graphics (render resolution, filtering, anti-aliasing, sharpening, FPS
+        counter), Game (language, intro, extras, cheats) and Controls (mouse look and every key and mouse
+        button). The line at the bottom explains the setting under the mouse.
 F3      saves a thread dump to the log (for bug reports)
 Controller: any XInput/SDL controller, as on the Xbox. Hold Back and press Start for the settings (A changes,
         B closes, LB and RB change the page).
