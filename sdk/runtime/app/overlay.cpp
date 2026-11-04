@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cfloat>
+#include <cmath>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -155,18 +156,29 @@ bool g_slider_hovered = false;  // Slider's handle is under the mouse or selecte
 
 bool MouseMode() { return !ImGui::GetCurrentContext()->NavDisableMouseHover; }
 
-// breakdown-recomp patch: a minimal look, neutral greys on near black with Breakdown's red as the one accent; sizes
-// scaled with the font
+// breakdown-recomp patch: the menu's look, after Breakdown's own menus and its icon: black with the icon's red,
+// spaced capitals, hexagon page markers, a red band for the open page and a faint honeycomb behind
+struct Look {
+    ImVec4 bg, text, muted, accent, accent_hi, band;  // band: the open page's stripe
+};
+const Look& CurrentLook() {
+    auto rgb = [](int r, int g, int b, float a = 1.0f) { return ImVec4(r / 255.0f, g / 255.0f, b / 255.0f, a); };
+    static const Look kHive = {rgb(13, 9, 10, 0.97f), rgb(238, 232, 230), rgb(140, 120, 118),
+                               rgb(196, 30, 38),      rgb(236, 74, 60),   rgb(196, 30, 38)};
+    return kHive;
+}
+
 void Style(float scale) {
+    const Look& L = CurrentLook();
     ImGuiStyle& st = ImGui::GetStyle();
     st = ImGuiStyle();
     st.WindowRounding = 6;
     st.ChildRounding = 0;
-    st.FrameRounding = 4;
-    st.PopupRounding = 4;
-    st.GrabRounding = 4;
-    st.TabRounding = 4;
-    st.ScrollbarRounding = 4;
+    st.FrameRounding = 3;
+    st.PopupRounding = 3;
+    st.GrabRounding = 3;
+    st.TabRounding = 3;
+    st.ScrollbarRounding = 3;
     st.WindowBorderSize = 0;
     st.ChildBorderSize = 0;
     st.PopupBorderSize = 1;
@@ -178,73 +190,103 @@ void Style(float scale) {
     st.FramePadding = ImVec2(8, 4);
     st.ItemSpacing = ImVec2(8, 6);
     st.ItemInnerSpacing = ImVec2(6, 4);
-    st.CellPadding = ImVec2(4, 3);
-    st.ScrollbarSize = 10;
+    st.CellPadding = ImVec2(4, 5);
+    st.ScrollbarSize = 8;
     st.GrabMinSize = 10;
     st.WindowTitleAlign = ImVec2(0.0f, 0.5f);
     st.SelectableTextAlign = ImVec2(0.0f, 0.5f);
     st.ScaleAllSizes(scale);
-    auto rgb = [](int r, int g, int b, float a = 1.0f) { return ImVec4(r / 255.0f, g / 255.0f, b / 255.0f, a); };
-    auto white = [](float a) { return ImVec4(1, 1, 1, a); };
-    const ImVec4 accent = rgb(196, 30, 38), accent_hi = rgb(226, 58, 62), none = ImVec4(0, 0, 0, 0);
+    auto ink = [](float a) { return ImVec4(1, 1, 1, a); };  // the foreground, faint
+    const ImVec4 none = ImVec4(0, 0, 0, 0), opaque_bg = ImVec4(L.bg.x, L.bg.y, L.bg.z, 1);
     ImVec4* c = st.Colors;
-    c[ImGuiCol_Text] = rgb(236, 236, 236);
-    c[ImGuiCol_TextDisabled] = rgb(138, 138, 142);
-    c[ImGuiCol_WindowBg] = rgb(15, 15, 17);
+    c[ImGuiCol_Text] = L.text;
+    c[ImGuiCol_TextDisabled] = L.muted;
+    c[ImGuiCol_WindowBg] = L.bg;
     c[ImGuiCol_ChildBg] = none;
-    c[ImGuiCol_PopupBg] = rgb(24, 24, 27);
-    c[ImGuiCol_Border] = white(0.08f);
+    c[ImGuiCol_PopupBg] = ImVec4(opaque_bg.x * 1.4f, opaque_bg.y * 1.4f, opaque_bg.z * 1.4f, 1);
+    c[ImGuiCol_Border] = ink(0.10f);
     c[ImGuiCol_BorderShadow] = none;
-    c[ImGuiCol_FrameBg] = white(0.06f);
-    c[ImGuiCol_FrameBgHovered] = white(0.10f);
-    c[ImGuiCol_FrameBgActive] = white(0.14f);
-    c[ImGuiCol_TitleBg] = rgb(15, 15, 17);
-    c[ImGuiCol_TitleBgActive] = rgb(15, 15, 17);
-    c[ImGuiCol_TitleBgCollapsed] = rgb(15, 15, 17);
+    c[ImGuiCol_FrameBg] = ink(0.07f);
+    c[ImGuiCol_FrameBgHovered] = ink(0.11f);
+    c[ImGuiCol_FrameBgActive] = ink(0.15f);
+    c[ImGuiCol_TitleBg] = opaque_bg;
+    c[ImGuiCol_TitleBgActive] = opaque_bg;
+    c[ImGuiCol_TitleBgCollapsed] = opaque_bg;
     c[ImGuiCol_ScrollbarBg] = none;
-    c[ImGuiCol_ScrollbarGrab] = white(0.12f);
-    c[ImGuiCol_ScrollbarGrabHovered] = white(0.20f);
-    c[ImGuiCol_ScrollbarGrabActive] = white(0.28f);
-    c[ImGuiCol_CheckMark] = accent_hi;
-    c[ImGuiCol_SliderGrab] = accent;
-    c[ImGuiCol_SliderGrabActive] = accent_hi;
-    c[ImGuiCol_Button] = white(0.06f);
-    c[ImGuiCol_ButtonHovered] = white(0.12f);
-    c[ImGuiCol_ButtonActive] = white(0.18f);
-    c[ImGuiCol_Header] = white(0.08f);
-    c[ImGuiCol_HeaderHovered] = white(0.12f);
-    c[ImGuiCol_HeaderActive] = white(0.16f);
-    c[ImGuiCol_Separator] = white(0.08f);
-    c[ImGuiCol_SeparatorHovered] = white(0.08f);
-    c[ImGuiCol_SeparatorActive] = white(0.08f);
+    c[ImGuiCol_ScrollbarGrab] = ink(0.14f);
+    c[ImGuiCol_ScrollbarGrabHovered] = ink(0.22f);
+    c[ImGuiCol_ScrollbarGrabActive] = ink(0.30f);
+    c[ImGuiCol_CheckMark] = L.accent_hi;
+    c[ImGuiCol_SliderGrab] = L.accent;
+    c[ImGuiCol_SliderGrabActive] = L.accent_hi;
+    c[ImGuiCol_Button] = ink(0.07f);
+    c[ImGuiCol_ButtonHovered] = ink(0.13f);
+    c[ImGuiCol_ButtonActive] = ink(0.19f);
+    c[ImGuiCol_Header] = ink(0.09f);
+    c[ImGuiCol_HeaderHovered] = ink(0.13f);
+    c[ImGuiCol_HeaderActive] = ink(0.17f);
+    c[ImGuiCol_Separator] = ink(0.10f);
+    c[ImGuiCol_SeparatorHovered] = ink(0.10f);
+    c[ImGuiCol_SeparatorActive] = ink(0.10f);
     c[ImGuiCol_ResizeGrip] = none;
     c[ImGuiCol_ResizeGripHovered] = none;
     c[ImGuiCol_ResizeGripActive] = none;
     c[ImGuiCol_Tab] = none;
-    c[ImGuiCol_TabHovered] = white(0.08f);
-    c[ImGuiCol_TabSelected] = white(0.05f);
-    c[ImGuiCol_TabSelectedOverline] = accent;
+    c[ImGuiCol_TabHovered] = ink(0.08f);
+    c[ImGuiCol_TabSelected] = ink(0.05f);
+    c[ImGuiCol_TabSelectedOverline] = L.accent;
     c[ImGuiCol_TabDimmed] = none;
-    c[ImGuiCol_TabDimmedSelected] = white(0.05f);
-    c[ImGuiCol_TabDimmedSelectedOverline] = accent;
+    c[ImGuiCol_TabDimmedSelected] = ink(0.05f);
+    c[ImGuiCol_TabDimmedSelectedOverline] = L.accent;
     c[ImGuiCol_TableHeaderBg] = none;
-    c[ImGuiCol_TableBorderStrong] = white(0.08f);
-    c[ImGuiCol_TableBorderLight] = white(0.05f);
+    c[ImGuiCol_TableBorderStrong] = ink(0.08f);
+    c[ImGuiCol_TableBorderLight] = ink(0.05f);
     c[ImGuiCol_TableRowBg] = none;
-    c[ImGuiCol_TableRowBgAlt] = white(0.025f);
-    c[ImGuiCol_PlotLines] = accent_hi;
-    c[ImGuiCol_PlotLinesHovered] = rgb(255, 120, 100);
-    c[ImGuiCol_TextSelectedBg] = rgb(196, 30, 38, 0.45f);
-    c[ImGuiCol_NavHighlight] = accent_hi;
-    c[ImGuiCol_ModalWindowDimBg] = rgb(0, 0, 0, 0.5f);
+    c[ImGuiCol_TableRowBgAlt] = ink(0.03f);
+    c[ImGuiCol_PlotLines] = L.accent_hi;
+    c[ImGuiCol_PlotLinesHovered] = L.accent_hi;
+    c[ImGuiCol_TextSelectedBg] = ImVec4(L.accent.x, L.accent.y, L.accent.z, 0.45f);
+    c[ImGuiCol_NavHighlight] = L.accent_hi;
+    c[ImGuiCol_ModalWindowDimBg] = ImVec4(0, 0, 0, 0.5f);
 }
 
-// the selected tab's line under the tab bar: drawn by hand, ImGui draws the bar's line in the tab colour
-void TabUnderline() {
-    ImVec2 lo = ImGui::GetItemRectMin(), hi = ImGui::GetItemRectMax();
-    float t = std::max(2.0f, ImGui::GetFontSize() * 0.12f);
-    ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(lo.x, hi.y - t), ImVec2(hi.x, hi.y),
-                                              ImGui::GetColorU32(ImGuiCol_TabSelectedOverline));
+// text drawn letter by letter with extra space between, as Breakdown's menu titles are set
+float TrackedWidth(const char* text, float size, float tracking) {
+    float w = 0;
+    ImFont* f = ImGui::GetFont();
+    for (const char* p = text; *p; p++) w += f->CalcTextSizeA(size, FLT_MAX, 0, p, p + 1).x + tracking;
+    return w > 0 ? w - tracking : 0;
+}
+void DrawTracked(ImDrawList* d, ImVec2 at, float size, ImU32 col, const char* text, float tracking) {
+    ImFont* f = ImGui::GetFont();
+    for (const char* p = text; *p; p++) {
+        d->AddText(f, size, at, col, p, p + 1);
+        at.x += f->CalcTextSizeA(size, FLT_MAX, 0, p, p + 1).x + tracking;
+    }
+}
+
+// a flat-topped hexagon, Breakdown's shape (its menus mark each item with one)
+void Hexagon(ImDrawList* d, ImVec2 c, float r, ImU32 col, bool filled, float thickness = 1.0f) {
+    ImVec2 pts[6];
+    for (int i = 0; i < 6; i++) {
+        float a = 3.14159265f / 3.0f * float(i);
+        pts[i] = ImVec2(c.x + r * std::cos(a), c.y + r * std::sin(a));
+    }
+    if (filled) d->AddConvexPolyFilled(pts, 6, col);
+    else d->AddPolyline(pts, 6, col, ImDrawFlags_Closed, thickness);
+}
+
+// the panel's honeycomb, faint, fading out toward its right edge
+void Honeycomb(ImDrawList* d, ImVec2 lo, ImVec2 hi, float r, ImVec4 ink) {
+    const float w = r * 1.5f, h = r * 1.7320508f;
+    d->PushClipRect(lo, hi, true);
+    int col = 0;
+    for (float x = lo.x; x < hi.x + r; x += w, col++) {
+        float fade = 1.0f - std::clamp((x - lo.x) / (hi.x - lo.x), 0.0f, 1.0f);
+        ImU32 c = ImGui::GetColorU32(ImVec4(ink.x, ink.y, ink.z, ink.w * (0.35f + 0.65f * fade)));
+        for (float y = lo.y + (col & 1 ? h * 0.5f : 0.0f); y < hi.y + h; y += h) Hexagon(d, ImVec2(x, y), r * 0.94f, c, false);
+    }
+    d->PopClipRect();
 }
 
 // a combo over (label, value) pairs in the current row; true when the value changed
@@ -281,7 +323,7 @@ bool RowChoice(const char* label, T& value, const std::vector<std::pair<std::str
 bool RowCheck(const char* label, bool& value, const char* hint) {
     Row(label);
     ImGui::PushID(label);
-    bool changed = ImGui::Checkbox("##v", &value);
+    bool changed = Toggle("##v", value);
     ImGui::PopID();
     Hint(hint);
     return changed;
@@ -464,15 +506,52 @@ void ResetVideo(Settings& s) {
     Changed(true);
 }
 
+constexpr int kPages = 4;
+constexpr const char* kPageNames[kPages] = {"DISPLAY", "GRAPHICS", "GAME", "CONTROLS"};
+
+void Page(Settings& s, int i) {
+    Rows(true);
+    MenuTab page = MenuTab(i);
+    if (page == MenuTab::Display) DisplayPage(s);
+    if (page == MenuTab::Graphics) GraphicsPage(s);
+    if (kGame.menu && page != MenuTab::Display) kGame.menu(page);  // the game's rows (Display: inside)
+    Rows(false);
+}
+
+void HintText(float height) {
+    ImGui::BeginChild("##hint", ImVec2(0, height), ImGuiChildFlags_None,
+                      ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs);
+    ImGui::PushTextWrapPos(0);
+    if (!g_hint.empty())
+        ImGui::TextUnformatted(g_hint.c_str());
+    else
+        ImGui::TextDisabled("Point at a setting to see what it does. On a controller: A changes, B closes, LB "
+                            "and RB change the page.");
+    ImGui::PopTextWrapPos();
+    ImGui::EndChild();
+}
+
+// a text button without a frame, muted until hovered
+bool QuietButton(const char* label) {
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    bool pressed = ImGui::Button(label);
+    ImGui::PopStyleColor(2);
+    return pressed;
+}
+
 void Menu() {
     Settings& s = Get();
     ImGuiIO& io = ImGui::GetIO();
     const float em = ImGui::GetFontSize();
     const ImGuiStyle& st = ImGui::GetStyle();
-    ImVec2 size(std::min(34.0f * em, io.DisplaySize.x - 2 * em), std::min(28.0f * em, io.DisplaySize.y - 2 * em));
-    ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f, io.DisplaySize.y * 0.5f), ImGuiCond_Always,
-                            ImVec2(0.5f, 0.5f));
-    ImGui::SetNextWindowSize(size, ImGuiCond_Always);
+    const float W = io.DisplaySize.x, H = io.DisplaySize.y;
+    float panel_w = std::min(std::max(46.0f * em, W * 0.4f), W);
+    // a panel down the left of the screen
+    ImGui::SetNextWindowPos(ImVec2(0, 0), ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(panel_w, H), ImGuiCond_Always);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(3.0f * em, 2.5f * em));
     if (!g_menu_drawn) ImGui::SetNextWindowFocus();  // a controller can move in it at once
     g_menu_drawn = true;
     static bool popup_before = false;  // B that closed a list this frame must not close the menu too
@@ -483,74 +562,95 @@ void Menu() {
     ImGuiWindowFlags flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
                              ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings |
                              ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
-    if (ImGui::Begin("Settings##breakdown-recomp", nullptr, flags)) {
-        // the header: the name, and on the right the page's reset and the close
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted("Settings");
+    {  // the panel fades into the game on its right
+        ImU32 bg = ImGui::GetColorU32(ImGuiCol_WindowBg), clear = ImGui::GetColorU32(ImGuiCol_WindowBg, 0.0f);
+        ImGui::GetBackgroundDrawList()->AddRectFilledMultiColor(ImVec2(panel_w, 0), ImVec2(panel_w + 8 * em, H), bg,
+                                                                 clear, clear, bg);
+    }
+    bool began = ImGui::Begin("Settings##breakdown-recomp", nullptr, flags);
+    ImGui::PopStyleVar(2);
+    if (began) {
         const bool video = tab == int(MenuTab::Display) || tab == int(MenuTab::Graphics);
-        const char* reset = "Reset";
-        const char* close = "Close  F1";
-        auto button_w = [&](const char* t) { return ImGui::CalcTextSize(t).x + st.FramePadding.x * 2; };
-        float right = button_w(close) + (video ? button_w(reset) + st.ItemSpacing.x : 0);
-        ImGui::SameLine(ImGui::GetContentRegionMax().x - right);
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
-        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        if (video) {
-            if (ImGui::Button(reset)) ResetVideo(s);
-            Hint("Puts every Display and Graphics setting back to its default.");
-            ImGui::SameLine();
-        }
-        if (ImGui::Button(close)) open = false;
-        Hint("Closes the menu. On a controller: B, or Back and Start together.");
-        ImGui::PopStyleColor(2);
-
         // LB and RB change the page
-        constexpr int kTabs = 4;
         if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) &&
             !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)) {
-            if (ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false)) want_tab = (tab + kTabs - 1) % kTabs;
-            if (ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false)) want_tab = (tab + 1) % kTabs;
+            if (ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false)) want_tab = (tab + kPages - 1) % kPages;
+            if (ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false)) want_tab = (tab + 1) % kPages;
             if (want_tab >= 0) LOGR("settings menu: LB or RB on a controller, page %d", want_tab);
         }
         const float hint_h = ImGui::GetTextLineHeight() * 3 + st.ItemSpacing.y;  // three lines of description
         const float foot_h = hint_h + st.ItemSpacing.y * 3;
-        if (ImGui::BeginTabBar("##pages", ImGuiTabBarFlags_NoTooltip | ImGuiTabBarFlags_FittingPolicyResizeDown)) {
-            constexpr const char* kNames[kTabs] = {"Display", "Graphics", "Game", "Controls"};
-            for (int i = 0; i < kTabs; i++) {
-                ImGuiTabItemFlags tf = want_tab == i ? ImGuiTabItemFlags_SetSelected : 0;
-                bool shown = ImGui::BeginTabItem(kNames[i], nullptr, tf);
-                if (shown) TabUnderline();
-                if (!shown) continue;
-                tab = i;
-                ImGui::Dummy(ImVec2(0, st.ItemSpacing.y * 0.5f));
-                ImGui::BeginChild("##page", ImVec2(0, -foot_h), ImGuiChildFlags_NavFlattened);
-                Rows(true);
-                MenuTab page = MenuTab(i);
-                if (page == MenuTab::Display) DisplayPage(s);
-                if (page == MenuTab::Graphics) GraphicsPage(s);
-                if (kGame.menu && page != MenuTab::Display) kGame.menu(page);  // the game's rows (Display: inside)
-                Rows(false);
-                ImGui::EndChild();
-                ImGui::EndTabItem();
+
+        {
+            // the title, the pages down the left with Close and Reset under them, the page's rows on the right
+            const Look& L = CurrentLook();
+            ImDrawList* d = ImGui::GetWindowDrawList();
+            ImVec2 wpos = ImGui::GetWindowPos();
+            Honeycomb(d, wpos, ImVec2(wpos.x + panel_w, wpos.y + H), 1.6f * em,
+                      ImVec4(1, 1, 1, 0.035f));
+            ImVec2 at = ImGui::GetCursorScreenPos();
+            float title = 1.7f * em, sub = 0.85f * em;
+            DrawTracked(d, at, title, ImGui::GetColorU32(ImGuiCol_Text), "BREAKDOWN", 0.32f * em);
+            DrawTracked(d, ImVec2(at.x + 0.05f * em, at.y + title * 1.1f), sub, ImGui::GetColorU32(ImGuiCol_TextDisabled),
+                        "SETTINGS", 0.5f * em);
+            float rule_y = at.y + title * 1.1f + sub + 1.0f * em;
+            ImVec4 ink(1, 1, 1, 0.22f);
+            d->AddRectFilledMultiColor(ImVec2(wpos.x, rule_y), ImVec2(wpos.x + panel_w - 2 * em, rule_y + 1.0f),
+                                       ImGui::GetColorU32(ink), ImGui::GetColorU32(ImVec4(ink.x, ink.y, ink.z, 0)),
+                                       ImGui::GetColorU32(ImVec4(ink.x, ink.y, ink.z, 0)), ImGui::GetColorU32(ink));
+            ImGui::SetCursorScreenPos(ImVec2(at.x, rule_y + 1.8f * em));
+            const float nav_w = 11.0f * em;
+            const float body_h = ImGui::GetContentRegionAvail().y;
+            ImGui::BeginChild("##nav", ImVec2(nav_w, body_h), ImGuiChildFlags_NavFlattened);
+            ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0, 0, 0, 0));
+            ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0, 0, 0, 0));
+            ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(0, 0, 0, 0));
+            ImDrawList* nd = ImGui::GetWindowDrawList();
+            const float item_h = 2.4f * em, hex_r = 0.55f * em, label = 0.95f * em;
+            for (int i = 0; i < kPages; i++) {
+                if (want_tab == i) tab = i;
+                ImVec2 p = ImGui::GetCursorScreenPos();
+                char id[16];
+                std::snprintf(id, sizeof(id), "##page%d", i);
+                if (ImGui::Selectable(id, tab == i, 0, ImVec2(nav_w, item_h))) tab = i;
+                bool sel = tab == i, hov = ImGui::IsItemHovered();
+                float cy = p.y + item_h * 0.5f;
+                if (sel) {  // the band runs in from the panel's edge, as the game's menu highlight does
+                    ImU32 band = ImGui::GetColorU32(ImVec4(L.band.x, L.band.y, L.band.z, 0.55f));
+                    ImU32 clear = ImGui::GetColorU32(ImVec4(L.band.x, L.band.y, L.band.z, 0));
+                    ImGui::GetWindowDrawList()->PushClipRect(ImVec2(wpos.x, p.y), ImVec2(p.x + nav_w, p.y + item_h), false);
+                    nd->AddRectFilledMultiColor(ImVec2(wpos.x, p.y + 0.25f * em), ImVec2(p.x + nav_w, p.y + item_h - 0.25f * em),
+                                                band, clear, clear, band);
+                    nd->PopClipRect();
+                }
+                ImU32 hex = sel ? ImGui::GetColorU32(L.accent)
+                                : ImGui::GetColorU32(hov ? ImGuiCol_Text : ImGuiCol_TextDisabled);
+                Hexagon(nd, ImVec2(p.x + hex_r + 0.1f * em, cy), hex_r, hex, sel, std::max(1.0f, 0.08f * em));
+                ImU32 text = ImGui::GetColorU32(sel || hov ? ImGuiCol_Text : ImGuiCol_TextDisabled);
+                DrawTracked(nd, ImVec2(p.x + hex_r * 2 + 0.9f * em, cy - label * 0.55f), label, text, kPageNames[i], 0.28f * em);
             }
-            ImGui::EndTabBar();
+            ImGui::PopStyleColor(3);
+            // Close and Reset at the foot of the page list
+            ImGui::SetCursorPosY(body_h - ImGui::GetFrameHeight() * (video ? 2 : 1) - st.ItemSpacing.y * (video ? 1 : 0));
+            if (video) {
+                if (QuietButton("Reset")) ResetVideo(s);
+                Hint("Puts every Display and Graphics setting back to its default.");
+            }
+            if (QuietButton("Close  F1")) open = false;
+            Hint("Closes the menu. On a controller: B, or Back and Start together.");
+            ImGui::EndChild();
+            ImGui::SameLine(0, 1.5f * em);
+            ImGui::BeginChild("##body", ImVec2(0, body_h), ImGuiChildFlags_NavFlattened,
+                              ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+            ImGui::BeginChild("##page", ImVec2(0, -foot_h), ImGuiChildFlags_NavFlattened);
+            Page(s, tab);
+            ImGui::EndChild();
+            ImGui::Separator();
+            ImGui::Dummy(ImVec2(0, st.ItemSpacing.y * 0.5f));
+            HintText(hint_h);
+            ImGui::EndChild();
         }
         want_tab = -1;
-
-        // the foot: the description of the row under the mouse or selected
-        ImGui::SetCursorPosY(ImGui::GetWindowHeight() - st.WindowPadding.y - foot_h);
-        ImGui::Separator();
-        ImGui::Dummy(ImVec2(0, st.ItemSpacing.y * 0.5f));
-        ImGui::BeginChild("##hint", ImVec2(0, hint_h), ImGuiChildFlags_None,
-                          ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs);
-        ImGui::PushTextWrapPos(0);
-        if (!g_hint.empty())
-            ImGui::TextUnformatted(g_hint.c_str());
-        else
-            ImGui::TextDisabled("Point at a setting to see what it does. On a controller: A changes, B closes, LB "
-                                "and RB change the page.");
-        ImGui::PopTextWrapPos();
-        ImGui::EndChild();
 
         // B closes the menu once nothing inside it (an open list, an item being edited) takes it
         bool popup = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
@@ -587,6 +687,27 @@ void Rows(bool on) {
         ImGui::TableSetupColumn("##name", ImGuiTableColumnFlags_WidthStretch);
         ImGui::TableSetupColumn("##control", ImGuiTableColumnFlags_WidthFixed, 14.0f * ImGui::GetFontSize());
     }
+}
+
+bool Toggle(const char* id, bool& value) {
+    float h = ImGui::GetFrameHeight() * 0.8f, w = h * 1.8f;
+    ImVec2 at = ImGui::GetCursorScreenPos();
+    at.y += (ImGui::GetFrameHeight() - h) * 0.5f;
+    ImGui::SetCursorScreenPos(at);
+    bool pressed = ImGui::InvisibleButton(id, ImVec2(w, h));
+    if (pressed) value = !value;
+    ImGuiID iid = ImGui::GetItemID();
+    ImRect bb(ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+    ImGui::RenderNavHighlight(bb, iid);
+    bool hovered = ImGui::IsItemHovered();
+    ImDrawList* d = ImGui::GetWindowDrawList();
+    ImU32 track = value ? ImGui::GetColorU32(ImGuiCol_SliderGrab)
+                        : ImGui::GetColorU32(hovered ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg);
+    d->AddRectFilled(bb.Min, bb.Max, track, h * 0.5f);
+    float r = h * 0.5f - std::max(2.0f, h * 0.12f);
+    ImVec2 knob(value ? bb.Max.x - h * 0.5f : bb.Min.x + h * 0.5f, bb.Min.y + h * 0.5f);
+    d->AddCircleFilled(knob, r, ImGui::GetColorU32(value ? ImGuiCol_Text : ImGuiCol_TextDisabled));
+    return pressed;
 }
 
 bool Slider(const char* id, uint32_t& value, int lo, int hi, const char* format) {

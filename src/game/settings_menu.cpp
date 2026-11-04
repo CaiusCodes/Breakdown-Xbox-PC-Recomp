@@ -41,7 +41,7 @@ bool Combo(const char* label, uint32_t& value, const char* const* names, int cou
 bool Check(const char* label, bool& value, const char* hint) {
     app::Row(label);
     ImGui::PushID(label);
-    bool changed = ImGui::Checkbox("##v", &value);
+    bool changed = app::Toggle("##v", value);
     ImGui::PopID();
     app::Hint(hint);
     return changed;
