@@ -33,7 +33,8 @@ struct Settings {
     uint32_t texture_dump_format = 0;  // 0 PNG, 1 DDS
     std::string join_ip;                   // co-op: a host past the LAN the system link search also asks
     // breakdown-recomp patch: PC settings shared by every title
-    uint32_t render_scale = 1;       // 0: render_percent of the output height; N: N times the title's own height
+    float render_scale = 1;          // 0: render_percent of the output height; N: N times the title's own height
+                                     // (1, 1.5, 2, 3 in the menu; the file may hold any up to kMaxRenderScale)
     uint32_t perf_overlay = 0;       // 0 off, 1 FPS counter, 2 FPS counter and frame timing diagnostics
     bool diagnostics_log = false;    // a frame timing summary in the log every 10 seconds
     uint32_t vblank_sync = 0;        // 0: the console's blank follows the display's where it can (vblank.cpp); 1: timer
@@ -46,7 +47,7 @@ struct Settings {
     uint32_t sharpen = 0;            // RCAS on the finished frame, 0 off .. 20 the most
     uint32_t texture_detail = 0;     // mip LOD bias toward sharper levels, in tenths: 0 as the game .. 15
 };
-inline constexpr uint32_t kMaxRenderScale = 4;
+inline constexpr float kMaxRenderScale = 4;
 // breakdown-recomp patch: the PC settings menu (overlay.cpp) is open: the title gets no pad input
 bool MenuOpen();
 // breakdown-recomp patch: the settings menu's pages; GameInfo::menu adds its rows to each
