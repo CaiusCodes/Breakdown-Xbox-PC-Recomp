@@ -15,12 +15,14 @@
 #include <csignal>
 #include <cwchar>
 #include <thread>
+#include <vector>
 
 #include <imgui.h>
 #include <backends/imgui_impl_win32.h>
 
 #include "app/app.h"
 #include "app/overlay.h"  // breakdown-recomp patch
+#include "app/update.h"  // breakdown-recomp patch
 #include "core/game_import.h"  // breakdown-recomp patch
 #include "core/input.h"
 #include "core/log.h"
@@ -70,6 +72,18 @@ LONG WINAPI WriteCrashDump(EXCEPTION_POINTERS* e) {
     CloseHandle(f);
     logx::Flush();
     return EXCEPTION_CONTINUE_SEARCH;
+}
+
+// breakdown-recomp patch: CrashDumps keeps the newest kKeepDumps, at each start
+void PruneCrashDumps() {
+    constexpr size_t kKeepDumps = 5;
+    std::error_code ec;
+    std::vector<std::pair<std::filesystem::file_time_type, std::filesystem::path>> dumps;
+    for (const auto& e : std::filesystem::directory_iterator(Paths().logs / "CrashDumps", ec))
+        if (e.path().extension() == L".dmp") dumps.emplace_back(e.last_write_time(ec), e.path());
+    if (dumps.size() <= kKeepDumps) return;
+    std::sort(dumps.begin(), dumps.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    for (size_t i = kKeepDumps; i < dumps.size(); i++) std::filesystem::remove(dumps[i].second, ec);
 }
 
 void DumpThreads() {
@@ -299,15 +313,30 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     // one log a session: a relaunch into another image carries on its predecessor's
     bool relaunched = std::wcsstr(GetCommandLineW(), L"--relaunched") != nullptr;
+    // breakdown-recomp patch: what an update left is removed first (update.cpp); --check-updates checks without a
+    // window and exits, and --save-report writes a problem report and exits, both into their own log so the player's
+    // is not rotated
+    bool updated = std::wcsstr(GetCommandLineW(), L"--updated") != nullptr;
+    bool check_updates = std::wcsstr(GetCommandLineW(), L"--check-updates") != nullptr;
+    bool save_report = std::wcsstr(GetCommandLineW(), L"--save-report") != nullptr;
+    if (!relaunched) app::CleanUpAfterUpdate(updated);
     std::string log = app::kGame.log;
     if (app::Instance() > 1) log += "-" + std::to_string(app::Instance());
     // breakdown-recomp patch: Paths(); a test run's log goes into its own folder (test_mode.cpp)
     if (app::Testing()) log += "-test";
+    if (check_updates || save_report) log += "-update";  // breakdown-recomp patch
     logx::Init((app::Testing() ? app::TestOut() : app::Paths().logs).string(), log, relaunched);
+    if (!relaunched && !app::Testing()) app::PruneCrashDumps();  // breakdown-recomp patch
+    if (save_report) return app::ReportCommand();  // breakdown-recomp patch
+    if (check_updates) {  // breakdown-recomp patch
+        for (const std::string& l : app::SystemSummary()) LOGR("%s", l.c_str());
+        return app::UpdateCommand(std::wcsstr(GetCommandLineW(), L"--install-update") != nullptr);
+    }
     app::Load();
     if (app::kGame.init) app::kGame.init();
     if (relaunched && !logx::kVerbose) LOGR("Relaunched: %s", IMAGE_XBE);
     else app::LogSystem();
+    if (updated) LOGR("Started by an update");  // breakdown-recomp patch
 
     // breakdown-recomp patch: a portable release opens its installer while the game is not imported or its code not
     // built for this exe (the first start, an update)

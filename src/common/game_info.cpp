@@ -123,4 +123,6 @@ const app::GameInfo app::kGame = {
                 L"Middle click lock-on \u00b7 Esc pause",
     .platform_line = L"Original Xbox \u00b7 Title ID 4E4D0009",
     .version = BREAKDOWN_VERSION[0] ? BREAKDOWN_VERSION : nullptr,  // the installer's header
+    .issues_url = "https://github.com/CaiusCodes/breakdown-xbox-pc-recomp/issues",  // F1 > Report a problem
+    .update_repo = "CaiusCodes/breakdown-xbox-pc-recomp",  // F1 > Check for updates: its latest release's Breakdown.zip
 };

@@ -9,6 +9,7 @@
 #include <intrin.h>
 
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
@@ -16,6 +17,7 @@
 #include <vector>
 
 #include "app/app.h"
+#include "app/update.h"  // breakdown-recomp patch: SystemSummary
 #include "core/log.h"
 #include "image_symbols.h"
 
@@ -70,19 +72,27 @@ std::string CpuName() {
 
 }  // namespace
 
-void LogSystem() {
+// breakdown-recomp patch: the lines are shared with a problem report's info.txt (report.cpp)
+std::vector<std::string> SystemSummary() {
+    std::vector<std::string> out;
+    auto line = [&](const char* fmt, auto... args) {
+        char text[512];
+        std::snprintf(text, sizeof(text), fmt, args...);
+        out.emplace_back(text);
+    };
     std::time_t now = std::time(nullptr);
     char date[32] = {};
     std::strftime(date, sizeof(date), "%Y-%m-%d %H:%M:%S", std::localtime(&now));
-    LOGR("%ls (%s), %s", kGame.title, IMAGE_XBE, date);
-    LOGR("Path: %ls", ExeDir().c_str());
-    LOGR("OS: %s", OsVersion().c_str());
+    // breakdown-recomp patch: the version first, so a report says which build it came from
+    line("%ls %ls (%s), %s", kGame.title, kGame.version ? kGame.version : L"(no version)", IMAGE_XBE, date);
+    line("Path: %ls%s", ExeDir().c_str(), Paths().portable ? " (release)" : " (build folder)");
+    line("OS: %s", OsVersion().c_str());
     SYSTEM_INFO si{};
     GetNativeSystemInfo(&si);
-    LOGR("CPU: %s (%lu threads)", CpuName().c_str(), si.dwNumberOfProcessors);
+    line("CPU: %s (%lu threads)", CpuName().c_str(), si.dwNumberOfProcessors);
     MEMORYSTATUSEX mem{sizeof(mem)};
     GlobalMemoryStatusEx(&mem);
-    LOGR("RAM: %.1f GB", mem.ullTotalPhys / 1073741824.0);
+    line("RAM: %.1f GB", mem.ullTotalPhys / 1073741824.0);
     // one line per adapter, each monitor reports its own
     std::vector<std::string> seen;
     for (DWORD i = 0;; i++) {
@@ -90,10 +100,36 @@ void LogSystem() {
         if (!EnumDisplayDevicesA(nullptr, i, &dd, 0)) break;
         if (std::find(seen.begin(), seen.end(), dd.DeviceString) != seen.end()) continue;
         seen.emplace_back(dd.DeviceString);
-        LOGR("GPU %zu: %s%s", seen.size(), dd.DeviceString, (dd.StateFlags & DISPLAY_DEVICE_PRIMARY_DEVICE) ? " (primary)" : "");
+        line("GPU %zu: %s%s", seen.size(), dd.DeviceString, (dd.StateFlags & DISPLAY_DEVICE_PRIMARY_DEVICE) ? " (primary)" : "");
     }
     Mode desk = Desktop();
-    LOGR("Desktop: %ux%u", desk.width, desk.height);
+    line("Desktop: %ux%u", desk.width, desk.height);
+    // breakdown-recomp patch: each display's current mode and refresh rate, the game's one marked
+    HMONITOR game = MonitorFromWindow(static_cast<HWND>(Window()), MONITOR_DEFAULTTOPRIMARY);
+    struct Ctx {
+        HMONITOR game;
+        decltype(line)* add;
+        int n;
+    } ctx{game, &line, 0};
+    EnumDisplayMonitors(
+        nullptr, nullptr,
+        [](HMONITOR mon, HDC, LPRECT, LPARAM lp) -> BOOL {
+            auto& c = *reinterpret_cast<Ctx*>(lp);
+            MONITORINFOEXW mi{};
+            mi.cbSize = sizeof(mi);
+            DEVMODEW dm{};
+            dm.dmSize = sizeof(dm);
+            if (GetMonitorInfoW(mon, &mi) && EnumDisplaySettingsW(mi.szDevice, ENUM_CURRENT_SETTINGS, &dm))
+                (*c.add)("Display %d: %lux%lu at %lu Hz%s%s", ++c.n, dm.dmPelsWidth, dm.dmPelsHeight, dm.dmDisplayFrequency,
+                         (mi.dwFlags & MONITORINFOF_PRIMARY) ? " (primary)" : "", mon == c.game ? " (game)" : "");
+            return TRUE;
+        },
+        reinterpret_cast<LPARAM>(&ctx));
+    return out;
+}
+
+void LogSystem() {
+    for (const std::string& l : SystemSummary()) LOGR("%s", l.c_str());
     LogSettings();
 }
 

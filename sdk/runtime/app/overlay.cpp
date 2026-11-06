@@ -25,6 +25,7 @@
 
 #include "app/app.h"
 #include "app/overlay.h"
+#include "app/update.h"
 #include "core/frame_stats.h"
 #include "core/input.h"
 #include "core/log.h"
@@ -540,6 +541,90 @@ bool QuietButton(const char* label) {
     return pressed;
 }
 
+// the update's line under Check for updates, and the button that installs it (empty when there is none)
+std::string UpdateLine(const UpdateState& u) {
+    std::string latest = u.latest.size() > 1 && (u.latest[0] == 'v' || u.latest[0] == 'V') ? u.latest.substr(1) : u.latest;
+    char text[96];
+    switch (u.stage) {
+        case UpdateStage::Idle: return {};
+        case UpdateStage::Checking: return "Checking...";
+        case UpdateStage::UpToDate: return u.message.empty() ? "Up to date" : u.message;
+        case UpdateStage::NoReleases: return "No releases yet";
+        case UpdateStage::Failed: return "Could not check for updates";
+        case UpdateStage::Available:
+            std::snprintf(text, sizeof(text), "Version %s is available%s%s", latest.c_str(), u.message.empty() ? "" : ". ",
+                          u.message.c_str());
+            return text;
+        case UpdateStage::Downloading:
+            if (u.progress < 0) return "Downloading...";
+            std::snprintf(text, sizeof(text), "Downloading %d%%", int(u.progress * 100 + 0.5f));
+            return text;
+        case UpdateStage::Installing: return "Installing...";
+        case UpdateStage::Restarting: return u.message.empty() ? "Starting the new version..." : u.message;
+    }
+    return {};
+}
+
+// breakdown-recomp patch: the foot of the page list, bottom up: Close, Reset (Display and Graphics), Report a problem
+// and Check for updates. A task's state is a line of muted text under its button while it has one.
+void NavFoot(Settings& s, bool video, float w, float body_h, bool& open) {
+    const ImGuiStyle& st = ImGui::GetStyle();
+    const float button = ImGui::GetFrameHeight(), gap = st.ItemSpacing.y;
+    UpdateState u = Update();
+    ReportState report = Report();
+    std::string update_line = UpdateLine(u);
+    const bool offer = u.stage == UpdateStage::Available;
+    auto lines = [&](const std::string& t) { return t.empty() ? 0.0f : ImGui::CalcTextSize(t.c_str(), nullptr, false, w).y + gap; };
+    float h = button * (3 + (video ? 1 : 0) + (offer ? 1 : 0)) + gap * (2 + (video ? 1 : 0) + (offer ? 1 : 0)) +
+              lines(update_line) + lines(report.message);
+    ImGui::SetCursorPosY(std::max(ImGui::GetCursorPosY(), body_h - h));
+    auto status = [&](const std::string& t) {
+        if (t.empty()) return;
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + w);
+        ImGui::TextDisabled("%s", t.c_str());
+        ImGui::PopTextWrapPos();
+    };
+    if (QuietButton("Check for updates")) CheckForUpdates();
+    Hint("Looks for a newer version and installs it through the setup. Your saves, settings and game stay as they are.");
+    status(update_line);
+    if (offer) {
+        std::string latest = u.latest.size() > 1 && (u.latest[0] == 'v' || u.latest[0] == 'V') ? u.latest.substr(1) : u.latest;
+        if (CanInstallUpdates()) {
+            std::string label = "Update to " + latest;
+            if (QuietButton(label.c_str())) InstallUpdate();
+            Hint("Downloads the new version, closes the game and opens the setup, which gets it ready for your PC. Your "
+                 "saves, settings and game stay as they are.");
+        } else {
+            QuietButton("Updates through git");
+            Hint("This is a build folder, not a release: update it with git pull and build.bat.");
+        }
+    }
+    if (QuietButton("Report a problem")) SaveReport();
+    Hint("Saves a zip with your logs, settings and crash reports to the Desktop and opens the page to report it on. "
+         "Attach the zip there.");
+    status(report.message);
+    if (video) {
+        if (QuietButton("Reset")) ResetVideo(s);
+        Hint("Puts every Display and Graphics setting back to its default.");
+    }
+    if (QuietButton("Close  F1")) open = false;
+    Hint("Closes the menu. On a controller: B, or Back and Start together.");
+}
+
+// breakdown-recomp patch: the version, small, spaced and faint, in the panel's bottom left corner below the page list
+void VersionTag(ImDrawList* d, ImVec2 wpos, float panel_w, float x, float H, float em) {
+    if (!kGame.version || !*kGame.version) return;
+    std::string text;
+    for (const wchar_t* p = kGame.version; *p; p++)
+        text += *p >= L'a' && *p <= L'z' ? char(*p - L'a' + 'A') : *p < 0x80 ? char(*p) : '?';
+    const Look& L = CurrentLook();
+    float size = 0.62f * em;
+    d->PushClipRect(wpos, ImVec2(wpos.x + panel_w, wpos.y + H), false);
+    DrawTracked(d, ImVec2(x, wpos.y + H - 1.5f * em), size, ImGui::GetColorU32(ImVec4(L.accent.x, L.accent.y, L.accent.z, 0.55f)),
+                text.c_str(), 0.14f * em);
+    d->PopClipRect();
+}
+
 void Menu() {
     Settings& s = Get();
     ImGuiIO& io = ImGui::GetIO();
@@ -630,15 +715,9 @@ void Menu() {
                 DrawTracked(nd, ImVec2(p.x + hex_r * 2 + 0.9f * em, cy - label * 0.55f), label, text, kPageNames[i], 0.28f * em);
             }
             ImGui::PopStyleColor(3);
-            // Close and Reset at the foot of the page list
-            ImGui::SetCursorPosY(body_h - ImGui::GetFrameHeight() * (video ? 2 : 1) - st.ItemSpacing.y * (video ? 1 : 0));
-            if (video) {
-                if (QuietButton("Reset")) ResetVideo(s);
-                Hint("Puts every Display and Graphics setting back to its default.");
-            }
-            if (QuietButton("Close  F1")) open = false;
-            Hint("Closes the menu. On a controller: B, or Back and Start together.");
+            NavFoot(s, video, nav_w, body_h, open);
             ImGui::EndChild();
+            VersionTag(d, wpos, panel_w, at.x, H, em);
             ImGui::SameLine(0, 1.5f * em);
             ImGui::BeginChild("##body", ImVec2(0, body_h), ImGuiChildFlags_NavFlattened,
                               ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);

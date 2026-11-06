@@ -214,6 +214,10 @@ struct GameInfo {
     const wchar_t* controls = nullptr;
     const wchar_t* platform_line = nullptr;  // under the installer's buttons, e.g. the title ID
     const wchar_t* version = nullptr;        // breakdown-recomp patch: the installer's header, e.g. v0.4
+    // breakdown-recomp patch: the F1 menu's Report a problem opens issues_url; Check for updates reads the latest release
+    // of the GitHub repository update_repo ("owner/name"). Null leaves either out.
+    const char* issues_url = nullptr;
+    const char* update_repo = nullptr;
 };
 extern const GameInfo kGame;
 
