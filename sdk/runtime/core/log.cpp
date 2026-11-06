@@ -20,6 +20,7 @@ static std::string g_path;
 static auto g_start = std::chrono::steady_clock::now();
 
 constexpr int kKeep = 30;
+constexpr int kSessions = 5;  // breakdown-recomp patch: release logs kept, this session's included
 
 // the run number of prefix_NNN.log, 0 for another name
 static int RunNumber(const fs::path& file, const std::string& prefix) {
@@ -35,6 +36,22 @@ void Init(const std::string& dir, const std::string& prefix, bool append) {
     fs::create_directories(dir, ec);
     if (!kVerbose) {
         g_path = (fs::path(dir) / (prefix + ".log")).string();
+        // breakdown-recomp patch: the last kSessions sessions are kept for problem reports: a new session moves
+        // prefix.log to prefix.1.log, that one to prefix.2.log and so on, dropping the oldest. A log another copy still
+        // has open cannot be moved; the new session then carries on in it rather than wiping it.
+        if (!append && fs::exists(g_path, ec)) {
+            auto numbered = [&](int n) { return fs::path(dir) / (prefix + "." + std::to_string(n) + ".log"); };
+            fs::path moving = g_path + ".moving";  // moved aside first: only then are the older ones shifted
+            fs::rename(g_path, moving, ec);
+            if (ec) {
+                append = true;
+            } else {
+                fs::remove(numbered(kSessions - 1), ec);
+                for (int n = kSessions - 2; n >= 1; n--)
+                    if (fs::exists(numbered(n), ec)) fs::rename(numbered(n), numbered(n + 1), ec);
+                fs::rename(moving, numbered(1), ec);
+            }
+        }
         g_file = std::fopen(g_path.c_str(), append ? "a" : "w");
         return;
     }
