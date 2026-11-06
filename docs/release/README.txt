@@ -44,6 +44,7 @@ F1      settings, in a panel down the left of the screen, on four pages: Display
         counter), Game (language, intro, extras, cheats) and Controls (mouse look and every key and mouse
         button). The line at the bottom explains the setting under the mouse.
 F3      saves a thread dump to the log (for bug reports)
+        F1 also has Report a problem and Check for updates under its pages, and the version at the bottom
 Controller: any XInput/SDL controller, as on the Xbox. Hold Back and press Start for the settings (A changes,
         B closes, LB and RB change the page).
 Keyboard and mouse (defaults, all rebindable in F1 > Controls):
@@ -56,9 +57,22 @@ Folders
 resources\game       your imported game (delete it to run the setup again)
 resources\settings   settings.toml
 resources\saves      saved games (the console hard disk)
-resources\logs       logs and crash dumps: attach breakdown.log to bug reports
+resources\logs       logs and crash dumps: breakdown.log is this session's, breakdown.1.log to breakdown.4.log
+                     the four before it; CrashDumps keeps the newest five
 resources\runtime    the compiler and the game code built on your PC
 licenses             licences of the included software
+
+Reporting a problem
+-------------------
+F1 > Report a problem saves a zip on your Desktop (Breakdown-report-<date>-<time>.zip) with the logs, the newest
+crash dumps, settings.toml and a short info.txt (version, Windows, CPU and graphics card), then shows it in Explorer
+and opens the project's issues page. Describe what happened there and attach the zip. Nothing is sent by itself.
+
+Updates
+-------
+F1 > Check for updates looks for a newer release on the project's GitHub page. Update downloads it, closes the game
+and opens the setup, which builds the game code for the new version. Your game, saves, settings and logs stay as they
+are. You can also update by hand: extract the new zip over this folder.
 
 Breakdown is a trademark of Bandai Namco Entertainment. This project is not affiliated with or endorsed by Bandai
 Namco or Microsoft.

@@ -108,3 +108,26 @@ before calling them a bug.
 `tests\look_around.txt` presses through the title (Start, then A through New Game and the difficulty), takes a picture
 once the area is up, turns the camera right in steps with a picture each, walks forward, and turns again. Each area takes
 about a minute and a half, so all 21 take about half an hour.
+
+## Updates and problem reports without the menu
+
+F1 > Check for updates and F1 > Report a problem (`sdk/runtime/app/update.cpp`, `report.cpp`) have switches that run
+them with no window and exit, logging into `breakdown-update.log` (the player's `breakdown.log` is not rotated):
+
+```
+Breakdown.exe --check-updates
+Breakdown.exe --check-updates --install-update
+Breakdown.exe --save-report
+```
+
+- `--check-updates` checks the version comparison against a fixed list, then the latest release, and exits with 0 (up to
+  date, or no releases: a 404, as while the repository is private), 10 (a newer release), or 1 (failed, the reason in
+  the log).
+- `--install-update` (portable releases only) also installs a newer release: download, unpack, Breakdown.exe renamed
+  Breakdown.old.exe and the new one copied in, but the new one is not started (that opens the setup window). Exit 20
+  when installed. The next start removes Breakdown.old.exe and `resources\runtime\update`.
+- `BREAKDOWN_UPDATE_URL` replaces the GitHub API address, so a local server can stand in for a release: a folder with
+  `releases\latest` (JSON with `tag_name` and an asset `browser_download_url` ending in `/Breakdown.zip`) and the zip,
+  served with `python -m http.server 8765`, and `BREAKDOWN_UPDATE_URL=http://127.0.0.1:8765/releases/latest`.
+- `--save-report` writes the report zip without opening Explorer or the browser; `BREAKDOWN_REPORT_DIR` puts it
+  somewhere other than the Desktop.
