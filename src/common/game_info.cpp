@@ -59,7 +59,11 @@ const gameimport::Profile kProfile = [] {
     p.title_id = 0x4E4D0009;  // "NM" 0009
     p.xbe_sha1 = {"58ad8f363f20962e7f672c99d3826b33a4958b23"};
     // the same release with a patched header (region-free or HDD-ready packs, re-signed or debug-keyed copies)
-    p.xbe_code_sha1 = {"23f7997a5f5dcedc0c83b89109e705ce422c6c5e"};
+    p.xbe_code_sha1 = {"23f7997a5f5dcedc0c83b89109e705ce422c6c5e",
+                       // a mod-pack copy (j's friend, 2026-11-08): region free, any media, title "Breakdown", and the
+                       // one code byte at 0x1AD5D6 jnl -> jmp, which skips the media check's failure path in the XAPI
+                       // start-up (0x1AD39E succeeds here anyway); whole file 28c53bd859f37f636ca2cb128685789fee7e7d2d
+                       "7b66c7c5712ab2accde329255d0b2a069f6b25ba"};
     p.required = {"default.xbe",           "stream/bgm.sth",         "stream/bgm.stw",
                   "stream/voice.sth",      "stream/voice.stw",       "stream/se.sth",
                   "stream/se.stw",         "romdata/common/base.pak", "romdata/common/title.pak",

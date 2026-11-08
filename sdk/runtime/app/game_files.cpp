@@ -86,7 +86,7 @@ bool FindGame(GameFiles& game) {
         std::string code = gameimport::XbeCodeSha1(xbe);
         bool same_code = !match && kGame.profile && gameimport::ReleaseMatch(xbe, *kGame.profile);
         LOGR("Game: %s in %s, sha1 %s, code %s%s", IMAGE_XBE, name.string().c_str(), sha.c_str(), code.c_str(),
-             match ? "" : same_code ? " (header patched, same code)" : ", another release");
+             match ? "" : same_code ? " (a known patched copy of this release)" : ", another release");
         match |= same_code;
         if (match) {
             game = {assets, std::move(xbe)};

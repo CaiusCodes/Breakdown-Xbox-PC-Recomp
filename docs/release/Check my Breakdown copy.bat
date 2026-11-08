@@ -81,8 +81,8 @@ if ($b.Length -lt 0x180 -or [Text.Encoding]::ASCII.GetString($b, 0, 4) -ne 'XBEH
     $out.Add('Code fingerprint: ' + (Hex $code.Hash))
     $out.Add(('Entry {0:X8}, kernel thunk {1:X8}, base {2:X8}' -f $entry, $thunk, $base))
     $out.Add('Sections: ' + ($secs -join ', '))
-    if ((Hex $code.Hash) -eq '23f7997a5f5dcedc0c83b89109e705ce422c6c5e') {
-        $out.Add('=> The same game code as Breakdown (USA), the release this PC version supports.')
+    if (@('23f7997a5f5dcedc0c83b89109e705ce422c6c5e', '7b66c7c5712ab2accde329255d0b2a069f6b25ba') -contains (Hex $code.Hash)) {
+        $out.Add('=> Breakdown (USA), the release this PC version supports (or a known patched copy of it).')
     } else {
         $out.Add('=> Different game code from Breakdown (USA): another release or a modified file.')
     }
