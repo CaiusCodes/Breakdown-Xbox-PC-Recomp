@@ -4,6 +4,8 @@ Item numbers refer to docs/progress.md, which has the full detail and the test e
 
 ## Unreleased
 
+- Mouse turning is direct while walking: the view turns exactly as far and as fast as the mouse moves, with no cap and no catching up (it used to go through the right stick, capped at about 257 degrees a second) (68).
+- The setup accepts a Breakdown (USA) copy whose default.xbe header was patched by a dump or region tool (region-free, HDD-ready, re-signed), checked by the game code it holds; a copy whose code differs is still refused.
 - Logs for remote testing. A release log now keeps warnings (at most 500 a session) and writes every line to disk at once, so a hard crash or a killed game still leaves it complete. It lists each controller plugged in with its USB ids and type, the graphics driver version, video memory and D3D12 feature level, and a lost GPU device with its reason (hung, reset, driver error). A crash logs the exception, its address as module+offset, the registers and the host call stack, then the dump's path, and a message box tells the player where the log is and to run "Make a problem report.bat", new in the release folder, which saves the report zip without the game running.
 - F1 > Game > Level select (testing): New Game starts in any of the 22 areas, in story order, at its entrance (the test mode's `area` option). Not saved, off again at the next start.
 

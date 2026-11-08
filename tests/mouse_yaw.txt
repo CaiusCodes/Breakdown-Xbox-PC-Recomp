@@ -1,0 +1,23 @@
+# Breakdown background test: start a new game in one area and look around (docs/testing.md).
+# Run: Breakdown.exe --test tests\mouse_yaw.txt --test-set mouse=dx,0,from,to  (logs the view yaw per game frame)
+# Frames count the game's presented frames (30 a second). Presses: frame, buttons, frames held.
+
+area hon_under
+skip_intro 1          # straight to the title screen
+infinite_health 1     # enemies at the entrance cannot end the run
+quit 2400
+
+# title screen: Start, then New Game and through the difficulty and confirm screens
+270 START 6
+770 START 6
+870 START 6
+1070 A 6
+1220 A 6
+1370 A 6
+1520 A 6
+
+# the area is up by about frame 1800; the mouse turns from options: mouse dx,dy,from,to
+mouse_log 1
+shot 1990
+shot 2030
+mouse 2000,0,2000,2006;100,0,2200,2260

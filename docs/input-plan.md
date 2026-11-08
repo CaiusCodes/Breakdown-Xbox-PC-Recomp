@@ -148,8 +148,11 @@ angle asked, and carries what could not be turned this frame into the next:
   frames, 7.2 then 7.2 in even 0.12 steps; with yaw 0.48 and pitch 0.24 for 40 frames, yaw 19.2 then 18.9, pitch 9.6
   then 9.6; the bed is unchanged (19.2 and -9.6 then 18.5 and -9.5 in the game's steps).
 
-Open: the bed's 1.5 degree floor is the game's own (the pad turns no finer). Yaw could be made exact the same way if
-its controller is found; walking it already turns in 0.11 degree steps.
+- **Exact yaw while walking** (2026-11-08, progress.md 68). The stick path capped a turn at about 8.5 degrees a game
+  frame, so fast flicks lagged. The player's facing is a quaternion about the vertical axis at player + 0x10, which
+  0x60D50 turns into the player's matrix; the 0x5C610 hook adds the mouse's yaw to it every walking step, any speed.
+
+Open: the bed's 1.5 degree floor is the game's own (the pad turns no finer); the bed still uses the stick model.
 
 ## Buttons as built (2026-11-02, not yet tested on Windows)
 

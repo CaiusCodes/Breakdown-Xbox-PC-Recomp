@@ -210,6 +210,7 @@ struct DirectPitch {
     uint32_t asked = 0;    // the frame the mouse wrote a probe value
     int dir = 0;           // its sign: + down
     float pending = 0;     // degrees asked and not yet turned
+    float yaw = 0;         // direct yaw: degrees asked (mouse right positive), turned at the next step
     uint32_t cam = 0;      // the player's view controller (nearest the camera last frame)
     uint32_t best = 0;     // this frame's nearest so far
     float best_d = 0;
@@ -299,6 +300,90 @@ void Watch(long frame) {
         mprotect(reinterpret_cast<void*>(g_watch_page), 4096, PROT_READ | PROT_WRITE);
     }
 }
+#endif
+
+#ifdef _WIN32
+// test aid: "watch off,len,from,to" makes the page of player+off read-only in those test frames and records each host
+// code address that writes player+off..+len, with the guest return addresses on the guest stack, logged at "to"
+namespace wwatch {
+uint8_t* g_page = nullptr;
+uintptr_t g_lo = 0, g_hi = 0;
+std::atomic<bool> g_on{false};
+thread_local bool t_rearm = false;
+struct Hit { uintptr_t rip = 0; uint32_t count = 0; uint32_t ret[6] = {}; };
+Hit g_hits[64];
+std::atomic<int> g_nhits{0};
+LONG CALLBACK Veh(EXCEPTION_POINTERS* e) {
+    auto* r = e->ExceptionRecord;
+    if (r->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && r->NumberParameters >= 2 && g_page) {
+        uintptr_t a = r->ExceptionInformation[1];
+        if (a < uintptr_t(g_page) || a >= uintptr_t(g_page) + 4096) return EXCEPTION_CONTINUE_SEARCH;
+        if (a >= g_lo && a < g_hi) {
+            uintptr_t rip = e->ContextRecord->Rip;
+            int n = g_nhits.load();
+            int i = 0;
+            while (i < n && g_hits[i].rip != rip) i++;
+            if (i == n && n < 64) {
+                g_hits[n].rip = rip;
+                if (kernel::Thread* t = kernel::Current(); t && t->ctx) {
+                    int k = 0;
+                    for (uint32_t w = 0; w < 64 && k < 6; w++) {
+                        uint32_t sa = t->ctx->esp + w * 4;
+                        uint32_t v = kernel::R32(sa);
+                        if (v >= 0x11000 && v < 0x1BD840) g_hits[n].ret[k++] = v;
+                    }
+                }
+                g_nhits = n + 1;
+            }
+            if (i < 64) g_hits[i].count++;
+        }
+        DWORD old;
+        VirtualProtect(g_page, 4096, PAGE_READWRITE, &old);
+        e->ContextRecord->EFlags |= 0x100;
+        t_rearm = true;
+        return EXCEPTION_CONTINUE_EXECUTION;
+    }
+    if (r->ExceptionCode == EXCEPTION_SINGLE_STEP && t_rearm) {
+        t_rearm = false;
+        DWORD old;
+        if (g_on) VirtualProtect(g_page, 4096, PAGE_READONLY, &old);
+        return EXCEPTION_CONTINUE_EXECUTION;
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+void Step(uint32_t player, long frame) {
+    static unsigned off = 0, len = 0;
+    static long from = 0, to = 0;
+    static bool ok = std::sscanf(app::TestOption("watch").c_str(), "%x,%x,%ld,%ld", &off, &len, &from, &to) == 4;
+    static bool started = false, done = false;
+    if (!ok || done || !player) return;
+    if (!started && frame >= from) {
+        started = true;
+        uintptr_t a = uintptr_t(kernel::g_base + player + off);
+        g_page = reinterpret_cast<uint8_t*>(a & ~uintptr_t(4095));
+        g_lo = a;
+        g_hi = a + len;
+        AddVectoredExceptionHandler(1, Veh);
+        g_on = true;
+        DWORD old;
+        VirtualProtect(g_page, 4096, PAGE_READONLY, &old);
+        LOGR("watch: player+%X..+%X (%08X) from %ld", off, off + len, player + off, frame);
+    } else if (started && frame >= to) {
+        done = true;
+        g_on = false;
+        DWORD old;
+        VirtualProtect(g_page, 4096, PAGE_READWRITE, &old);
+        HMODULE dll = GetModuleHandleW(L"Breakdown.dll");
+        for (int i = 0; i < g_nhits.load(); i++) {
+            const Hit& h = g_hits[i];
+            LOGR("watch: %zu writes from %s+%llX, guest returns %08X %08X %08X %08X %08X %08X", size_t(h.count),
+                 dll && h.rip >= uintptr_t(dll) && h.rip < uintptr_t(dll) + 0x4000000 ? "Breakdown.dll" : "exe",
+                 (unsigned long long)(h.rip - (dll ? uintptr_t(dll) : 0)), h.ret[0], h.ret[1], h.ret[2], h.ret[3],
+                 h.ret[4], h.ret[5]);
+        }
+    }
+}
+}  // namespace wwatch
 #endif
 
 void Apply(uint32_t obj) {
@@ -392,8 +477,17 @@ void Apply(uint32_t obj) {
     last_yaw = yaw;
     last_pitch = pitch;
 
+    // walking, the yaw is set directly (DirectYaw in the 0x5C610 hook): no cap, no backlog, any speed
+    bool walking = g_dp.frames + 1 - g_dp.seen <= 2;
+    if (walking) {
+        g_dp.yaw = std::clamp(g_dp.yaw + float(dx) * k, -720.0f, 720.0f);
+        yaw_axis = {};
+    } else if (g_dp.yaw) {
+        g_dp.yaw = 0;
+    }
     // the pad's own right stick wins; the mouse's backlog is dropped
-    if (kernel::R32(obj + 0x10) != 0) {
+    if (walking) {
+    } else if (kernel::R32(obj + 0x10) != 0) {
         yaw_axis = {};
     } else {
         float turned;
@@ -433,6 +527,10 @@ void Apply(uint32_t obj) {
         if (v) kernel::W32(obj + 0x14, uint32_t(pitch_axis.pending > 0 ? v : -v));
     }
 #ifdef _WIN32
+    if (g_dp.cam) wwatch::Step(g_dp.cam - 0x3A0, test_frame);
+    if (Test().log && (dx || yaw_axis.pending))
+        LOGR("mouse: frame %ld dx %d yaw %.2f pending %.2f wrote %d", test_frame, dx, yaw, yaw_axis.pending,
+             int32_t(kernel::R32(obj + 0x10)));
     if (Test().log && (dy || g_dp.pending || pitch_axis.pending))
         LOGR("mouse: frame %ld dy %d pitch %.2f %s pending %.2f stick %.2f wrote %d", test_frame, dy, pitch,
              direct ? "walking" : "stick", g_dp.pending, pitch_axis.pending, int32_t(kernel::R32(obj + 0x14)));
@@ -580,6 +678,23 @@ X86_FUNC(sub_0005C610) {
     if (cam != dp.cam || kernel::R16(cam + 0xC) != 0) return;
 
     dp.seen = dp.frames;
+    // Direct yaw. The player's facing is a quaternion about the vertical axis at player + 0x10 (x y z w, only y and
+    // w set), which 0x60D50 turns into the player's matrix; the view follows it. Found by write-watching that matrix
+    // (test option "watch") and turning the quaternion by hand: the view turned at once and stayed. The mouse's yaw is
+    // added to it here, in the player's own view step, so it only turns while the player can walk and look (not in a
+    // menu, a cutscene or on the bed, where the stick model above still turns the view).
+    if (dp.yaw) {
+        uint32_t q = cam - 0x3A0 + 0x10;
+        float qx = f(q), qy = f(q + 4), qz = f(q + 8), qw = f(q + 12);
+        if (std::isfinite(qy) && std::isfinite(qw) && std::fabs(qx) < 0.01f && std::fabs(qz) < 0.01f &&
+            std::fabs(qy * qy + qw * qw - 1) < 0.05f) {
+            float th = 2 * std::atan2(qy, qw) - dp.yaw / 57.29578f;  // mouse right turns right: the angle falls
+            auto w = [](uint32_t a, float x) { uint32_t u; std::memcpy(&u, &x, 4); kernel::W32(a, u); };
+            w(q + 4, std::sin(th / 2));
+            w(q + 12, std::cos(th / 2));
+        }
+        dp.yaw = 0;
+    }
 #ifdef _WIN32
     if (Test().log && dp.asked == dp.frames)
         LOGR("mouse: view controller acc %d angle %d -> %d limits %d %d dir %d", acc, before,
