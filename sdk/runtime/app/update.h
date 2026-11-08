@@ -27,6 +27,15 @@ int ReportCommand();
 // the machine in a few lines (system_info.cpp): version, OS, CPU, RAM, GPUs, display; for the log and info.txt
 std::vector<std::string> SystemSummary();
 
+// ---- bug marks (bug_mark.cpp) ----
+void MarkBug();                                    // F8: the moment into the log and logs\bugs, a picture of the next frame
+bool BugShotDue(std::filesystem::path& file);      // the renderer: a picture is due, into file
+std::filesystem::path BugDir();
+int BugMarks();                                    // this session's
+std::string BugNote();                             // the report's "What happened?" text
+void BugNoteBox(float width, float height);        // the F1 menu draws it (UiLock held)
+void DrawBugToast();                               // each frame inside the ImGui frame
+
 // ---- updates (update.cpp) ----
 enum class UpdateStage { Idle, Checking, UpToDate, NoReleases, Available, Failed, Downloading, Installing, Restarting };
 struct UpdateState {

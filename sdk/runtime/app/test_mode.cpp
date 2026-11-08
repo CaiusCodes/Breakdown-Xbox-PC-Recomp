@@ -26,6 +26,7 @@
 #pragma comment(lib, "shell32.lib")  // CommandLineToArgvW
 
 #include <algorithm>
+#include <cstdlib>
 #include <atomic>
 #include <chrono>
 #include <cstdio>
@@ -38,6 +39,7 @@
 #include <vector>
 
 #include "app/app.h"
+#include "app/update.h"  // breakdown-recomp patch: MarkBug
 #include "core/input.h"
 #include "core/log.h"
 
@@ -259,6 +261,9 @@ uint64_t TestFrames() { return g_frame.load(); }
 
 void TestFrame(uint64_t frame) {
     g_frame.store(frame);
+    // breakdown-recomp patch: "bug_mark F" presses F8 at frame F (bug_mark.cpp), into the run's own folder
+    static const uint64_t bug_at = std::strtoull(TestOption("bug_mark").c_str(), nullptr, 10);
+    if (bug_at && frame == bug_at) MarkBug();
     static bool closing = false;
     if (!closing && frame >= Run().quit) {
         closing = true;

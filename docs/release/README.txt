@@ -44,6 +44,7 @@ F1      settings, in a panel down the left of the screen, on four pages: Display
         counter), Game (language, intro, extras, cheats) and Controls (mouse look and every key and mouse
         button). The line at the bottom explains the setting under the mouse.
 F3      saves a thread dump to the log (for bug reports)
+F8      marks a bug: saves a picture, where you are and what you pressed (see Reporting a problem)
         F1 also has Report a problem and Check for updates under its pages, and the version at the bottom
 Controller: any XInput/SDL controller, as on the Xbox. Hold Back and press Start for the settings (A changes,
         B closes, LB and RB change the page).
@@ -64,6 +65,10 @@ licenses             licences of the included software
 
 Reporting a problem
 -------------------
+Play testing: when something goes wrong (you fall through a floor, get stuck, a picture looks wrong), press F8 at
+once. It saves a picture of that moment and a note of the area, your position and facing, and the last few
+seconds of buttons, into resources\logs\bugs, and marks the moment in the log. Keep playing; mark as many as you
+like. Then open F1, type what happened in "What happened?" (one line per bug is fine), and press Report a problem.
 F1 > Report a problem saves a zip on your Desktop (Breakdown-report-<date>-<time>.zip) with the logs, the newest
 crash dumps, settings.toml and a short info.txt (version, Windows, CPU and graphics card), then shows it in Explorer
 and opens the project's issues page. Describe what happened there and attach the zip. Nothing is sent by itself.

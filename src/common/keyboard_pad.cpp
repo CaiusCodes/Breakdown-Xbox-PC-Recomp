@@ -144,7 +144,7 @@ constexpr KeyName kNames[] = {
 // F1 to F3 belong to the settings menu, the FPS counter and frame capture; the plain Shift, Ctrl and Alt codes
 // stand for either side, and their sided codes are offered instead
 bool Bindable(int vk) {
-    if (vk <= 0 || vk > 0xFE || vk == VK_F1 || vk == VK_F2 || vk == VK_F3) return false;
+    if (vk <= 0 || vk > 0xFE || vk == VK_F1 || vk == VK_F2 || vk == VK_F3 || vk == VK_F8) return false;  // F8 marks a bug
     if (vk == VK_SHIFT || vk == VK_CONTROL || vk == VK_MENU || vk == VK_LWIN || vk == VK_RWIN || vk == VK_CANCEL)
         return false;
     return true;
@@ -241,8 +241,17 @@ void OnWheel(int delta) {
 #endif
 }
 
+void RecordPad(const input::Pad& pad);  // src/game/bug_state.cpp: pad 1's last seconds, for F8's bug marks
+
 void KeyboardPad(int port, input::Pad& pad) {
     MenuPointerPad(port, pad);
+    struct Record {  // pad 1 as the game gets it, whichever way this returns
+        int port;
+        input::Pad& pad;
+        ~Record() {
+            if (port == 0) RecordPad(pad);
+        }
+    } record{port, pad};
 #ifdef _WIN32
     if (port != 0) return;
     if (app::MenuOpen()) ClearWheel();  // the wheel scrolls the menu, not the game behind it

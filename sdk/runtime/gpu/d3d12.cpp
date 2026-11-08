@@ -30,6 +30,7 @@
 #include <backends/imgui_impl_win32.h>
 
 #include "app/overlay.h"  // breakdown-recomp patch
+#include "app/update.h"  // breakdown-recomp patch: bug marks
 #include "app/app.h"
 #include "core/diag.h"
 #include "core/log.h"
@@ -3930,6 +3931,7 @@ void D3D12Backend::RenderUi() {
     ImGui::NewFrame();
     app::DrawOverlay();  // breakdown-recomp patch: FPS counter, diagnostics, settings menu
     if (app::kGame.ui) app::kGame.ui(fps_);
+    app::DrawBugToast();  // breakdown-recomp patch
     ImGui::Render();
     ID3D12DescriptorHeap* uh[] = {ui_heap_.Get()};
     cl_->SetDescriptorHeaps(1, uh);
@@ -4072,6 +4074,7 @@ void D3D12Backend::Present(const Surface& front) {
         if (t && !t->depth && !app::TestShotDue(presents_ + 1, shot)) shot.clear();
         app::TestFrame(presents_ + 1);
     }
+    if (shot.empty() && t && !t->depth) app::BugShotDue(shot);  // F8's picture (app/bug_mark.cpp)
     if (ramp_dirty_) UploadGammaRamp();
     Transition(lut_.Get(), lut_state_, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
 

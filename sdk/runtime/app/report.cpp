@@ -106,10 +106,26 @@ void Work(bool open) {
     }
     if (fs::copy_file(Paths().settings / kGame.settings, stage / kGame.settings, fs::copy_options::overwrite_existing, ec))
         entries.push_back(fs::path(kGame.settings).wstring());
+    // breakdown-recomp patch: F8's bug marks (bug_mark.cpp) and the menu's "What happened?" text
+    size_t marks = 0;
+    if (fs::is_directory(BugDir(), ec)) {
+        fs::create_directories(stage / "bugs", ec);
+        for (const auto& e : fs::directory_iterator(BugDir(), ec))
+            if (e.is_regular_file(ec) && fs::copy_file(e.path(), stage / "bugs" / e.path().filename(),
+                                                       fs::copy_options::overwrite_existing, ec) &&
+                e.path().extension() == L".txt")
+                marks++;
+        entries.push_back(L"bugs");
+    }
+    if (std::string note = BugNote(); !note.empty()) {
+        std::ofstream(stage / "note.txt") << note << "\n";
+        entries.push_back(L"note.txt");
+    }
     {
         std::ofstream info(stage / "info.txt");
         for (const std::string& line : SystemSummary()) info << line << "\n";
-        info << "Logs: " << logs << ", crash dumps: " << dumps << " of " << dmp.size() << "\n";
+        info << "Logs: " << logs << ", crash dumps: " << dumps << " of " << dmp.size() << ", bug marks: " << marks
+             << " (" << BugMarks() << " this session)\n";
     }
     entries.push_back(L"info.txt");
 
@@ -122,7 +138,7 @@ void Work(bool open) {
         Set(false, "Could not write the report, see the log");
         return;
     }
-    LOGR("report: %s, %zu logs, %zu crash dumps", Utf8(zip.wstring()).c_str(), logs, dumps);
+    LOGR("report: %s, %zu logs, %zu crash dumps, %zu bug marks", Utf8(zip.wstring()).c_str(), logs, dumps, marks);
     Set(false, "Report saved to your Desktop");
     if (!open) return;
 

@@ -575,8 +575,9 @@ void NavFoot(Settings& s, bool video, float w, float body_h, bool& open) {
     std::string update_line = UpdateLine(u);
     const bool offer = u.stage == UpdateStage::Available;
     auto lines = [&](const std::string& t) { return t.empty() ? 0.0f : ImGui::CalcTextSize(t.c_str(), nullptr, false, w).y + gap; };
+    const float note_h = ImGui::GetTextLineHeight() * 3 + st.FramePadding.y * 2;  // the "What happened?" box
     float h = button * (3 + (video ? 1 : 0) + (offer ? 1 : 0)) + gap * (2 + (video ? 1 : 0) + (offer ? 1 : 0)) +
-              lines(update_line) + lines(report.message);
+              lines(update_line) + lines(report.message) + ImGui::GetTextLineHeight() + note_h + gap * 2;
     ImGui::SetCursorPosY(std::max(ImGui::GetCursorPosY(), body_h - h));
     auto status = [&](const std::string& t) {
         if (t.empty()) return;
@@ -599,9 +600,14 @@ void NavFoot(Settings& s, bool video, float w, float body_h, bool& open) {
             Hint("This is a build folder, not a release: update it with git pull and build.bat.");
         }
     }
+    // breakdown-recomp patch: what happened, in the player's words, goes into the report as note.txt
+    ImGui::TextDisabled("What happened?");
+    BugNoteBox(w, note_h);
+    Hint("Describe the problem: what you did, what went wrong, and where. F8 during play marks the moment with a "
+         "picture; the report includes those too.");
     if (QuietButton("Report a problem")) SaveReport();
-    Hint("Saves a zip with your logs, settings and crash reports to the Desktop and opens the page to report it on. "
-         "Attach the zip there.");
+    Hint("Saves a zip with your logs, settings, crash reports, F8 bug marks and the text above to the Desktop and "
+         "opens the page to report it on. Attach the zip there.");
     status(report.message);
     if (video) {
         if (QuietButton("Reset")) ResetVideo(s);

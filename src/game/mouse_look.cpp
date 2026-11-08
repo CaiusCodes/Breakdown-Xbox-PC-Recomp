@@ -570,6 +570,17 @@ void Release() {
 
 }  // namespace
 
+// bug_state.cpp: the player's position (player + 0), and the view's yaw and pitch (pitch > 0 down), while walking
+bool PlayerPose(float pos[3], float& yaw, float& pitch) {
+    if (!g_dp.cam || g_dp.frames - g_dp.seen > 2) return false;
+    uint32_t player = g_dp.cam - 0x3A0;
+    for (int i = 0; i < 3; i++) {
+        uint32_t u = kernel::R32(player + uint32_t(i) * 4);
+        std::memcpy(&pos[i], &u, 4);
+    }
+    return ViewAngles(yaw, pitch);
+}
+
 // the game window is up: raw mouse input to it
 void MouseWindow(void* hwnd) {
 #ifdef _WIN32

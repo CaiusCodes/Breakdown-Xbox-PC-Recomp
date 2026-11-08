@@ -218,6 +218,8 @@ struct GameInfo {
     // of the GitHub repository update_repo ("owner/name"). Null leaves either out.
     const char* issues_url = nullptr;
     const char* update_repo = nullptr;
+    // breakdown-recomp patch: F8's bug mark asks the game for lines on its state (area, position, recent input)
+    std::vector<std::string> (*bug_state)() = nullptr;
 };
 extern const GameInfo kGame;
 

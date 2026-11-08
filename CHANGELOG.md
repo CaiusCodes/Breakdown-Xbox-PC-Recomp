@@ -4,6 +4,7 @@ Item numbers refer to docs/progress.md, which has the full detail and the test e
 
 ## Unreleased
 
+- F8 marks a bug while playing: a picture of the moment, the area, position and facing and the last few seconds of input go into logs\bugs and the log. F1 has a "What happened?" box; Report a problem zips both with the logs (70).
 - The setup accepts a known mod-pack copy of Breakdown (USA): region-free, any media, title "Breakdown", and one code byte patched to skip the media check (0x1AD5D6). "Check my Breakdown copy.bat" (in the release) reports a copy's region, version, build date, fingerprints and the parts that differ from the supported release.
 - Menu mouse: the highlight no longer flicks between items next to a greyed-out one (LOAD GAME without saves); clicks no longer get lost; ON, OFF and the arrows click as they look; the pause menu's own pages (options, game options, controller, adjust screen, sound) take the mouse too. The keyboard prompt icons are round grey buttons that fit where the game draws them (69).
 - Mouse turning is direct while walking: the view turns exactly as far and as fast as the mouse moves, with no cap and no catching up (it used to go through the right stick, capped at about 257 degrees a second) (68).

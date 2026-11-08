@@ -1,4 +1,5 @@
 #include <string>
+#include <vector>
 
 #include "app/app.h"
 #include "breakdown_version.h"  // CMake writes it (src/common/version.h.in)
@@ -27,6 +28,7 @@ extern bool g_infinite_health;
 extern uint32_t g_language;
 extern std::string g_start_area;
 extern std::string g_start_spot;
+std::vector<std::string> BugState();  // src/game/bug_state.cpp
 }
 
 namespace {
@@ -131,4 +133,5 @@ const app::GameInfo app::kGame = {
     .version = BREAKDOWN_VERSION[0] ? BREAKDOWN_VERSION : nullptr,  // the installer's header
     .issues_url = "https://github.com/CaiusCodes/breakdown-xbox-pc-recomp/issues",  // F1 > Report a problem
     .update_repo = "CaiusCodes/breakdown-xbox-pc-recomp",  // F1 > Check for updates: its latest release's Breakdown.zip
+    .bug_state = breakdown::BugState,     // F8's bug mark: area, position, recent input (src/game/bug_state.cpp)
 };
