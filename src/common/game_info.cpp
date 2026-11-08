@@ -58,6 +58,8 @@ const gameimport::Profile kProfile = [] {
     p.name = "Breakdown";
     p.title_id = 0x4E4D0009;  // "NM" 0009
     p.xbe_sha1 = {"58ad8f363f20962e7f672c99d3826b33a4958b23"};
+    // the same release with a patched header (region-free or HDD-ready packs, re-signed or debug-keyed copies)
+    p.xbe_code_sha1 = {"23f7997a5f5dcedc0c83b89109e705ce422c6c5e"};
     p.required = {"default.xbe",           "stream/bgm.sth",         "stream/bgm.stw",
                   "stream/voice.sth",      "stream/voice.stw",       "stream/se.sth",
                   "stream/se.stw",         "romdata/common/base.pak", "romdata/common/title.pak",
