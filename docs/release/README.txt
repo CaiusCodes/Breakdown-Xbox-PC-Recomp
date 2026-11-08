@@ -67,6 +67,16 @@ Reporting a problem
 F1 > Report a problem saves a zip on your Desktop (Breakdown-report-<date>-<time>.zip) with the logs, the newest
 crash dumps, settings.toml and a short info.txt (version, Windows, CPU and graphics card), then shows it in Explorer
 and opens the project's issues page. Describe what happened there and attach the zip. Nothing is sent by itself.
+If the game crashed or froze, start "Make a problem report.bat" in this folder instead: it saves the same zip on your
+Desktop. After a crash a message box says where the log and crash dump were saved.
+The log (resources\logs\breakdown.log) lists Windows, the CPU, the graphics card and its driver, the displays, the
+settings, each controller plugged in, and any warnings and errors; a crash adds the crash address and call stack.
+
+Testing other areas
+-------------------
+F1 > Game > Level select picks an area (in story order); quit to the title and choose New Game to start there.
+The story state is a new game's, so an area can look emptier than when you reach it by playing. It is off again at
+the next start. F1 > Game > Infinite health helps to get around.
 
 Updates
 -------

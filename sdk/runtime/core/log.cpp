@@ -1,6 +1,7 @@
 #include "core/log.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -69,7 +70,16 @@ void Init(const std::string& dir, const std::string& prefix, bool append) {
 const std::string& Path() { return g_path; }
 
 void Write(Level lv, const char* fmt, ...) {
-    if (!kVerbose && lv < Level::Error) return;
+    // breakdown-recomp patch: a release keeps warnings as well (a few dozen sites, each a real problem), at most
+    // kWarnings of them a session, so a remote report shows them
+    if (!kVerbose && lv < Level::Warn) return;
+    if (!kVerbose && lv == Level::Warn) {
+        static std::atomic<int> warnings{0};
+        constexpr int kWarnings = 500;
+        int n = warnings.fetch_add(1, std::memory_order_relaxed);
+        if (n > kWarnings) return;
+        if (n == kWarnings) fmt = "(more warnings are not logged)";
+    }
     char msg[4096];
     va_list ap;
     va_start(ap, fmt);
@@ -77,15 +87,18 @@ void Write(Level lv, const char* fmt, ...) {
     va_end(ap);
     double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - g_start).count();
     static const char* names[] = {"debug", "info", "warn", "error", "info"};
+    static const char* prefixes[] = {"", "", "warning: ", "error: ", ""};
     auto tid = std::hash<std::thread::id>()(std::this_thread::get_id()) & 0xFFFF;
     std::lock_guard<std::mutex> lock(g_mutex);
     char line[4300];
     int n = kVerbose ? std::snprintf(line, sizeof(line), "[%9.3f] [%s] [t%04zx] %s\n", t, names[int(lv)], size_t(tid), msg)
-                     : std::snprintf(line, sizeof(line), "[%9.3f] %s%s\n", t, lv == Level::Error ? "error: " : "", msg);
+                     : std::snprintf(line, sizeof(line), "[%9.3f] %s%s\n", t, prefixes[int(lv)], msg);
     n = std::min(n, int(sizeof(line)) - 1);
     if (g_file) {
         std::fwrite(line, 1, size_t(n), g_file);
-        if (lv >= Level::Warn) std::fflush(g_file);
+        // breakdown-recomp patch: a release writes few lines; each goes to disk at once, so a hard crash, a driver
+        // reset or a killed process still leaves the log complete
+        if (lv >= Level::Warn || !kVerbose) std::fflush(g_file);
     }
     std::fwrite(line, 1, size_t(n), stderr);
 }

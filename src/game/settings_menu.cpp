@@ -1,11 +1,13 @@
 // Breakdown's rows in the F1 settings menu (the runtime's overlay.cpp draws the window, its pages and the runtime's
 // own rows; app::Row and app::Hint lay out a row and its description).
 #include <cstdint>
+#include <cstdio>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "app/app.h"
+#include "core/log.h"
 #ifdef _WIN32
 #include <imgui.h>
 #endif
@@ -23,6 +25,8 @@ extern bool g_mouse_look;       // src/game/mouse_look.cpp
 extern uint32_t g_mouse_sensitivity;
 extern bool g_mouse_invert_y;
 void BindingsMenu();            // src/common/keyboard_pad.cpp
+extern std::string g_start_area;  // src/game/level_select.cpp
+extern std::string g_start_spot;
 
 #ifdef _WIN32
 namespace {
@@ -84,6 +88,35 @@ void GameMenu(app::MenuTab tab) {
                   "Every gallery picture, sound room track and the bonus movie, as after finishing the story. Your "
                   "saves are not changed."))
             app::Save();
+        {
+            // the areas in story order (the game's table at 0x2439D8); New Game then starts at the chosen one's
+            // entrance (src/game/level_select.cpp). Not saved: every start begins with the normal story.
+            static const char* const areas[] = {"Off (the story from the start)", "opening", "hon_under", "bettou",
+                                                "hon_hon", "plant", "labo1", "labo2", "shaft", "kyodo1", "gesui",
+                                                "tunnel2", "park", "hill", "silo", "future", "future2", "park2",
+                                                "hill2", "silo2", "axis", "park3", "ending"};
+            constexpr int kCount = int(sizeof(areas) / sizeof(areas[0]));
+            static char labels[kCount][48];
+            static const char* items[kCount];
+            if (!items[0])
+                for (int i = 0; i < kCount; i++) {
+                    if (i == 0) std::snprintf(labels[i], sizeof(labels[i]), "%s", areas[i]);
+                    else std::snprintf(labels[i], sizeof(labels[i]), "%02d  %s", i, areas[i]);
+                    items[i] = labels[i];
+                }
+            uint32_t chosen = 0;
+            for (int i = 1; i < kCount; i++)
+                if (g_start_area == areas[i]) chosen = uint32_t(i);
+            app::Heading("Testing");
+            if (Combo("Level select", chosen, items, kCount,
+                      "For testing: New Game starts in this area, in story order, at its entrance. Quit to the title "
+                      "and choose New Game. The story state is a new game's, so an area can look emptier than when "
+                      "you reach it by playing. Off again at the next start.")) {
+                g_start_area = chosen ? areas[chosen] : "";
+                g_start_spot.clear();
+                LOGR("settings menu: level select %s", chosen ? areas[chosen] : "off");
+            }
+        }
         app::Heading("Cheats");
         if (Check("Infinite health", g_infinite_health, "Hits never lower your health. Takes effect at once."))
             app::Save();
