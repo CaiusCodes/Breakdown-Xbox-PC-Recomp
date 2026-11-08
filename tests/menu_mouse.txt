@@ -1,0 +1,28 @@
+# Breakdown background test: the menu mouse (src/game/menu_mouse.cpp) in the front end and the pause menu, with the
+# keyboard prompt icons. Run: Breakdown.exe --test tests\menu_mouse.txt
+# menuptr frame:x,y[,L|R];...  moves the pointer (the game's 640x480) and clicks at those frames
+area hon_under
+skip_intro 1
+infinite_health 1
+prompt_icons 1
+quit 4200
+270 START 6
+770 START 6
+870 START 6
+menuptr 1000:300,179;1030:300,216;1040:310,217;1050:320,215;1060:330,216;1070:335,218;1100:300,253,L;1260:300,141,L;1410:492,216,L;1490:536,290,L;1570:300,300,R;1800:300,300,R;1900:300,179,L;3320:300,237,L;3460:300,158,L;3610:500,226,L;3710:300,300,R;3800:300,188,L;3960:540,248,L
+shot 1080
+shot 1250
+shot 1400
+shot 1480
+shot 1560
+shot 1850
+2050 A 8
+2200 A 8
+2350 A 8
+3250 START 8
+shot 3300
+shot 3450
+shot 3600
+shot 3700
+shot 3950
+shot 4050

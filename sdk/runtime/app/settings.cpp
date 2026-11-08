@@ -46,6 +46,7 @@ void Load() {
             if (std::string(key) == "render_scale") t.insert(key, std::strtod(v.c_str(), nullptr));  // 1.5 too
             else t.insert(key, int64_t(std::strtoll(v.c_str(), nullptr, 10)));
         }
+        if (TestOption("dump_textures") == "1") t.insert("dump_textures", true);  // to look at the game's own textures
     } else {
         try {
             t = toml::parse_file(File().string());

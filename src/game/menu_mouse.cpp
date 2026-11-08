@@ -22,6 +22,7 @@
 #include <cstdlib>
 #include <cstdio>
 #include <mutex>
+#include <string>
 
 #include "core/input.h"
 #include "core/log.h"
@@ -45,6 +46,7 @@
 namespace breakdown {
 
 void TitleShown();  // build_tag.cpp: the build number shows on the title and the main menu
+void PromptPad(int port, bool connected);  // prompt_icons.cpp
 
 namespace {
 
@@ -72,12 +74,20 @@ struct Screen {
 constexpr Screen kMain{"main menu", 4, {179, 216, 253, 290}, 18, 0, 600, 0, 0, 0};
 constexpr Screen kNewGame{"new game", 4, {179, 216, 253, 290}, 18, 0, 600, 0, 0, 0};
 constexpr Screen kOptions{"options", 4, {141, 179, 216, 253}, 18, 0, 600, 0, 0, 0};
-constexpr Screen kGameOptions{"game options", 5, {179, 216, 253, 290, 327}, 18, 0, 630, 0x0F, 400, 510};
+// value columns measured from Windows pictures (2026-11-08): the left arrow, ON, OFF and the right arrow at about x 390,
+// 434, 492 and 536; turn speed's minus, 1 to 5 and plus from 421 to 541
+constexpr Screen kGameOptions{"game options", 5, {179, 216, 253, 290, 327}, 18, 0, 630, 0x0F, 372, 466};
 constexpr Screen kController{"controller settings", 5, {140, 177, 214, 251, 324}, 18, 0, 630, 0x0F, 532, 562};
 constexpr Screen kAdjust{"adjust screen", 3, {179, 216, 290}, 18, 0, 630, 0x03, 400, 510};
 constexpr Screen kSound{"sound settings", 4, {179, 216, 253, 327}, 18, 0, 630, 0x07, 400, 510};
 constexpr Screen kExtras{"extras", 3, {179, 216, 253}, 18, 0, 600, 0, 0, 0};
 constexpr Screen kPauseMain{"pause", 6, {125, 153, 181, 209, 237, 265}, 14, 62, 578, 0, 0, 0};
+// the pause module's own pages (Windows pictures, 2026-11-08): its OPTIONS list and the four pages under it
+constexpr Screen kPauseOptions{"pause options", 4, {158, 188, 216, 244}, 14, 62, 578, 0, 0, 0};
+constexpr Screen kPauseGame{"pause game options", 5, {194, 226, 258, 292, 324}, 16, 62, 578, 0x0F, 360, 463};
+constexpr Screen kPauseController{"pause controller settings", 5, {166, 206, 248, 286, 346}, 18, 380, 590, 0x0F, 505, 540};
+constexpr Screen kPauseAdjust{"pause adjust screen", 3, {192, 226, 326}, 16, 62, 578, 0x03, 360, 467};
+constexpr Screen kPauseSound{"pause sound settings", 4, {192, 226, 260, 326}, 16, 62, 578, 0x07, 360, 468};
 
 // the pointer, in the game's 640x480 (window thread or harness writes, game thread reads)
 std::mutex g_lock;
@@ -98,6 +108,10 @@ struct Drive {
     int target = -1;     // row to reach, -1 none
     uint32_t dir = 0;    // the last step sent toward it
     uint32_t click = 0;  // sent once the target is reached
+    uint32_t skip = 0;   // rows the game steps over (greyed out, as LOAD GAME without saves): never aimed at again
+    int sent_from = -1;  // the item a step was sent from; the next waits until the game has moved off it
+    int waited = 0;      // frames waited for that
+    int start = -1;      // the item highlighted when the target was set
 };
 Drive g_drive;
 
@@ -108,7 +122,38 @@ int RowAt(const Screen& s, float x, float y) {
     return -1;
 }
 
-void Stamp() { g_menu_seen = NowMs(); }
+void TestPointer();
+// a menu runs: the pointer counts; a test run feeds its pointer here (its pad bypasses the keyboard's, which calls it
+// otherwise) and, with prompt_icons 1, has the keyboard icons drawn
+void Stamp() {
+    g_menu_seen = NowMs();
+#if defined(_WIN32) && !defined(MENU_MOUSE_TEST)
+    if (app::Testing()) {
+        TestPointer();
+        PromptPad(0, false);
+    }
+#endif
+}
+
+// test runs log each step and click the mouse sends
+bool TestLog() {
+#ifdef MENU_MOUSE_TEST
+    return true;
+#elif defined(_WIN32)
+    return app::Testing();
+#else
+    return false;
+#endif
+}
+uint64_t TestFrameNow() {
+#ifdef MENU_MOUSE_TEST
+    return harness::g_frames.load();
+#elif defined(_WIN32)
+    return app::TestFrames();
+#else
+    return 0;
+#endif
+}
 
 // before an idle function runs: add the mouse's step or click to the words it reads. cur: its highlighted item.
 void Steer(const Screen& s, int cur, const InputBlock& in) {
@@ -129,17 +174,25 @@ void Steer(const Screen& s, int cur, const InputBlock& in) {
     int left = g_frame_left;
     g_frame_left = 0;
     int row = x >= 0 ? RowAt(s, x, y) : -1;
+    if (row >= 0 && (d.skip >> row & 1)) row = -1;  // a greyed item under the pointer: nothing to do
     if (moves != d.moves) {
         d.moves = moves;
-        if (row >= 0 && row != d.target && !d.click) d.target = row, d.dir = 0;
+        if (row >= 0 && row != d.target && !d.click) d.target = row, d.dir = 0, d.start = cur;
+    }
+    // one step at a time: after a step the game gets a few frames to move its highlight before the next, so the
+    // highlight never runs past the pointer and back
+    bool waiting = false;
+    if (d.sent_from >= 0) {
+        if (cur == d.sent_from && ++d.waited < 6) waiting = true;
+        else d.sent_from = -1, d.waited = 0;
     }
     uint32_t add_pressed = 0, add_repeat = 0;
     if (left && row >= 0) {
         bool value = (s.values >> row & 1) && x >= s.value_x0;
         d.click = value ? (x < s.value_mid ? kLeft : kRight) : kA;
-        d.target = row, d.dir = 0;
+        d.target = row, d.dir = 0, d.start = cur;
     }
-    if (d.target >= 0) {
+    if (d.target >= 0 && !waiting) {
         if (cur == d.target) {
             d.target = -1;
             if (d.click == kA) add_pressed |= kA;
@@ -148,18 +201,23 @@ void Steer(const Screen& s, int cur, const InputBlock& in) {
         } else {
             uint32_t dir = d.target > cur ? kDown : kUp;
             if (d.dir && dir != d.dir) {
-                d.target = -1, d.click = 0;  // went past it: the game skips that item (greyed out)
+                // went past it: the game skips that item (greyed out); it is left alone from now on
+                // the highlight goes back to where it was, so it never rests on an item the pointer is not on
+                d.skip |= 1u << d.target;
+                d.target = d.start >= 0 && d.start != cur && !(d.skip >> d.start & 1) ? d.start : -1;
+                d.dir = 0, d.click = 0, d.start = -1;
             } else {
                 add_repeat |= dir;
                 d.dir = dir;
+                d.sent_from = cur, d.waited = 0;
             }
         }
     }
     if (add_pressed) kernel::W32(in.pressed, kernel::R32(in.pressed) | add_pressed);
     if (add_repeat) kernel::W32(in.repeat, kernel::R32(in.repeat) | add_repeat);
-#ifdef MENU_MOUSE_TEST
-    if (add_pressed || add_repeat)
-        LOGR("menu mouse: frame %llu %s item %d pointer row %d sends %X %X", (unsigned long long)harness::g_frames.load(),
+#if defined(MENU_MOUSE_TEST) || defined(_WIN32)
+    if ((add_pressed || add_repeat) && TestLog())
+        LOGR("menu mouse: frame %llu %s item %d pointer row %d sends %X %X", (unsigned long long)TestFrameNow(),
              s.name, cur, row, add_pressed, add_repeat);
 #endif
 }
@@ -175,13 +233,27 @@ void Title() {
 
 uint8_t Byte(uint32_t va) { return *static_cast<const uint8_t*>(kernel::HostPtr(va)); }
 
+#if defined(MENU_MOUSE_TEST) || defined(_WIN32)
+#define MENU_POINTER_TEST 1
+// harness: MENUPTR="frame:x,y[,L|R] ..." moves the pointer (game coordinates) and clicks at those frames; a Windows
+// test run takes the same from its option menuptr (docs/testing.md)
+uint64_t TestFrame() {
 #ifdef MENU_MOUSE_TEST
-// harness: MENUPTR="frame:x,y[,L|R] ..." moves the pointer (game coordinates) and clicks at those frames
+    return harness::g_frames.load();
+#else
+    return app::TestFrames();
+#endif
+}
 void TestPointer() {
+#ifdef MENU_MOUSE_TEST
     static const char* e = std::getenv("MENUPTR");
+#else
+    static const std::string option = app::Testing() ? app::TestOption("menuptr") : std::string();
+    static const char* e = option.empty() ? nullptr : option.c_str();
+#endif
     if (!e) return;
     static uint64_t done = 0;
-    uint64_t frame = harness::g_frames.load();
+    uint64_t frame = TestFrame();
     for (const char* p = e; *p;) {
         unsigned long long f;
         float x, y;
@@ -190,7 +262,7 @@ void TestPointer() {
         if (std::sscanf(p, "%llu:%f,%f%n", &f, &x, &y, &n) < 3) break;
         p += n;
         if (*p == ',') c = p[1], p += 2;
-        while (*p == ' ') p++;
+        while (*p == ' ' || *p == ';') p++;
         if (f <= done || f > frame) continue;
         done = f;
         std::lock_guard l(g_lock);
@@ -209,7 +281,6 @@ void TestPointer() {
 bool MenuPointer() { return NowMs() - g_menu_seen.load() < 250; }
 
 // pad 1 (keyboard_pad.cpp): the title's START
-void PromptPad(int port, bool connected);  // prompt_icons.cpp
 
 void MenuPointerPad(int port, input::Pad& pad) {
     PromptPad(port, pad.connected);  // before the keyboard marks the port connected
@@ -279,14 +350,24 @@ X86_FUNC(sub_00113610) {
         left = g_left, right = g_right;
         g_left = g_right = 0;
     }
-    g_frame_left = left;
+    // both readers can run in one frame (the front end's block is read during the pause menu too): a click is kept
+    // until a menu's idle function takes it, not overwritten by the other reader's empty one (2026-11-08: clicks in
+    // the pause menu and the options were lost that way)
+    if (left) g_frame_left = left;
+    // B goes into each block once, whichever menu is reading
+    static uint32_t b_pending = 0;  // bit 0 front end, bit 1 pause
+    static int64_t b_until = 0;
     if (right) {
-        kernel::W32(block + 0x44, kernel::R32(block + 0x44) | kB);
+        b_pending = 3, b_until = NowMs() + 100;
         g_drive.target = -1, g_drive.click = 0;
         g_frame_left = 0;
-#ifdef MENU_MOUSE_TEST
-        LOGR("menu mouse: frame %llu back (B) in block %08X", (unsigned long long)harness::g_frames.load(), block);
-#endif
+        if (TestLog())
+            LOGR("menu mouse: frame %llu back (B)", (unsigned long long)TestFrameNow());
+    }
+    uint32_t bit = block == 0x3EA530 ? 1u : 2u;
+    if ((b_pending & bit) && NowMs() < b_until) {
+        kernel::W32(block + 0x44, kernel::R32(block + 0x44) | kB);
+        b_pending &= ~bit;
     }
 }
 
@@ -319,6 +400,14 @@ X86_FUNC(sub_00127090) {
     Steer(kPauseMain, int(int8_t(Byte(obj + 0x70))), kPause);
     __imp__sub_00127090(ctx, base);
 }
+
+// the pause module's OPTIONS list and its pages: (object), the item of each in a byte of its own
+#define PAUSE_IDLE(addr, screen, field)                                              X86_EXTERN_FUNC(__imp__sub_##addr);                                              X86_FUNC(sub_##addr) {                                                               uint32_t obj = kernel::R32(ctx.esp + 4);                                         Steer(screen, int(int8_t(Byte(obj + field))), kPause);                           __imp__sub_##addr(ctx, base);                                                }
+PAUSE_IDLE(001262C0, kPauseOptions, 0x75)
+PAUSE_IDLE(001244C0, kPauseGame, 0x76)
+PAUSE_IDLE(00124AE0, kPauseController, 0x77)
+PAUSE_IDLE(00124720, kPauseAdjust, 0x78)
+PAUSE_IDLE(001248E0, kPauseSound, 0x79)
 
 // the title screen, waiting for START
 X86_EXTERN_FUNC(__imp__sub_0011CC70);

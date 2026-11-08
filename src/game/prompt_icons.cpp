@@ -5,8 +5,7 @@
 //
 // Both menus draw the icons from one 64x32 DXT5 texture each, A in the left half and B in the right (harness,
 // 2026-11-03: romdata/common r_BD00 front end, r_PauseMain pause menu; the texture pack names them by the keys below).
-// They are plain silhouettes (j, 2026-11-04: no colours): a pale key cap with the key's symbol or name on it, or a
-// pale mouse with the bound button filled in. They are made here at 8 times the texture's size with
+// They are round grey metal buttons with the key's symbol or name in white (below). They are made here at 8 times the texture's size with
 // GDI and handed to the renderer as its replacement (gpu/texturedumper.h Provide), so they are sharp at any
 // resolution; the game's own draws place them.
 #include <algorithm>
@@ -148,29 +147,67 @@ Glyph GlyphFor(const std::string& binding) {
     return g;
 }
 
-// Plain silhouettes, no colour: a pale key cap (or a pale mouse) with a thin dark edge so it reads on any background,
-// the label dark on the cap. Both are drawn twice, once into the colour canvas and once white into the coverage mask.
-const COLORREF kPale = RGB(236, 236, 236), kLip = RGB(178, 178, 178), kEdge = RGB(24, 24, 24), kInk = RGB(24, 24, 24);
+// Round metal buttons in the menus' own style (j, 2026-11-08: the earlier key caps "look weird"; they were also cut
+// off). The game draws only a 25 pixel circle of each icon: in the front end's texture A covers x 0-24 and B 26-49, in
+// the pause menu's A 0-25 and B 27-52, rows 0-25 (both dumped with the test option dump_textures). So each icon is a
+// disc that fits that circle: grey like the menus' hexagon buttons, lighter at the top, a pale rim and a dark outline
+// so it reads on any background, and the key's symbol or name (or a mouse with its bound button lit) in white. No
+// colour: the console's coloured buttons belong to the controller.
+const COLORREF kTop = RGB(150, 150, 150), kBottom = RGB(34, 34, 34), kRim = RGB(214, 214, 214),
+               kEdge = RGB(10, 10, 10), kInk = RGB(250, 250, 250), kShade = RGB(0, 0, 0);
 
-// a key cap: rounded body with a slightly darker lower lip; the face is where the label goes
-RECT KeyCap(HDC dc, int cx, int cy, int s, bool mask) {
-    int l = cx - 13 * s, t = cy - 12 * s, r = cx + 13 * s, b = cy + 12 * s, rad = 7 * s;
+// where the icons sit in one texture, in texture pixels
+struct Layout {
+    float ax, bx, cy, r;
+};
+constexpr Layout kFrontEndLayout{12.5f, 37.75f, 12.5f, 11.6f};
+constexpr Layout kPauseLayout{13.0f, 40.0f, 13.0f, 12.1f};
+
+// the disc: a vertical grey gradient clipped to a circle, a pale inner rim and a dark outline; returns the square
+// inside the rim for the label
+RECT Disc(HDC dc, int cx, int cy, int rad, int s, bool mask) {
+    RECT whole{cx - rad, cy - rad, cx + rad, cy + rad};
+    if (mask) {
+        Paint p(dc, RGB(255, 255, 255), RGB(255, 255, 255), 0);
+        Ellipse(dc, whole.left, whole.top, whole.right + 1, whole.bottom + 1);
+        return whole;
+    }
     {
-        Paint p(dc, mask ? RGB(255, 255, 255) : kLip, mask ? RGB(255, 255, 255) : kEdge, s);
-        RoundRect(dc, l, t, r, b, rad, rad);
+        Paint p(dc, kEdge, kEdge, 0);
+        Ellipse(dc, whole.left, whole.top, whole.right + 1, whole.bottom + 1);
     }
-    RECT face{l + 2 * s, t + 2 * s, r - 2 * s, b - 5 * s};
-    if (!mask) {
-        Paint p(dc, kPale, kPale, 0);
-        RoundRect(dc, face.left, face.top, face.right, face.bottom, rad - 2 * s, rad - 2 * s);
+    int in = rad - s;  // inside the outline
+    HRGN clip = CreateEllipticRgn(cx - in, cy - in, cx + in + 1, cy + in + 1);
+    SelectClipRgn(dc, clip);
+    TRIVERTEX v[2] = {{LONG(cx - in), LONG(cy - in), COLOR16(GetRValue(kTop) << 8), COLOR16(GetGValue(kTop) << 8),
+                       COLOR16(GetBValue(kTop) << 8), 0xFF00},
+                      {LONG(cx + in + 1), LONG(cy + in + 1), COLOR16(GetRValue(kBottom) << 8),
+                       COLOR16(GetGValue(kBottom) << 8), COLOR16(GetBValue(kBottom) << 8), 0xFF00}};
+    GRADIENT_RECT gr{0, 1};
+    GradientFill(dc, v, 2, &gr, 1, GRADIENT_FILL_RECT_V);
+    {  // a soft sheen across the upper half, as on the menus' metal
+        Paint p(dc, RGB(170, 170, 170), RGB(170, 170, 170), 0);
+        Ellipse(dc, cx - in * 3 / 4, cy - in + s, cx + in * 3 / 4, cy - in / 5);
     }
-    return face;
+    SelectClipRgn(dc, nullptr);
+    DeleteObject(clip);
+    {
+        HGDIOBJ hollow = SelectObject(dc, GetStockObject(HOLLOW_BRUSH));
+        HPEN pen = CreatePen(PS_SOLID, std::max(1, s), kRim);
+        HGDIOBJ old = SelectObject(dc, pen);
+        Ellipse(dc, cx - in + s / 2, cy - in + s / 2, cx + in - s / 2 + 1, cy + in - s / 2 + 1);
+        SelectObject(dc, old);
+        SelectObject(dc, hollow);
+        DeleteObject(pen);
+    }
+    int f = in * 7 / 10;
+    return RECT{cx - f, cy - f, cx + f, cy + f};
 }
 
-// text centred in the face, as large as fits
+// text centred in the face, as large as fits, white with a dark shadow
 void Text(HDC dc, RECT face, int h, const Label& label) {
     const wchar_t* fontname = label.symbol ? L"Segoe UI Symbol" : L"Segoe UI";
-    const int w = face.right - face.left - h / 5;
+    const int w = face.right - face.left;
     HFONT font = nullptr;
     SIZE size{};
     for (int fh = h; fh >= h / 4; fh -= std::max(1, h / 24)) {
@@ -183,29 +220,21 @@ void Text(HDC dc, RECT face, int h, const Label& label) {
         if (size.cx <= w) break;
     }
     HGDIOBJ old = SelectObject(dc, font);
+    int off = std::max(1, h / 14);
+    RECT shadow{face.left + off, face.top + off, face.right + off, face.bottom + off};
+    SetTextColor(dc, kShade);
+    DrawTextW(dc, label.text.c_str(), int(label.text.size()), &shadow, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
     SetTextColor(dc, kInk);
-    DrawTextW(dc, label.text.c_str(), int(label.text.size()), &face,
-              DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
+    DrawTextW(dc, label.text.c_str(), int(label.text.size()), &face, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
     SelectObject(dc, old);
     DeleteObject(font);
 }
 
-// a mouse: pale body, the bound button filled dark
-void Mouse(HDC dc, int cx, int cy, int s, int button, bool mask) {
-    const COLORREF body = mask ? RGB(255, 255, 255) : kPale, edge = mask ? RGB(255, 255, 255) : kEdge;
-    int l = cx - 9 * s, t = cy - 13 * s, r = cx + 9 * s, b = cy + 13 * s, split = cy - 2 * s;
-    {
-        Paint p(dc, body, edge, s);
-        RoundRect(dc, l, t, r, b, 17 * s, 19 * s);
-    }
-    if (button == 4 || button == 5) {  // side buttons stick out of the left flank
-        Paint p(dc, mask ? body : kInk, edge, s);
-        int y = button == 4 ? cy + 1 * s : cy - 4 * s;
-        RoundRect(dc, l - 3 * s, y, l + 2 * s, y + 4 * s, 2 * s, 2 * s);
-    }
-    if (mask) return;
+// a mouse inside the disc: a white outline, the bound button filled white
+void Mouse(HDC dc, int cx, int cy, int u, int button) {
+    int l = cx - 6 * u, t = cy - 9 * u, r = cx + 6 * u, b = cy + 9 * u, split = cy - 1 * u;
     auto fill = [&](int bl, int bt, int br, int bb) {
-        HRGN whole = CreateRoundRectRgn(l + s, t + s, r - s + 1, b - s + 1, 15 * s, 17 * s);
+        HRGN whole = CreateRoundRectRgn(l, t, r + 1, b + 1, 12 * u, 14 * u);
         HRGN part = CreateRectRgn(bl, bt, br, bb);
         CombineRgn(part, part, whole, RGN_AND);
         HBRUSH brush = CreateSolidBrush(kInk);
@@ -215,40 +244,48 @@ void Mouse(HDC dc, int cx, int cy, int s, int button, bool mask) {
         DeleteObject(whole);
     };
     if (button == 1) fill(l, t, cx, split);
-    if (button == 2) fill(cx, t, r, split);
-    {
-        Paint p(dc, body, kEdge, s);
-        MoveToEx(dc, l, split, nullptr);
-        LineTo(dc, r, split);
-        MoveToEx(dc, cx, t, nullptr);
-        LineTo(dc, cx, split);
+    if (button == 2) fill(cx, t, r + 1, split);
+    HGDIOBJ hollow = SelectObject(dc, GetStockObject(HOLLOW_BRUSH));
+    HPEN p = CreatePen(PS_SOLID, std::max(1, u), kInk);
+    HGDIOBJ old = SelectObject(dc, p);
+    RoundRect(dc, l, t, r, b, 12 * u, 14 * u);
+    MoveToEx(dc, l, split, nullptr);
+    LineTo(dc, r, split);
+    MoveToEx(dc, cx, t, nullptr);
+    LineTo(dc, cx, split);
+    if (button == 3) RoundRect(dc, cx - 1 * u, t + 2 * u, cx + 1 * u + 1, t + 6 * u, 2 * u, 2 * u);
+    if (button == 4 || button == 5) {  // side buttons stick out of the left flank
+        int y = button == 4 ? cy + 1 * u : cy - 4 * u;
+        SelectObject(dc, GetStockObject(WHITE_BRUSH));
+        RoundRect(dc, l - 3 * u, y, l + 1 * u, y + 3 * u, u, u);
     }
-    if (button == 3) {  // the wheel
-        Paint p(dc, kInk, kEdge, s);
-        RoundRect(dc, cx - 2 * s, t + 3 * s, cx + 2 * s, t + 9 * s, 3 * s, 3 * s);
-    }
+    SelectObject(dc, old);
+    SelectObject(dc, hollow);
+    DeleteObject(p);
 }
 
-void Glyph1(Canvas& colour, Canvas& mask, const Glyph& g, int cx, int cy) {
+void Glyph1(Canvas& colour, Canvas& mask, const Glyph& g, int cx, int cy, int rad) {
     const int s = kScale;
+    Disc(mask.dc, cx, cy, rad, s, true);
+    RECT face = Disc(colour.dc, cx, cy, rad, s, false);
     if (g.mouse) {
-        Mouse(mask.dc, cx, cy, s, g.button, true);
-        Mouse(colour.dc, cx, cy, s, g.button, false);
+        Mouse(colour.dc, cx, cy, rad / 12, g.button);
         return;
     }
-    KeyCap(mask.dc, cx, cy, s, true);
-    RECT face = KeyCap(colour.dc, cx, cy, s, false);
-    Text(colour.dc, face, g.label.symbol ? 15 * s : 11 * s, g.label);
+    int side = face.right - face.left;
+    Text(colour.dc, face, g.label.symbol ? side : side * 7 / 10, g.label);
 }
 
-// the 64x32 icon texture's replacement: A's half then B's, at 8 times the size, with mip levels down to 64x32
-bool Make(const Glyph& a, const Glyph& b, gpu::texturedumper::Image& out) {
+// the 64x32 icon texture's replacement: A then B where the game shows them, at 8 times the size, with mip levels
+// down to 64x32
+bool Make(const Glyph& a, const Glyph& b, const Layout& at, gpu::texturedumper::Image& out) {
     Canvas mask, colour;
     if (!mask.ok() || !colour.ok()) return false;
     mask.Clear(RGB(0, 0, 0));
     colour.Clear(kEdge);  // the edge's colour, so the soft rims do not lighten
-    Glyph1(colour, mask, a, 16 * kScale, 16 * kScale);
-    Glyph1(colour, mask, b, 48 * kScale, 16 * kScale);
+    int cy = int(at.cy * kScale), rad = int(at.r * kScale);
+    Glyph1(colour, mask, a, int(at.ax * kScale), cy, rad);
+    Glyph1(colour, mask, b, int(at.bx * kScale), cy, rad);
     GdiFlush();
     out = {};
     out.format = DXGI_FORMAT_B8G8R8A8_UNORM;
@@ -314,8 +351,10 @@ void PromptPad(int port, bool connected) {
     Clock::time_point now = Clock::now();
     if (now < next) return;
     next = now + std::chrono::milliseconds(250);
-    if (app::Testing()) return;  // a test run draws the console's
-    int want = g_ports.load() == 0 ? 1 : 0;
+    // a test run draws the console's, unless its file asks for the keyboard's (prompt_icons 1, to look at them)
+    static const bool test_keys = app::Testing() && app::TestOption("prompt_icons") == "1";
+    if (app::Testing() && !test_keys) return;
+    int want = g_ports.load() == 0 || test_keys ? 1 : 0;
     std::string a = PromptBinding(0), b = PromptBinding(1);
     if (want == applied && (!want || (a == applied_a && b == applied_b))) return;
     applied = want, applied_a = a, applied_b = b;
@@ -325,13 +364,13 @@ void PromptPad(int port, bool connected) {
         LOGR("prompts: controller icons");
         return;
     }
-    gpu::texturedumper::Image img;
-    if (!Make(GlyphFor(a), GlyphFor(b), img)) {
+    gpu::texturedumper::Image front, pause;
+    if (!Make(GlyphFor(a), GlyphFor(b), kFrontEndLayout, front) || !Make(GlyphFor(a), GlyphFor(b), kPauseLayout, pause)) {
         LOGR("prompts: keyboard icons could not be drawn");
         return;
     }
-    gpu::texturedumper::Provide(kFrontEndIcons, img);
-    gpu::texturedumper::Provide(kPauseIcons, std::move(img));
+    gpu::texturedumper::Provide(kFrontEndIcons, std::move(front));
+    gpu::texturedumper::Provide(kPauseIcons, std::move(pause));
     LOGR("prompts: keyboard and mouse icons (select %s, back %s)", a.c_str(), b.c_str());
 #endif
 }

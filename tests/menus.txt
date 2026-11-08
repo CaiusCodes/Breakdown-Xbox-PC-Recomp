@@ -1,0 +1,53 @@
+# Breakdown background test: the front end's option pages, then the pause menu and its pages, with a picture of each
+# (to measure their layouts for the menu mouse, src/game/menu_mouse.cpp). Run: Breakdown.exe --test tests\menus.txt
+area hon_under
+skip_intro 1
+infinite_health 1
+quit 5300
+
+270 START 6
+770 START 6
+870 START 6
+# main menu: one down to OPTIONS (LOAD GAME is greyed without saves and skipped), then ADJUST SCREEN and SOUND
+1010 DOWN 6
+1150 A 8
+1300 DOWN 6
+1400 DOWN 6
+1500 A 8
+shot 1700
+1720 B 8
+1870 DOWN 6
+1970 A 8
+shot 2170
+2190 B 8
+2340 B 8
+# main menu: NEW GAME
+2480 UP 6
+shot 2560
+2580 A 8
+2730 A 8
+2880 A 8
+3030 A 8
+# in the area: pause, OPTIONS (four down), then each options page
+3400 START 8
+shot 3520
+3540 DOWN 6
+3620 DOWN 6
+3700 DOWN 6
+3780 DOWN 6
+3860 A 8
+shot 4000
+4020 A 8
+shot 4160
+4180 B 8
+4300 DOWN 6
+4380 A 8
+shot 4520
+4540 B 8
+4660 DOWN 6
+4740 A 8
+shot 4880
+4900 B 8
+5020 DOWN 6
+5100 A 8
+shot 5240

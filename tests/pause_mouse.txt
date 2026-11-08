@@ -1,0 +1,26 @@
+# Breakdown background test: the menu mouse in the pause menu and its pages (src/game/menu_mouse.cpp), with the
+# keyboard prompt icons. Run: Breakdown.exe --test tests\pause_mouse.txt
+area hon_under
+skip_intro 1
+infinite_health 1
+prompt_icons 1
+quit 3300
+270 START 6
+770 START 6
+870 START 6
+1070 A 6
+1220 A 6
+1370 A 6
+1520 A 6
+2000 START 8
+# OPTIONS, GAME OPTIONS, AUTO TARGETING's OFF, back, CONTROLLER SETTINGS, INVERTED CONTROLS, back, SOUND, BGM right
+menuptr 2100:300,237,L;2250:300,158,L;2400:500,226,L;2550:300,300,R;2700:300,188,L;2850:540,248,L;3000:300,300,R;3150:300,244,L;3250:540,192,L
+shot 2080
+shot 2200
+shot 2350
+shot 2500
+shot 2650
+shot 2800
+shot 2950
+shot 3100
+shot 3290
