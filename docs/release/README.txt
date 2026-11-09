@@ -13,8 +13,9 @@ First start
      - the folder with the extracted game files (default.xbe and the romdata and stream folders).
    A copy beside the folder is found by itself. It is checked on the spot: Breakdown (USA) is the release this
    version supports. Your own image or folder is only read, never changed.
-4. Tick the extras you want (fullscreen, a desktop shortcut, the gameplay frame rate, mouse look, deleting the compiler
-   afterwards) and press Play.
+4. Tick the extras you want (fullscreen, a desktop shortcut, 100% completion, skip the intro, the language). Saves go
+   to resources\saves; "Game saves > Browse" keeps them and your user data in another folder instead. Press Play.
+   Mouse look is on; the frame rate, mouse look and the infinite health cheat are in F1.
 5. The Prepare tab copies the game into resources\game and builds the game code for your PC from your copy (about a
    minute; this happens once). Then the Play tab shows your setup and the controls: press Play.
 
@@ -57,7 +58,7 @@ Folders
 -------
 resources\game       your imported game (delete it to run the setup again)
 resources\settings   settings.toml
-resources\saves      saved games (the console hard disk)
+resources\saves      saved games and user data (the console hard disk), unless the setup chose another folder
 resources\logs       logs and crash dumps: breakdown.log is this session's, breakdown.1.log to breakdown.4.log
                      the four before it; CrashDumps keeps the newest five
 resources\runtime    the compiler and the game code built on your PC

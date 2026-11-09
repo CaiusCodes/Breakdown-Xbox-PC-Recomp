@@ -30,6 +30,7 @@
 #include <vector>
 
 #include "app/app.h"
+#include "app/update.h"  // breakdown-recomp patch: Utf8
 #include "core/game_import.h"
 #include "core/input.h"
 #include "core/log.h"
@@ -86,6 +87,8 @@ enum Hit {
     kExtraFullscreen,
     kExtraShortcut,
     kExtraDelete,
+    kBrowseSaves,
+    kSavesDefault,
     kExtraGame,  // GameInfo::extras from here
 };
 
@@ -123,6 +126,8 @@ struct State {
 
     // the extras
     bool fullscreen = true, shortcut = true, delete_compiler = false;
+    fs::path saves;  // the chosen saves folder; empty: the default (resources\saves)
+    bool saves_pick = false;  // the folder dialog is choosing the saves folder
     std::vector<uint32_t> game_extras;  // 0 or 1 for a tick, the index for a choice
     uint64_t compiler_bytes = 0;
     bool shortcut_made = false;
@@ -336,9 +341,10 @@ bool CanPlay() {
 
 // ---- the tabs ----
 
-// the extras box's rows: fullscreen and the shortcut, the game's extras (two to a row where marked half), the compiler
+// the extras box's rows: fullscreen and the shortcut, the game's extras (two to a row where marked half), and the saves
+// folder (two rows: its name, then the path and Browse)
 int ExtraRows() {
-    int rows = 2;
+    int rows = 3;
     for (size_t i = 0; i < kGame.extras.size(); i++, rows++)
         if (kGame.extras[i].half && i + 1 < kGame.extras.size()) i++;
     return rows;
@@ -432,10 +438,25 @@ void PaintGame(HDC dc, int x, int y, int right) {
         if (left) GameExtra(dc, ++i, mid + cgap, cy, inr, can_extras);
         cy += row;
     }
-    std::wstring freed =
-        g->compiler_bytes ? L"Frees about " + Megabytes(g->compiler_bytes) + L" once the game is built. " : L"";
-    Check(dc, kExtraDelete, in, cy, inr, g->delete_compiler, L"Delete the compiler afterwards",
-          freed + L"An update brings it back.", can_extras && g->compiler_bytes);
+    // breakdown-recomp patch: where saved games and user data go; resources\saves unless the player picks a folder
+    Text(dc, {in, cy, inr, cy + S(22)}, L"Game saves", g->fonts.body, can_extras ? kBone : kAsh);
+    Text(dc, {in + S(110), cy + S(2), inr, cy + S(20)},
+         g->saves.empty() ? L"Kept in resources\\saves. Browse only to keep saves and user data elsewhere."
+                          : L"Your saves and user data go to this folder.",
+         g->fonts.caption, kAsh);
+    cy += S(28);
+    int sbw = S(92), sgap = S(8);
+    bool custom = !g->saves.empty();
+    RECT sf{in, cy, inr - sbw - (custom ? sbw + sgap : 0) - sgap, cy + S(30)};
+    Box(dc, sf, kField, kFieldLine);
+    RECT spr = sf;
+    spr.left += S(10);
+    spr.right -= S(10);
+    std::wstring shown = custom ? g->saves.wstring() : DefaultSaves().wstring();
+    Text(dc, spr, shown, g->fonts.body, custom ? kBone : kAsh, DT_LEFT | DT_PATH_ELLIPSIS);
+    if (custom)
+        Button(dc, kSavesDefault, {inr - 2 * sbw - sgap, cy, inr - sbw - sgap, cy + S(30)}, L"Default", can_extras);
+    Button(dc, kBrowseSaves, {inr - sbw, cy, inr, cy + S(30)}, L"Browse…", can_extras);
 }
 
 void PaintPrepare(HDC dc, int x, int y, int right) {
@@ -495,7 +516,7 @@ void PaintPlay(HDC dc, int x, int y, int right) {
     }
     lines.push_back(extras);
     if (g->shortcut_made) lines.push_back(L"Desktop shortcut created");
-    if (g->delete_compiler) lines.push_back(L"The compiler is deleted when you press Play");
+    if (!g->saves.empty()) lines.push_back(L"Saves in " + g->saves.wstring());
     int top = y, h = S(16) + int(lines.size()) * S(28);
     Box(dc, {x, top, right, top + h}, kCard, kLineHi);
     int cy = top + S(12);
@@ -612,7 +633,9 @@ fs::path Pick(HWND hwnd, bool folder) {
         COMDLG_FILTERSPEC types[] = {{L"Xbox disc images (*.iso, *.xiso)", L"*.iso;*.xiso"}, {L"All files", L"*.*"}};
         d->SetFileTypes(2, types);
     }
-    d->SetTitle(folder ? L"Choose the folder with default.xbe" : L"Choose the disc image");
+    d->SetTitle(!folder ? L"Choose the disc image"
+                : g->saves_pick ? L"Choose a folder for your saves and user data"
+                                : L"Choose the folder with default.xbe");
     if (SUCCEEDED(d->Show(hwnd))) {
         IShellItem* item = nullptr;
         if (SUCCEEDED(d->GetResult(&item))) {
@@ -682,6 +705,34 @@ bool MakeShortcut() {
     return ok;
 }
 
+// breakdown-recomp patch: the saves folder. A new, empty folder gets a copy of the saves already made (the old ones
+// stay where they were); a folder that has saves in it is used as it is.
+void ApplySaves() {
+    fs::path from = Paths().saves, to = g->saves.empty() ? DefaultSaves() : g->saves;
+    std::error_code ec;
+    if (fs::equivalent(from, to, ec)) {
+        if (!g->saves.empty()) SetSavesLocation(g->saves);  // keep the choice written down
+        return;
+    }
+    fs::create_directories(to, ec);
+    bool empty = fs::is_directory(to, ec) && fs::directory_iterator(to, ec) == fs::directory_iterator();
+    bool have = fs::is_directory(from, ec) && fs::directory_iterator(from, ec) != fs::directory_iterator();
+    if (empty && have) {
+        fs::copy(from, to, fs::copy_options::recursive | fs::copy_options::skip_existing, ec);
+        LOGR("Setup: saves copied from %s to %s%s", Utf8(from.wstring()).c_str(), Utf8(to.wstring()).c_str(),
+             ec ? (": " + ec.message()).c_str() : "");
+    }
+    if (!SetSavesLocation(g->saves)) {
+        LOGR("Setup: the saves folder %s could not be used", Utf8(to.wstring()).c_str());
+        g->saves.clear();
+        SetSavesLocation({});
+        MessageBoxW(g->hwnd, L"That saves folder could not be used, so saves stay in resources\\saves.", kGame.title,
+                    MB_ICONWARNING);
+        return;
+    }
+    LOGR("Setup: saves in %s", Utf8(Paths().saves.wstring()).c_str());
+}
+
 // the ticked extras into the settings file, and the shortcut
 void ApplyExtras() {
     Settings& s = Get();
@@ -694,6 +745,7 @@ void ApplyExtras() {
     }
     Save();
     if (g->shortcut && !g->shortcut_made) g->shortcut_made = MakeShortcut();
+    ApplySaves();
     LOGR("Setup: extras: %s, shortcut %d, delete compiler %d", g->fullscreen ? "fullscreen" : "windowed",
          int(g->shortcut_made), int(g->delete_compiler));
 }
@@ -739,8 +791,7 @@ void Play() {
     if (!CanPlay()) return;
     if (g->step == Step::Ready) {  // from either tab once it is all done
         ApplyExtras();
-        if (g->delete_compiler) DeleteCompilerFolder();
-        g->result = true;
+            g->result = true;
         DestroyWindow(g->hwnd);
         return;
     }
@@ -799,6 +850,18 @@ void OnClick(int h) {
             break;
         case kBrowseFolder:
             Choose(Pick(g->hwnd, true));
+            break;
+        case kBrowseSaves: {  // breakdown-recomp patch
+            if (Busy()) break;
+            g->saves_pick = true;
+            fs::path p = Pick(g->hwnd, true);
+            g->saves_pick = false;
+            std::error_code ec;
+            if (!p.empty()) g->saves = fs::equivalent(p, DefaultSaves(), ec) ? fs::path() : p;
+            break;
+        }
+        case kSavesDefault:
+            if (!Busy()) g->saves.clear();
             break;
         case kClose:
             Close();
@@ -945,6 +1008,10 @@ bool RunSetup(const gameimport::Profile& profile, GameFiles& game, bool have_gam
     }
     state.fullscreen = Get().display_mode != DisplayMode::Windowed;
     for (const auto& e : kGame.extras) state.game_extras.push_back(e.value ? *e.value : e.flag ? uint32_t(*e.flag) : 0);
+    {  // breakdown-recomp patch: a saves folder chosen before shows as the choice
+        std::error_code ec;
+        if (!fs::equivalent(Paths().saves, DefaultSaves(), ec) && !ec) state.saves = Paths().saves;
+    }
     state.compiler_bytes = CompilerFolderBytes();
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     input::Init();

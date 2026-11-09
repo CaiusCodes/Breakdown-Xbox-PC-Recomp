@@ -114,18 +114,14 @@ const app::GameInfo app::kGame = {
     .rumble = nullptr,                    // changes a rumble before it is set
     .profile = &kProfile,                 // breakdown-recomp: the setup screen's check (portable releases)
     // breakdown-recomp: the installer's own extras, then its controls summary (the default bindings)
-    .extras = {{L"Frame rate", L"Gameplay frames a second, at the game's normal speed. The Xbox runs 30.", nullptr,
-                false, breakdown::kFrameRates, &breakdown::g_frame_rate},
-               {L"Mouse look", L"Aim the camera with the mouse. The keyboard and a controller always work too.",
-                &breakdown::g_mouse_look},
-               {L"100% game completion",  // one line of detail: the setup's rows are one line apart
+    // j, 2026-11-09: frame rate, mouse look (on by default), infinite health and deleting the compiler are left to the
+    // F1 menu; the setup keeps these, and where saves go
+    .extras = {{L"100% game completion",  // one line of detail: the setup's rows are one line apart
                 L"Opens everything in Extras, as after the ending. Your saves are not changed.",
                 &breakdown::g_completion_100},
                {L"Skip the intro videos", L"Straight to the title screen.", &breakdown::g_skip_intro, true},
                {L"Language", L"Subtitles and menu text.", nullptr, false, kLanguages,
-                &breakdown::g_language},
-               {L"Infinite health", L"A cheat: hits never lower your health. Switch it off any time in the settings (F1).",
-                &breakdown::g_infinite_health}},
+                &breakdown::g_language}},
     .controls = L"Mouse look \u00b7 WASD move \u00b7 Left and right click attack \u00b7 Space jump \u00b7 "
                 L"Shift guard \u00b7 C crouch \u00b7 E access \u00b7 Q change weapon \u00b7 G grenade \u00b7 "
                 L"Middle click lock-on \u00b7 Esc pause",

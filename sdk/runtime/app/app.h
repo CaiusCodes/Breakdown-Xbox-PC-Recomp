@@ -105,6 +105,10 @@ struct Folders {
     std::filesystem::path textures;  // replacements and dumps
 };
 const Folders& Paths();
+// breakdown-recomp patch: where saves go by default (resources\saves), and the setup's choice of another folder (empty
+// for the default); false when the folder cannot be made
+std::filesystem::path DefaultSaves();
+bool SetSavesLocation(const std::filesystem::path& dir);
 struct GameFiles;
 // first-run setup (setup.cpp), an installer window: imports the game into Paths().game, finds it (FindGame) into game
 // unless have_game, builds the game code, applies the extras the player ticked; false when the player quit
