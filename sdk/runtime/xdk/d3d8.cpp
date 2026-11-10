@@ -1301,6 +1301,8 @@ HLE_STDCALL(D3DDevice_SetPixelShaderConstant, 3) {
 // drawing
 
 namespace d3d {
+// breakdown-recomp patch: true while a push buffer's captured calls replay
+bool InReplay();
 namespace {
 // breakdown-recomp patch: while SetVertexShaderInput is in effect, draws read the attributes from where it points
 bool DrawWithInput(uint32_t prim, uint32_t start, uint32_t count, const uint8_t* indices);
@@ -1561,9 +1563,14 @@ struct RawArrays {
 // the declaration and stream sources instead, their vertices landed anywhere: stray grey triangles and lines across
 // rooms, shadow maps never drawn, receiver passes that changed no pixels.
 RawArrays g_input;
+// breakdown-recomp patch: whether SetVertexShaderInput is in effect as the console's CPU side sees it: changed by the
+// calls as the title makes them (run or recorded into a push buffer), never by a buffer's replay (see Replay)
+bool g_cpu_input = false;
 
 bool DrawWithInput(uint32_t prim, uint32_t start, uint32_t count, const uint8_t* indices) {
     if (!g_input.valid || !count) return false;
+    // a draw the title makes itself (not a replayed one) follows the CPU side's override
+    if (!g_cpu_input && !InReplay()) return false;
     // an address past the console's memory is a stale input: drop the draw rather than read outside the guest
     for (int s = 0; s < 16; s++)
         if ((g_input.Mask() >> s & 1) && (g_input.offset[s] & 0x7FFFFFFF) >= 0x08000000) {
@@ -1693,6 +1700,7 @@ void Walk(uint32_t end) {
 HLE_STDCALL(D3DDevice_SetVertexShaderInput, 3) {
     std::lock_guard<std::recursive_mutex> lock(g_lock);
     uint32_t handle = a[0], count = a[1], inputs = a[2];
+    if (!d3d::InReplay()) d3d::g_cpu_input = handle != 0;
     RawArrays& in = g_input;
     in = {};
     if (!handle) return 0;
@@ -1905,11 +1913,10 @@ std::unordered_map<uint32_t, std::vector<uint32_t>> g_captured_of;  // push buff
 // title recorded each frame (Breakdown re-records its push buffers every frame: about 18 MB a second)
 std::vector<uint32_t> g_captured_free;
 uint32_t g_recording = 0, g_rec_thread = 0;
-// breakdown-recomp patch: whether SetVertexShaderInput is in effect at this point of the recording (see Replay)
-bool g_rec_input = false;
 uint32_t g_saved_push = 0, g_saved_threshold = 0;
 bool g_replaying = false;
 }  // namespace
+bool d3d::InReplay() { return g_replaying; }
 bool PushIntoRecording(X86Context& ctx) { return g_recording && !g_replaying && ctx.thread_handle == g_rec_thread; }
 namespace {
 
@@ -2007,8 +2014,8 @@ bool Record(X86Context& ctx, uint8_t*, const char* name, X86Func* self, int pops
         }
     }
     // breakdown-recomp patch: the input override as the recording has it here (see Replay)
-    if (std::string_view(name) == "hle_D3DDevice_SetVertexShaderInput") g_rec_input = ArgAt(ctx, 0) != 0;
-    if (std::string_view(name).rfind("hle_D3DDevice_Draw", 0) == 0) c.input = g_rec_input ? 1 : 0;
+    if (std::string_view(name) == "hle_D3DDevice_SetVertexShaderInput") g_cpu_input = ArgAt(ctx, 0) != 0;
+    if (std::string_view(name).rfind("hle_D3DDevice_Draw", 0) == 0) c.input = g_cpu_input ? 1 : 0;
     if (std::string_view(name) == "hle_D3DDevice_DrawVerticesUP") {
         // (type, vertex count, data, stride)
         uint32_t bytes = ArgAt(ctx, 1) * ArgAt(ctx, 3), src = ArgAt(ctx, 2);
@@ -2164,7 +2171,6 @@ HLE_STDCALL(D3DDevice_BeginPushBuffer, 1) {
     SetDev(kDevPush, data);
     SetDev(kDevThreshold, data + alloc - 0x204);
     g_recording = pb;
-    g_rec_input = g_input.valid;
     g_rec_thread = ctx.thread_handle;
     ::hle::g_recorder = Record;
     LOG_FIRST(8, "d3d: BeginPushBuffer %08X data %08X allocation %u", pb, data, alloc);
