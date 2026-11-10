@@ -230,6 +230,8 @@ struct TestMouse {
     std::vector<Run> runs;
     bool log = false;
     TestMouse() {
+        // BD_MOUSE_LOG=1: the log in a normal run too (a play tester on a bar)
+        if (const char* e = std::getenv("BD_MOUSE_LOG")) log = e[0] == '1';
         if (!app::Testing()) return;
         std::string s = app::TestOption("mouse");
         for (size_t p = 0; p < s.size();) {
