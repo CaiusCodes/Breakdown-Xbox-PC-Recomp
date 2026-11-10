@@ -2942,6 +2942,13 @@ void D3D12Backend::UploadConstants(const State& s, const DrawShaders& sh, const 
         TextureDesc movie;
         c.wide[1] = s.textures[0] && Describe(s.textures[0], movie) && gpu::wide::MovieFormat(movie.format) ? 1.0f : 0.0f;
     }
+    // breakdown-recomp patch: the console samples a pixel at its integer centre, the host half a pixel right and down
+    // of it. HUD sprites and text sit on half pixel edges, so at 1x every host centre falls on a texel boundary and
+    // point sampling picks either texel: the health bar's fill lost its first column to the dark backing under it (a
+    // black line at the bar's left end). Flat vertices drawn into a 4:3 frame without reading a render target (the
+    // draws widescreen squeezes) move half a console pixel right and down, so host pixels sample where the
+    // console's do; upscaled, that only moves them whole host pixels (1 at 2x). Render target reads keep TexUv's shift.
+    c.wide[2] = k.topo != uint32_t(Topology::Points) && !reads_target && size.w * 3 == size.h * 4 ? 0.5f : 0.0f;
     if (sh.fixed_transform) {
         FillTransformConstants(s, size, c);
         FillLightConstants(s, sh.fk, c);
@@ -2983,6 +2990,32 @@ void D3D12Backend::CaptureInputs(const State& s, const Assembled& a, const DrawC
     for (size_t v = 0; v < std::min<size_t>(4, n ? a.vertices.size() / (n * 4) : 0); v++) {
         fprintf(cap_, " [");
         for (uint32_t k = 0; k < n * 4; k++) fprintf(cap_, " %g", a.vertices[v * n * 4 + k]);
+        fprintf(cap_, " ]");
+    }
+    // vertices read from the title's buffers: each float register as it is stored (v<reg>=x,y,...)
+    for (uint32_t v = 0; a.vertices.empty() && v < std::min<uint32_t>(4, a.vertex_count); v++) {
+        fprintf(cap_, " [");
+        for (int r = 0; r < 16; r++) {
+            const VertexElement& e = a.elements[size_t(r)];
+            int comps = e.format == DXGI_FORMAT_R32_FLOAT            ? 1
+                        : e.format == DXGI_FORMAT_R32G32_FLOAT       ? 2
+                        : e.format == DXGI_FORMAT_R32G32B32_FLOAT    ? 3
+                        : e.format == DXGI_FORMAT_R32G32B32A32_FLOAT ? 4
+                                                                     : 0;
+            const VertexBuffer& vb = a.buffers[e.buffer];
+            if (!(a.regs >> r & 1) || !vb.src) continue;
+            if (!comps) {  // another format: its first 8 bytes
+                if (size_t(v) * vb.stride + e.offset + 8 > vb.bytes) continue;
+                fprintf(cap_, " v%d:f%u=", r, e.format);
+                for (int k = 0; k < 8; k++) fprintf(cap_, "%02X", vb.src[size_t(v) * vb.stride + e.offset + size_t(k)]);
+                continue;
+            }
+            if (size_t(v) * vb.stride + e.offset + comps * 4 > vb.bytes) continue;
+            float f[4];
+            std::memcpy(f, vb.src + size_t(v) * vb.stride + e.offset, size_t(comps) * 4);
+            fprintf(cap_, " v%d=", r);
+            for (int k = 0; k < comps; k++) fprintf(cap_, "%s%g", k ? "," : "", f[k]);
+        }
         fprintf(cap_, " ]");
     }
     for (int r = 0; r < kVsConstants; r++) {

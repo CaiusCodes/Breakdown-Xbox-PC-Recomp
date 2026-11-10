@@ -236,6 +236,8 @@ const char* kVsEpilogue = R"(
     else if (p.w == 1 && p.x > 17 * surf.x) p.x = surf.x - (33 * surf.x - p.x) * (wide.x > 0 ? wide.x : 1);
     else if (wide.x > 0 && wide.x != 1 && p.w == 1 && (wide.y != 0 || (p.x > 0.5 && p.x < surf.x - 0.5)))
         p.x = surf.x * 0.5 + (p.x - surf.x * 0.5) * wide.x;
+    // breakdown-recomp patch: flat vertices at the console's integer pixel centres (wide.z, see UploadConstants)
+    if (p.w == 1) p.xy += wide.z;
     q.x = p.x * 2 / surf.x - 1;
     q.y = 1 - p.y * 2 / surf.y;
     q.z = p.z * surf.z;
@@ -934,6 +936,8 @@ std::string FixedVertexHlsl(uint16_t regs, bool pretransformed, uint64_t decode,
     if (cp.w == 1 && cp.x < -33) cp.x = (cp.x + 65) * (wide.x > 0 ? wide.x : 1) - 1;
     else if (cp.w == 1 && cp.x > 33) cp.x = 1 - (65 - cp.x) * (wide.x > 0 ? wide.x : 1);
     else if (wide.x > 0 && wide.x != 1 && cp.w == 1 && (wide.y != 0 || (sp.x > 0.5 && sp.x < surf.x - 0.5))) cp.x *= wide.x;
+    // breakdown-recomp patch: flat vertices at the console's integer pixel centres (wide.z, see UploadConstants)
+    if (cp.w == 1) cp.xy += float2(2, -2) * wide.z / surf.xy;
     o.pos = cp;
     o.d0 = saturate(oD0);
     o.d1 = saturate(oD1);
