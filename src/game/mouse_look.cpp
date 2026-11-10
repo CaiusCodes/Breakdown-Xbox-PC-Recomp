@@ -547,6 +547,18 @@ void Apply(uint32_t obj) {
 
 #ifdef _WIN32
 bool g_captured = false;
+// the window is being moved or sized (title bar or border held): the cursor is Windows' until it lets go
+bool g_moving = false;
+bool g_nc_down = false;  // a button went down on the title bar or a border and may not have come up yet
+
+// the cursor is over the window's client area (not its title bar or borders)
+bool CursorInClient(HWND hwnd) {
+    POINT p;
+    RECT r;
+    if (!GetCursorPos(&p) || !GetClientRect(hwnd, &r)) return false;
+    MapWindowPoints(hwnd, nullptr, reinterpret_cast<POINT*>(&r), 2);
+    return PtInRect(&r, p) != 0;
+}
 
 void Capture(HWND hwnd) {
     if (g_captured) return;
@@ -604,8 +616,14 @@ bool MouseMessage(void* hwnd_, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t
         case WM_INPUT: {
             if (app::Testing()) break;  // a background test run leaves the mouse alone
             // the game's own menus take the mouse as a pointer (menu_mouse.cpp)
+            // breakdown-recomp patch: not while the window is dragged or sized, and the cursor is only taken from
+            // inside the client area: taken from the title bar, it was clipped into the window mid drag and the
+            // window shot down the screen after it (j)
+            // the button up after a title bar click that did not drag never comes as a message
+            if (g_nc_down && !(GetAsyncKeyState(VK_LBUTTON) & 0x8000) && !(GetAsyncKeyState(VK_RBUTTON) & 0x8000))
+                g_nc_down = false;
             bool want = g_mouse_look && !app::MenuOpen() && !MenuPointer() && GetForegroundWindow() == hwnd &&
-                        !IsIconic(hwnd);
+                        !IsIconic(hwnd) && !g_moving && !g_nc_down && (g_captured || CursorInClient(hwnd));
             if (!want) {
                 Release();
                 break;
@@ -625,6 +643,19 @@ bool MouseMessage(void* hwnd_, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t
         }
         case WM_ACTIVATE:
             if (LOWORD(wp) == WA_INACTIVE) Release();
+            break;
+        case WM_NCLBUTTONDOWN:
+        case WM_NCRBUTTONDOWN:
+            g_nc_down = true;
+            Release();
+            break;
+        case WM_ENTERSIZEMOVE:
+            g_moving = true;
+            Release();
+            break;
+        case WM_EXITSIZEMOVE:
+            g_moving = false;
+            g_nc_down = false;
             break;
         case WM_KEYDOWN:
             if (wp == VK_F1) Release();  // the settings menu opens: the cursor is the menu's
