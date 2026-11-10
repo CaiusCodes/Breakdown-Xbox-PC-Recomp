@@ -2972,9 +2972,11 @@ void D3D12Backend::CaptureTextures(const State& s, const DrawTextures& stages) {
         if (!s.textures[size_t(i)] || !Describe(s.textures[size_t(i)], d)) continue;
         bool tg = targets_.count(SizedTargetKey(d.data, Format(d.format).depth, d.width, d.height));
         const auto& t = s.tss[size_t(i)];
-        fprintf(cap_, " | t%d %08X fmt %X %ux%u%s%s addr %u%u filt %u%u%u border %08X", i, d.data, d.format, d.width,
-                d.height, tg ? " target" : "", res ? "" : " unbound", t[kTssAddressU], t[kTssAddressV],
-                t[kTssMagFilter], t[kTssMinFilter], t[kTssMipFilter], t[kTssBorderColor]);
+        // the header's Format dword too: bit 3 is the NV2A's border source (1 the border colour, 0 the texture)
+        uint32_t raw = s.textures[size_t(i)] ? kernel::R32(s.textures[size_t(i)] + 12) : 0;
+        fprintf(cap_, " | t%d %08X fmt %X %ux%u%s%s addr %u%u filt %u%u%u border %08X fmtword %08X", i, d.data, d.format,
+                d.width, d.height, tg ? " target" : "", res ? "" : " unbound", t[kTssAddressU], t[kTssAddressV],
+                t[kTssMagFilter], t[kTssMinFilter], t[kTssMipFilter], t[kTssBorderColor], raw);
         if (res && !tg && stages.info[i].kind == kTex2D && cap_seen_.insert(d.data).second) {
             cap_tex_.push_back({res, stages.sv[i].Format, d.data, d.width, d.height});
         }
