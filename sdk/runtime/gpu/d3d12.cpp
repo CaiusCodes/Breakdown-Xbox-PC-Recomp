@@ -2971,8 +2971,10 @@ void D3D12Backend::CaptureTextures(const State& s, const DrawTextures& stages) {
         TextureDesc d;
         if (!s.textures[size_t(i)] || !Describe(s.textures[size_t(i)], d)) continue;
         bool tg = targets_.count(SizedTargetKey(d.data, Format(d.format).depth, d.width, d.height));
-        fprintf(cap_, " | t%d %08X fmt %X %ux%u%s%s", i, d.data, d.format, d.width, d.height, tg ? " target" : "",
-                res ? "" : " unbound");
+        const auto& t = s.tss[size_t(i)];
+        fprintf(cap_, " | t%d %08X fmt %X %ux%u%s%s addr %u%u filt %u%u%u border %08X", i, d.data, d.format, d.width,
+                d.height, tg ? " target" : "", res ? "" : " unbound", t[kTssAddressU], t[kTssAddressV],
+                t[kTssMagFilter], t[kTssMinFilter], t[kTssMipFilter], t[kTssBorderColor]);
         if (res && !tg && stages.info[i].kind == kTex2D && cap_seen_.insert(d.data).second) {
             cap_tex_.push_back({res, stages.sv[i].Format, d.data, d.width, d.height});
         }
@@ -3052,9 +3054,13 @@ void D3D12Backend::EndDrawCapture(const State& s, const Assembled& a, uint32_t c
 
 // each shader once, as translated
 void D3D12Backend::CaptureShader(const char* kind, uint64_t key, const std::string& src) {
-    if (!cap_sh_.insert(key).second) return;
     char name[48];
     snprintf(name, sizeof(name), "%s_%016llX.hlsl", kind, (unsigned long long)key);
+    // breakdown-recomp patch: every draw names its shaders; each file is written once
+    if (!cap_sh_.insert(key).second) {
+        fprintf(cap_, "     %s\n", name);
+        return;
+    }
     if (FILE* f = _wfopen((cap_dir_ / name).c_str(), L"w")) {
         fwrite(src.data(), 1, src.size(), f);
         fclose(f);
