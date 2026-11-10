@@ -1896,6 +1896,8 @@ struct Captured {
     X86Context regs{};
     std::vector<uint32_t> stack;  // the return address slot, then the arguments
     std::vector<uint32_t> copies; // guest allocations holding pointed to data, freed when the buffer records again
+    // breakdown-recomp patch: a draw: whether SetVertexShaderInput was in effect where it was recorded (-1: not a draw)
+    int8_t input = -1;
 };
 std::vector<Captured> g_captured;
 std::unordered_map<uint32_t, std::vector<uint32_t>> g_captured_of;  // push buffer -> its captured indices
@@ -1903,6 +1905,8 @@ std::unordered_map<uint32_t, std::vector<uint32_t>> g_captured_of;  // push buff
 // title recorded each frame (Breakdown re-records its push buffers every frame: about 18 MB a second)
 std::vector<uint32_t> g_captured_free;
 uint32_t g_recording = 0, g_rec_thread = 0;
+// breakdown-recomp patch: whether SetVertexShaderInput is in effect at this point of the recording (see Replay)
+bool g_rec_input = false;
 uint32_t g_saved_push = 0, g_saved_threshold = 0;
 bool g_replaying = false;
 }  // namespace
@@ -2002,6 +2006,9 @@ bool Record(X86Context& ctx, uint8_t*, const char* name, X86Func* self, int pops
             c.copies.push_back(dst);
         }
     }
+    // breakdown-recomp patch: the input override as the recording has it here (see Replay)
+    if (std::string_view(name) == "hle_D3DDevice_SetVertexShaderInput") g_rec_input = ArgAt(ctx, 0) != 0;
+    if (std::string_view(name).rfind("hle_D3DDevice_Draw", 0) == 0) c.input = g_rec_input ? 1 : 0;
     if (std::string_view(name) == "hle_D3DDevice_DrawVerticesUP") {
         // (type, vertex count, data, stride)
         uint32_t bytes = ArgAt(ctx, 1) * ArgAt(ctx, 3), src = ArgAt(ctx, 2);
@@ -2048,7 +2055,18 @@ void Replay(X86Context& ctx, uint32_t index) {
     uint32_t sp = (ctx.esp - 0x200 - 4 * uint32_t(c.stack.size())) & ~15u;
     for (size_t i = 0; i < c.stack.size(); i++) W32(sp + 4 * uint32_t(i), c.stack[i]);
     r.esp = sp;
-    c.fn(r, ::mem::Base());
+    // breakdown-recomp patch: the console's push buffer holds the vertex arrays the draw was recorded with, so a
+    // SetVertexShaderInput in effect where the buffer runs does not reach it. Breakdown's stealth T'lan cloak pass leaves
+    // the override on; the T'lan's own buffers, replayed right after it, drew every mesh from the cloak's last vertex
+    // arrays (stretched black and red shards when one was hit). A draw recorded without the override runs without it.
+    if (c.input == 0 && g_input.valid) {
+        RawArrays saved = g_input;
+        g_input.valid = false;
+        c.fn(r, ::mem::Base());
+        if (!g_input.valid) g_input = saved;
+    } else {
+        c.fn(r, ::mem::Base());
+    }
     ctx.eax = r.eax;
 }
 
@@ -2146,6 +2164,7 @@ HLE_STDCALL(D3DDevice_BeginPushBuffer, 1) {
     SetDev(kDevPush, data);
     SetDev(kDevThreshold, data + alloc - 0x204);
     g_recording = pb;
+    g_rec_input = g_input.valid;
     g_rec_thread = ctx.thread_handle;
     ::hle::g_recorder = Record;
     LOG_FIRST(8, "d3d: BeginPushBuffer %08X data %08X allocation %u", pb, data, alloc);
