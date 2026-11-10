@@ -707,6 +707,14 @@ X86_FUNC(sub_0005C610) {
         dp.yaw = 0;
     }
 #ifdef _WIN32
+    if (Test().log) {
+        uint32_t pl = cam - 0x3A0;
+        float qy = f(pl + 0x14), qw = f(pl + 0x1C);
+        LOGR("mouse: frame %u facing %.2f turn %d %d %d state %04X %04X %04X %04X", dp.frames,
+             2 * std::atan2(qy, qw) * 57.29578f, int32_t(kernel::R32(pl + 0x380)), int32_t(kernel::R32(pl + 0x384)),
+             int32_t(kernel::R32(pl + 0x394)), kernel::R16(pl + 0x5AAE), kernel::R16(pl + 0x5AEC),
+             kernel::R16(pl + 0x6022), kernel::R16(pl + 0x601E));
+    }
     if (Test().log && dp.asked == dp.frames)
         LOGR("mouse: view controller acc %d angle %d -> %d limits %d %d dir %d", acc, before,
              int32_t(kernel::R32(cam + 0x14)), int32_t(kernel::R32(cam + 0x108)), int32_t(kernel::R32(cam + 0x10C)), dp.dir);
