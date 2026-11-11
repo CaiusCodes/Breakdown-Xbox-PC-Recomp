@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstdio>
+#include <iterator>
 #include <mutex>
 #include <string>
 
@@ -88,6 +89,24 @@ constexpr Screen kPauseGame{"pause game options", 5, {194, 226, 258, 292, 324}, 
 constexpr Screen kPauseController{"pause controller settings", 5, {166, 206, 248, 286, 346}, 18, 380, 590, 0x0F, 505, 540};
 constexpr Screen kPauseAdjust{"pause adjust screen", 3, {192, 226, 326}, 16, 62, 578, 0x03, 360, 467};
 constexpr Screen kPauseSound{"pause sound settings", 4, {192, 226, 260, 326}, 16, 62, 578, 0x07, 360, 468};
+// the pause menu's SAVE GAME list (five of its slots show), RESTART's YES / NO and QUIT GAME's two choices (Windows
+// pictures, 2026-11-11)
+constexpr Screen kPauseSave{"pause save game", 5, {177, 225, 273, 321, 369}, 24, 88, 578, 0, 0, 0};
+constexpr Screen kPauseRestart{"pause restart", 2, {269, 297}, 14, 62, 578, 0, 0, 0};
+constexpr Screen kPauseQuit{"pause quit game", 2, {269, 296}, 14, 62, 578, 0, 0, 0};
+constexpr Screen kPauseInventory{"pause inventory", 0, {}, 0, 0, 0, 0, 0, 0};
+constexpr Screen kPauseSkills{"pause skills", 0, {}, 0, 0, 0, 0, 0, 0};
+
+// a spot that is a button of its own when clicked (an arrow, a tab): the game's 640x480, the bits it sends
+struct Zone {
+    int16_t x0, y0, x1, y1;
+    uint32_t button;
+};
+// INVENTORY & SKILLS: the arrows either side of the tabs, and the tab not showing
+constexpr Zone kInventoryZones[] = {{56, 138, 86, 160, kLeft}, {554, 138, 584, 160, kRight}, {322, 138, 554, 160, kRight}};
+constexpr Zone kSkillsZones[] = {{56, 138, 86, 160, kLeft}, {554, 138, 584, 160, kRight}, {86, 138, 318, 160, kLeft}};
+// SAVE GAME: the list's scroll arrows
+constexpr Zone kSaveZones[] = {{64, 150, 86, 176, kUp}, {64, 368, 86, 394, kDown}};
 
 // the pointer, in the game's 640x480 (window thread or harness writes, game thread reads)
 std::mutex g_lock;
@@ -157,7 +176,7 @@ uint64_t TestFrameNow() {
 }
 
 // before an idle function runs: add the mouse's step or click to the words it reads. cur: its highlighted item.
-void Steer(const Screen& s, int cur, const InputBlock& in) {
+void Steer(const Screen& s, int cur, const InputBlock& in, const Zone* zones = nullptr, size_t n_zones = 0) {
     Stamp();
     Drive& d = g_drive;
     if (d.screen != &s) {  // another menu: forget the last one's aim, keep only movement from now on
@@ -190,6 +209,13 @@ void Steer(const Screen& s, int cur, const InputBlock& in) {
         else d.sent_from = -1, d.waited = 0;
     }
     uint32_t add_pressed = 0, add_repeat = 0;
+    // breakdown-recomp patch: a click on an arrow or a tab is that button (j: the pause pages' arrows)
+    for (size_t z = 0; left && z < n_zones; z++)
+        if (x >= zones[z].x0 && x < zones[z].x1 && y >= zones[z].y0 && y < zones[z].y1) {
+            add_repeat |= zones[z].button;
+            left = 0;
+            d.target = -1, d.click = 0;
+        }
     if (left && row >= 0) {
         bool value = (s.values >> row & 1) && x >= s.value_x0;
         d.click = value ? (x < s.value_mid ? kLeft : kRight) : kA;
@@ -423,4 +449,47 @@ X86_EXTERN_FUNC(__imp__sub_0011CC70);
 X86_FUNC(sub_0011CC70) {
     Title();
     __imp__sub_0011CC70(ctx, base);
+}
+
+// breakdown-recomp patch (j: no mouse in the save menu, the quit menu, inventory & skills; 2026-11-11). The pause
+// module's other pages, found by their reads of its input words and a test run that opened each:
+// SAVE GAME 0x126C80 (slot in +0x74, 0..9, slots that cannot be used are stepped over; five rows show and the list
+// scrolls only to keep the slot in view, so the top row is followed here from the slot it starts on, 0),
+// RESTART 0x1229C0 (+0x7A) and QUIT GAME 0x126100 (+0x7B), whose byte is 1 on the upper choice (UP sets 1, DOWN 0),
+// INVENTORY 0x1242E0 and SKILLS 0x122780 (the tab in +0x71, RIGHT and LEFT switch it; their lists are not
+// pointed at yet).
+X86_EXTERN_FUNC(__imp__sub_00126C80);
+X86_FUNC(sub_00126C80) {
+    uint32_t obj = kernel::R32(ctx.esp + 4);
+    static uint32_t last_obj = 0;
+    static int top = 0;
+    int slot = int(int8_t(Byte(obj + 0x74)));
+    if (g_drive.screen != &kPauseSave || obj != last_obj) top = 0;
+    last_obj = obj;
+    if (slot < top) top = slot;
+    if (slot > top + kPauseSave.rows - 1) top = slot - (kPauseSave.rows - 1);
+    Steer(kPauseSave, slot - top, kPause, kSaveZones, std::size(kSaveZones));
+    __imp__sub_00126C80(ctx, base);
+}
+X86_EXTERN_FUNC(__imp__sub_001229C0);
+X86_FUNC(sub_001229C0) {
+    uint32_t obj = kernel::R32(ctx.esp + 4);
+    Steer(kPauseRestart, Byte(obj + 0x7A) ? 0 : 1, kPause);
+    __imp__sub_001229C0(ctx, base);
+}
+X86_EXTERN_FUNC(__imp__sub_00126100);
+X86_FUNC(sub_00126100) {
+    uint32_t obj = kernel::R32(ctx.esp + 4);
+    Steer(kPauseQuit, Byte(obj + 0x7B) ? 0 : 1, kPause);
+    __imp__sub_00126100(ctx, base);
+}
+X86_EXTERN_FUNC(__imp__sub_001242E0);
+X86_FUNC(sub_001242E0) {
+    Steer(kPauseInventory, -1, kPause, kInventoryZones, std::size(kInventoryZones));
+    __imp__sub_001242E0(ctx, base);
+}
+X86_EXTERN_FUNC(__imp__sub_00122780);
+X86_FUNC(sub_00122780) {
+    Steer(kPauseSkills, -1, kPause, kSkillsZones, std::size(kSkillsZones));
+    __imp__sub_00122780(ctx, base);
 }
