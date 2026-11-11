@@ -123,8 +123,8 @@ void GameMenu(app::MenuTab tab) {
             app::Save();
         // breakdown-recomp patch: no-clip, for looking around levels; not saved
         if (Check("No clipping", g_no_clip,
-                  "For testing: fly through walls and doors. Move where you look, Space up, C down, Shift faster. "
-                  "Story events still need their triggers. Off again at the next start."))
+                  "For testing: walk through walls and doors. Space rises, C sinks, Shift is faster; let go and you drop "
+                  "to the floor below, so leaving the level's floor is a fall. Off again at the next start."))
             LOGR("settings menu: no clipping %s", g_no_clip ? "on" : "off");
         break;
     }

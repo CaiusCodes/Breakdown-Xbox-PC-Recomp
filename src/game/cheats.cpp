@@ -133,8 +133,8 @@ X86_FUNC(sub_0005B190) {
 
 // breakdown-recomp patch: no-clip, a test aid: the hero flies through walls and doors. The game runs its own movement,
 // gravity and collision as usual; after the hero's update (0x5B190, each character once a frame) the hero is put back
-// where no-clip has them, moved by the left stick along the view (pitch too: look up and push forward to rise), Space
-// (jump) up, C (crouch) down, Shift (guard) four times as fast. The position is player+0 (x y z) and the matrix
+// where no-clip has them, moved by the left stick where the view faces, Space (jump) up, C (crouch) down, Shift
+// (guard) four times as fast; with neither Space nor C held the height is the game's own (it falls to the floor). The position is player+0 (x y z) and the matrix
 // 0x60D50 builds from it player+0x70 (translation at +0xA0). Off again, the game's own physics carries on from there.
 namespace breakdown {
 uint32_t PlayerObject();                       // mouse_look.cpp: the player while walking, else 0
@@ -177,11 +177,15 @@ X86_FUNC(sub_0005B190) {
     float ya = yaw / 57.29578f, pa = pitch / 57.29578f;  // pitch > 0 looks down; y is down in the world
     // the view's forward and right on the ground: ViewAngles gives yaw from the camera's right row (atan2(-rz, rx))
     float fx = -std::sin(ya), fz = -std::cos(ya), rx = -std::cos(ya), rz = std::sin(ya);
-    pos[0] += (fx * std::cos(pa) * fwd + rx * side) * speed;
-    pos[2] += (fz * std::cos(pa) * fwd + rz * side) * speed;
-    pos[1] += std::sin(pa) * fwd * speed;
-    if (pad.analog[4] > 0x40) pos[1] -= speed;   // Space: up (y down)
-    if (pad.buttons & 0x80) pos[1] += speed;     // C: down
+    (void)pa;
+    pos[0] += (fx * fwd + rx * side) * speed;
+    pos[2] += (fz * fwd + rz * side) * speed;
+    // height: the game's own (gravity puts the hero on the floor of whatever room they are in) unless Space or C
+    // moves them; held up in the air the game counts a fall and ends it ("You died!" in a hon_under test)
+    bool up = pad.analog[4] > 0x40, down = (pad.buttons & 0x80) != 0;
+    if (up) pos[1] -= speed;   // Space: up (y down)
+    else if (down) pos[1] += speed;  // C: down
+    else pos[1] = rf(pl + 4);
     for (int i = 0; i < 3; i++) {
         wf(pl + uint32_t(i) * 4, pos[i]);
         wf(pl + 0xA0 + uint32_t(i) * 4, pos[i]);
