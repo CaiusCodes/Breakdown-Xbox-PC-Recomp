@@ -261,9 +261,20 @@ uint64_t TestFrames() { return g_frame.load(); }
 
 void TestFrame(uint64_t frame) {
     g_frame.store(frame);
-    // breakdown-recomp patch: "bug_mark F" presses F8 at frame F (bug_mark.cpp), into the run's own folder
-    static const uint64_t bug_at = std::strtoull(TestOption("bug_mark").c_str(), nullptr, 10);
-    if (bug_at && frame == bug_at) MarkBug();
+    // breakdown-recomp patch: "bug_mark F[,F...]" presses F8 at those frames (bug_mark.cpp), into the run's own folder
+    static const std::vector<uint64_t> bug_at = [] {
+        std::vector<uint64_t> v;
+        std::string s = TestOption("bug_mark");
+        for (const char* p = s.c_str(); *p;) {
+            char* end = nullptr;
+            uint64_t f = std::strtoull(p, &end, 10);
+            if (end == p) break;
+            if (f) v.push_back(f);
+            p = *end ? end + 1 : end;
+        }
+        return v;
+    }();
+    if (std::find(bug_at.begin(), bug_at.end(), frame) != bug_at.end()) MarkBug();
     static bool closing = false;
     if (!closing && frame >= Run().quit) {
         closing = true;
