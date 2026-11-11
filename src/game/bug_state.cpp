@@ -13,6 +13,10 @@
 #include <string>
 #include <vector>
 
+#include <cstdlib>
+#include <filesystem>
+
+#include "app/app.h"
 #include "core/input.h"
 #include "core/log.h"
 #include "kernel/kernel.h"
@@ -22,6 +26,7 @@
 namespace breakdown {
 
 bool PlayerPose(float pos[3], float& yaw, float& pitch);  // mouse_look.cpp
+uint32_t PlayerObject();                                    // mouse_look.cpp
 extern uint32_t g_frame_rate;                              // frame_rate.cpp
 extern bool g_infinite_health;                             // cheats.cpp
 extern bool g_mouse_look;                                  // mouse_look.cpp
@@ -89,6 +94,20 @@ std::vector<std::string> BugState() {
         out.push_back(line);
     } else {
         out.push_back("Player: not walking (a menu, a cutscene, the bed, or loading)");
+    }
+    // breakdown-recomp patch: BD_PLAYER_DUMP=1: the player object's first 0x8000 bytes beside the mark, to compare states
+    // (walking against hanging from a bar, say) by diffing two marks
+    if (const char* e = std::getenv("BD_PLAYER_DUMP"); e && e[0] == '1') {
+        if (uint32_t pl = PlayerObject(); pl && mem::IsCommitted(pl) && mem::IsCommitted(pl + 0x7FFF)) {
+            static int n = 0;
+            std::snprintf(line, sizeof(line), "player-%d-%08X.bin", ++n, pl);
+            std::filesystem::path f = app::Paths().logs / "bugs" / line;
+            if (FILE* o = _wfopen(f.c_str(), L"wb")) {
+                fwrite(kernel::HostPtr(pl), 1, 0x8000, o);
+                fclose(o);
+                out.push_back(std::string("Player object dump: ") + line);
+            }
+        }
     }
     static const char* const kRates[] = {"30", "60", "120", "144"};
     std::snprintf(line, sizeof(line), "Settings: %s fps, infinite health %s, mouse look %s, level select %s",

@@ -240,11 +240,34 @@ uint32_t NewSurface(uint32_t w, uint32_t h, uint32_t fmt, uint32_t bpp) {
     return hdr;
 }
 
+// breakdown-recomp patch: the deferred states a captured draw was recorded with (see DeferredSnapshot), while it replays
+const std::vector<uint32_t>* g_deferred_snapshot = nullptr;
+
 void SyncDeferred() {
     // deferred states live in the title's memory, the inline SetRenderState and SetTextureStageState write them
+    if (const auto* snap = g_deferred_snapshot) {
+        size_t k = 0;
+        for (uint32_t i = gpu::kRsDeferredFirst; i < gpu::kRsComplexFirst; i++) g_state.rs[i] = (*snap)[k++];
+        for (int s = 0; s < 4; s++)
+            for (uint32_t i = 0; i < gpu::kTssBumpEnvMat00; i++) g_state.tss[s][i] = (*snap)[k++];
+        return;
+    }
     for (uint32_t i = gpu::kRsDeferredFirst; i < gpu::kRsComplexFirst; i++) g_state.rs[i] = R32(kRenderState + i * 4);
     for (int s = 0; s < 4; s++)
         for (uint32_t i = 0; i < gpu::kTssBumpEnvMat00; i++) g_state.tss[s][i] = R32(kTextureState + (s * kStageStates + i) * 4);
+}
+
+// breakdown-recomp patch: the deferred states as the title's tables hold them now, in SyncDeferred's order. The
+// console's library writes them into the push buffer when a draw records, so a replay keeps them; read at replay,
+// a buffer's draws took whatever the last draws had left (Breakdown's blob shadows under bodies and stools got the
+// shadow receivers' BORDER addressing, and their edges filtered in the shadow maps' border: a dark square outline)
+std::vector<uint32_t> DeferredSnapshot() {
+    std::vector<uint32_t> v;
+    v.reserve(size_t(gpu::kRsComplexFirst - gpu::kRsDeferredFirst) + 4 * size_t(gpu::kTssBumpEnvMat00));
+    for (uint32_t i = gpu::kRsDeferredFirst; i < gpu::kRsComplexFirst; i++) v.push_back(R32(kRenderState + i * 4));
+    for (int s = 0; s < 4; s++)
+        for (uint32_t i = 0; i < gpu::kTssBumpEnvMat00; i++) v.push_back(R32(kTextureState + (s * kStageStates + i) * 4));
+    return v;
 }
 
 float ZScale(const gpu::Surface& zs) {
@@ -1563,11 +1586,21 @@ struct RawArrays {
 // the declaration and stream sources instead, their vertices landed anywhere: stray grey triangles and lines across
 // rooms, shadow maps never drawn, receiver passes that changed no pixels.
 RawArrays g_input;
+// breakdown-recomp patch: around an F3 capture (gpu::g_capture), the SetVertexShaderInput calls and the draws that
+// read them go to the log (the stealth T'lan cloak pass investigation)
+int g_input_log = 0;
+bool InputLog() {
+    if (gpu::g_capture.load(std::memory_order_relaxed)) g_input_log = 6000;
+    return g_input_log > 0 && g_input_log--;
+}
 // breakdown-recomp patch: whether SetVertexShaderInput is in effect as the console's CPU side sees it: changed by the
 // calls as the title makes them (run or recorded into a push buffer), never by a buffer's replay (see Replay)
 bool g_cpu_input = false;
 
 bool DrawWithInput(uint32_t prim, uint32_t start, uint32_t count, const uint8_t* indices) {
+    if (InputLog())
+        LOGR("vsinput: draw %u vertices, %s, input %d cpu %d attr0 %08X", count, InReplay() ? "replayed" : "direct",
+             g_input.valid ? 1 : 0, g_cpu_input ? 1 : 0, g_input.offset[0]);
     if (!g_input.valid || !count) return false;
     // a draw the title makes itself (not a replayed one) follows the CPU side's override
     if (!g_cpu_input && !InReplay()) return false;
@@ -1700,6 +1733,8 @@ void Walk(uint32_t end) {
 HLE_STDCALL(D3DDevice_SetVertexShaderInput, 3) {
     std::lock_guard<std::recursive_mutex> lock(g_lock);
     uint32_t handle = a[0], count = a[1], inputs = a[2];
+    if (d3d::InputLog())
+        LOGR("vsinput: SetVertexShaderInput %08X %s, %u streams", handle, d3d::InReplay() ? "replayed" : "direct", count);
     if (!d3d::InReplay()) d3d::g_cpu_input = handle != 0;
     RawArrays& in = g_input;
     in = {};
@@ -1906,6 +1941,7 @@ struct Captured {
     std::vector<uint32_t> copies; // guest allocations holding pointed to data, freed when the buffer records again
     // breakdown-recomp patch: a draw: whether SetVertexShaderInput was in effect where it was recorded (-1: not a draw)
     int8_t input = -1;
+    std::vector<uint32_t> deferred;  // breakdown-recomp patch: a draw: the deferred states where it was recorded
 };
 std::vector<Captured> g_captured;
 std::unordered_map<uint32_t, std::vector<uint32_t>> g_captured_of;  // push buffer -> its captured indices
@@ -2014,8 +2050,15 @@ bool Record(X86Context& ctx, uint8_t*, const char* name, X86Func* self, int pops
         }
     }
     // breakdown-recomp patch: the input override as the recording has it here (see Replay)
-    if (std::string_view(name) == "hle_D3DDevice_SetVertexShaderInput") g_cpu_input = ArgAt(ctx, 0) != 0;
+    if (std::string_view(name) == "hle_D3DDevice_SetVertexShaderInput") {
+        g_cpu_input = ArgAt(ctx, 0) != 0;
+        if (InputLog()) LOGR("vsinput: SetVertexShaderInput %08X recorded into %08X", ArgAt(ctx, 0), g_recording);
+    }
+    if (std::string_view(name) == "hle_D3DDevice_SetVertexShader" && InputLog())
+        LOGR("vsinput: SetVertexShader %08X recorded into %08X", ArgAt(ctx, 0), g_recording);
     if (std::string_view(name).rfind("hle_D3DDevice_Draw", 0) == 0) c.input = g_cpu_input ? 1 : 0;
+    if (std::string_view(name).rfind("hle_D3DDevice_Draw", 0) == 0 || std::string_view(name) == "hle_D3DDevice_End")
+        c.deferred = DeferredSnapshot();
     if (std::string_view(name) == "hle_D3DDevice_DrawVerticesUP") {
         // (type, vertex count, data, stride)
         uint32_t bytes = ArgAt(ctx, 1) * ArgAt(ctx, 3), src = ArgAt(ctx, 2);
@@ -2066,6 +2109,10 @@ void Replay(X86Context& ctx, uint32_t index) {
     // SetVertexShaderInput in effect where the buffer runs does not reach it. Breakdown's stealth T'lan cloak pass leaves
     // the override on; the T'lan's own buffers, replayed right after it, drew every mesh from the cloak's last vertex
     // arrays (stretched black and red shards when one was hit). A draw recorded without the override runs without it.
+    // breakdown-recomp patch: and with the deferred states it was recorded with
+    if (c.input >= 0 && InputLog()) LOGR("vsinput: replay %s recorded with input %d", c.name + 4, c.input);
+    const std::vector<uint32_t>* was_deferred = g_deferred_snapshot;
+    if (!c.deferred.empty()) g_deferred_snapshot = &c.deferred;
     if (c.input == 0 && g_input.valid) {
         RawArrays saved = g_input;
         g_input.valid = false;
@@ -2074,6 +2121,7 @@ void Replay(X86Context& ctx, uint32_t index) {
     } else {
         c.fn(r, ::mem::Base());
     }
+    g_deferred_snapshot = was_deferred;
     ctx.eax = r.eax;
 }
 
