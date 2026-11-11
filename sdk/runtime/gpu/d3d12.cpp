@@ -4104,6 +4104,45 @@ void LogPerf() {
     }
 }
 
+// every D3DTexture header in guest memory (Common type 0x40000, Lock 0, a swizzled or compressed 2D format of up to
+// 1024 texels a side, its data in the 64 MB), keyed and dumped as a draw would (P8 ones need their palette: skipped)
+void DumpAllTextures() {
+    uint32_t stage[6] = {}, dumped = 0;
+    auto scan = [&](uint32_t from, uint32_t to) {
+        for (uint32_t h = from; h + 20 < to; h += 4) {
+            if (!(h & 0xFFF) && !mem::IsCommitted(h)) {  // whole pages the title never committed
+                h += 0xFFC;
+                continue;
+            }
+            if ((h & 0xFFF) > 0xFE8 && !mem::IsCommitted((h + 20) & ~0xFFFu)) continue;
+            uint32_t common = kernel::R32(h);
+            if ((common & 0x70000) != 0x40000) continue;
+            stage[0]++;
+            if ((common & 0xFF00FF00) != 0 || kernel::R32(h + 8) != 0 || kernel::R32(h + 16) != 0) continue;
+            stage[1]++;
+            uint32_t fmt = kernel::R32(h + 12);
+            if ((fmt & 0xF4) != 0x20 || (fmt & 3) == 0 || (fmt >> 28) || ((fmt >> 20) & 0xF) > 10 || ((fmt >> 24) & 0xF) > 10)
+                continue;
+            stage[2]++;
+            TextureDesc d;
+            if (!Describe(h, d) || d.linear || d.format == 0x0B || !d.data) continue;
+            stage[3]++;
+            bool mapped = true;
+            for (uint32_t pg = d.data & ~0xFFFu; mapped && pg < d.data + LevelSize(d, 0); pg += 0x1000)
+                mapped = mem::IsCommitted(pg);
+            if (!mapped) continue;
+            stage[4]++;
+            const uint8_t* p = static_cast<const uint8_t*>(kernel::HostPtr(d.data));
+            uint64_t key = texturedumper::Key(d, Format(d.format), p, nullptr);
+            if (key) texturedumper::Dump(key, d, p, nullptr), dumped++;
+        }
+    };
+    scan(0x10000, 0x4000000);
+    scan(0x80000000u, 0x84000000u);
+    LOGR("d3d12: dump_all_textures: %u texture types, %u unlocked, %u 2D formats, %u described, %u mapped, %u keyed",
+         stage[0], stage[1], stage[2], stage[3], stage[4], dumped);
+}
+
 void D3D12Backend::Present(const Surface& front) {
     PerfScope perf_present{g_perf.present};
     // breakdown-recomp patch: a test run's "capture F" takes the F3 capture of frame F (with XBE_CAPTURE_DIR set)
@@ -4111,6 +4150,10 @@ void D3D12Backend::Present(const Surface& front) {
         static const uint64_t capture_at = std::strtoull(app::TestOption("capture").c_str(), nullptr, 10);
         if (capture_at && presents_ + 4 == capture_at) g_capture_log = true;
         if (capture_at && presents_ + 1 == capture_at) g_capture = true;
+        // breakdown-recomp patch: "dump_all_textures F" (with dump_textures 1) dumps every texture whose header is in
+        // guest memory at frame F, drawn or not: the way to the textures of prompts a test cannot bring up
+        static const uint64_t dump_all_at = std::strtoull(app::TestOption("dump_all_textures").c_str(), nullptr, 10);
+        if (dump_all_at && presents_ + 1 == dump_all_at) DumpAllTextures();
     }
     if (cap_) {
         FinishCapture(front);
