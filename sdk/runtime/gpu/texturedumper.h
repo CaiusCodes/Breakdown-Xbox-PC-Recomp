@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <functional>
 #include <vector>
 
 #include <dxgiformat.h>
@@ -49,5 +50,9 @@ Lookup Take(uint64_t key, Image& out);
 // image would be, whether or not the pack is on (any thread). Withdraw goes back to the console's texture.
 void Provide(uint64_t key, Image img);
 void Withdraw(uint64_t key);
+// breakdown-recomp patch: the texture whose level 0 bytes (without the palette: a P8 texture's key otherwise holds
+// the palette it is drawn with) have this key is drawn as make returns it from the console's own image (level 0,
+// BGRA8), made once when the texture is next keyed. Withdraw(key) goes back to the console's.
+void ProvidePatch(uint64_t key, std::function<bool(const Image&, Image&)> make);
 
 }  // namespace gpu::texturedumper

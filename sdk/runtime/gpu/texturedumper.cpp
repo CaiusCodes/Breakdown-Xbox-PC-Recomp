@@ -81,6 +81,10 @@ struct Pack {
     std::unordered_map<uint64_t, Image> builtin;
     std::atomic<bool> builtin_changed{false};
     std::atomic<size_t> builtin_count{0};
+    // breakdown-recomp patch: ProvidePatch's makers, by the bytes' key without the palette; their images go into
+    // builtin under that key once a texture with those bytes is keyed
+    std::unordered_map<uint64_t, std::function<bool(const Image&, Image&)>> patches;
+    std::atomic<size_t> patch_count{0};
 };
 
 Pack g;
@@ -557,7 +561,9 @@ bool Update() {
 
 uint32_t Generation() { return g.generation; }
 
-bool Replacing() { return (g.set.replacing && !g.files.empty()) || g.builtin_count > 0; }  // breakdown-recomp patch
+bool Replacing() {  // breakdown-recomp patch: the title's own images and patches too
+    return (g.set.replacing && !g.files.empty()) || g.builtin_count > 0 || g.patch_count > 0;
+}
 
 uint64_t Key(const TextureDesc& d, const FormatInfo& fi, const uint8_t* guest, const uint32_t* palette) {
     if (!Replacing() && !g.set.dumping) return 0;
@@ -565,8 +571,48 @@ uint64_t Key(const TextureDesc& d, const FormatInfo& fi, const uint8_t* guest, c
     if (d.cube || d.depth > 1 || d.linear || UploadFormat(fi.host) == DXGI_FORMAT_UNKNOWN) return 0;
     uint32_t shape[] = {d.format, d.width, d.height};
     uint64_t key = Hash(guest, LevelSize(d, 0), Hash(shape, sizeof(shape)));
+    // breakdown-recomp patch: a patch is named by the bytes alone (a P8 texture's palette is the one it is drawn
+    // with, which a memory dump can only guess); its image is made here from the console's own, once
+    if (g.patch_count > 0) {
+        std::function<bool(const Image&, Image&)> make;
+        {
+            std::lock_guard l(g.lock);
+            auto it = g.patches.find(key ? key : 1);
+            if (it != g.patches.end() && !g.builtin.count(it->first)) make = it->second;
+            else if (it != g.patches.end()) return it->first;
+        }
+        if (make) {
+            Image made, base = Decode(d, guest, palette);
+            uint64_t k = key ? key : 1;
+            if (base.format == DXGI_FORMAT_B8G8R8A8_UNORM && make(base, made)) {
+                if (g.set.dumping) {  // to look at: the patched image beside the dumps
+                    char name[48];
+                    snprintf(name, sizeof(name), "patched_%016llx.png", (unsigned long long)k);
+                    Post([path = g.dump_dir / name, img = made] { WritePng(path, img); });
+                }
+                std::lock_guard l(g.lock);
+                if (g.patches.count(k)) {
+                    g.builtin[k] = std::move(made);
+                    g.builtin_count = g.builtin.size();
+                    LOGR("texture: patched %016llx (%ux%u)", (unsigned long long)k, d.width, d.height);
+                    return k;
+                }
+            }
+        }
+    }
     if (palette) key = Hash(palette, kPaletteBytes, key);
     return key ? key : 1;
+}
+
+// breakdown-recomp patch: the texture whose bytes (palette left out) have this key drawn as make returns it from the
+// console's own image (level 0, BGRA8); Withdraw(key) goes back to the console's
+void ProvidePatch(uint64_t key, std::function<bool(const Image&, Image&)> make) {
+    std::lock_guard l(g.lock);
+    g.patches[key] = std::move(make);
+    g.builtin.erase(key);
+    g.patch_count = g.patches.size();
+    g.builtin_count = g.builtin.size();
+    g.builtin_changed = true;
 }
 
 void Dump(uint64_t key, const TextureDesc& d, const uint8_t* guest, const uint32_t* palette) {
@@ -624,7 +670,9 @@ void Provide(uint64_t key, Image img) {
 
 void Withdraw(uint64_t key) {
     std::lock_guard l(g.lock);
-    if (!g.builtin.erase(key)) return;
+    bool patch = g.patches.erase(key) != 0;  // breakdown-recomp patch
+    g.patch_count = g.patches.size();
+    if (!g.builtin.erase(key) && !patch) return;
     g.builtin_count = g.builtin.size();
     g.builtin_changed = true;
 }

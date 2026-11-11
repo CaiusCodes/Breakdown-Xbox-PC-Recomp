@@ -11,7 +11,9 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
+#include <iterator>
 #include <cstring>
 #include <mutex>
 #include <string>
@@ -52,11 +54,12 @@ struct Canvas {
     HBITMAP bmp = nullptr;
     HGDIOBJ old = nullptr;
     uint32_t* px = nullptr;  // BGRA, top row first
-    Canvas() {
+    int w = kW, h = kH;
+    explicit Canvas(int width = kW, int height = kH) : w(width), h(height) {
         BITMAPINFO bi{};
         bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
-        bi.bmiHeader.biWidth = kW;
-        bi.bmiHeader.biHeight = -kH;
+        bi.bmiHeader.biWidth = w;
+        bi.bmiHeader.biHeight = -h;
         bi.bmiHeader.biPlanes = 1;
         bi.bmiHeader.biBitCount = 32;
         dc = CreateCompatibleDC(nullptr);
@@ -74,7 +77,7 @@ struct Canvas {
     bool ok() const { return px != nullptr; }
     void Clear(COLORREF c) {
         HBRUSH b = CreateSolidBrush(c);
-        RECT r{0, 0, kW, kH};
+        RECT r{0, 0, w, h};
         FillRect(dc, &r, b);
         DeleteObject(b);
     }
@@ -329,6 +332,114 @@ bool Make(const Glyph& a, const Glyph& b, const Layout& at, gpu::texturedumper::
     return true;
 }
 
+// breakdown-recomp patch (j, 2026-11-11: the gamepad buttons still showed in play). The in-play prompts draw their
+// buttons from two P8 atlases (found with the test option dump_all_textures from j's 7F save): one of 128x64 with the
+// left and right sticks, the triggers, then A, B, Black and Y; one of 64x128 with A, Y, B and X above the d-pad arrows
+// and the "RL" mark. Each named control's cell gets the same grey key cap as the menus' A and B, the rest of the atlas
+// stays the console's (patched over its own decoded image, texturedumper::ProvidePatch). The atlases are P8, so they
+// are named by their bytes alone: the palette they are drawn with is not known until a prompt shows.
+constexpr uint64_t kStickTriggerIcons = 0xdb6592833413ac1cull;  // 128x64
+constexpr uint64_t kFaceButtonIcons = 0x1be93e6ca461420bull;    // 64x128
+struct Cell {
+    int x0, y0, x1, y1;  // texels, inclusive
+    int control;         // keyboard_pad.cpp's: 0 A, 1 B, 2 X, 3 Y, 4 Black, 5 White, 6 LT, 7 RT, 10 L3, 11 R3
+};
+constexpr Cell kStickTriggerCells[] = {{0, 0, 26, 26, 10}, {28, 0, 54, 26, 11}, {57, 1, 82, 25, 6},  {85, 1, 110, 25, 7},
+                                       {0, 29, 25, 54, 0}, {28, 29, 53, 54, 1}, {57, 29, 82, 54, 4}, {84, 29, 109, 54, 3}};
+constexpr Cell kFaceButtonCells[] = {{0, 0, 29, 29, 0}, {31, 0, 60, 29, 3}, {0, 31, 29, 60, 1}, {31, 31, 60, 60, 2}};
+
+// base (BGRA8, level 0) at 8 times its size, each cell with a bound key drawn as a key cap, then mip levels down to
+// base's own size
+bool PatchAtlas(const gpu::texturedumper::Image& base, const Cell* cells, size_t n, gpu::texturedumper::Image& out) {
+    const uint32_t bw = base.width, bh = base.height;
+    if (base.levels.empty() || bw > 256 || bh > 256) return false;
+    const int cw = int(bw) * kScale, ch = int(bh) * kScale;
+    Canvas mask(cw, ch), colour(cw, ch);
+    if (!mask.ok() || !colour.ok()) return false;
+    mask.Clear(RGB(0, 0, 0));
+    colour.Clear(kEdge);
+    std::vector<RECT> drawn;
+    for (size_t i = 0; i < n; i++) {
+        const Cell& c = cells[i];
+        std::string bound = PromptBinding(c.control);
+        if (bound.empty()) continue;
+        int cx = (c.x0 + c.x1 + 1) * kScale / 2, cy = (c.y0 + c.y1 + 1) * kScale / 2;
+        int rad = std::min(c.x1 - c.x0 + 1, c.y1 - c.y0 + 1) * kScale / 2 - kScale / 2;
+        Glyph1(colour, mask, GlyphFor(bound), cx, cy, rad);
+        drawn.push_back(RECT{c.x0, c.y0, c.x1 + 1, c.y1 + 1});
+    }
+    GdiFlush();
+    const uint32_t ow = bw * kScale / kOut, oh = bh * kScale / kOut, up = uint32_t(kScale / kOut);
+    const gpu::texturedumper::Level& src = base.levels[0];
+    auto texel = [&](int x, int y, int k) {
+        x = std::clamp(x, 0, int(bw) - 1), y = std::clamp(y, 0, int(bh) - 1);
+        return float(src.px[size_t(y) * src.pitch + size_t(x) * 4 + k]);
+    };
+    out = {};
+    out.format = DXGI_FORMAT_B8G8R8A8_UNORM;
+    out.width = ow;
+    out.height = oh;
+    gpu::texturedumper::Level level;
+    level.pitch = ow * 4;
+    level.px.resize(size_t(ow) * oh * 4);
+    for (uint32_t y = 0; y < oh; y++)
+        for (uint32_t x = 0; x < ow; x++) {
+            uint8_t* p = &level.px[(size_t(y) * ow + x) * 4];
+            bool cap = false;
+            for (const RECT& r : drawn)
+                if (int(x / up) >= r.left && int(x / up) < r.right && int(y / up) >= r.top && int(y / up) < r.bottom) cap = true;
+            if (cap) {  // the key cap: 2x2 boxes of the drawing, alpha from the coverage
+                uint32_t sum[4] = {};
+                for (int dy = 0; dy < kOut; dy++)
+                    for (int dx = 0; dx < kOut; dx++) {
+                        size_t i = size_t(y * kOut + dy) * size_t(cw) + x * kOut + dx;
+                        uint32_t c = colour.px[i], m = mask.px[i];
+                        sum[0] += c & 0xFF, sum[1] += c >> 8 & 0xFF, sum[2] += c >> 16 & 0xFF, sum[3] += m & 0xFF;
+                    }
+                for (int k = 0; k < 4; k++) p[k] = uint8_t(sum[k] / (kOut * kOut));
+                continue;
+            }
+            // the console's texels, filtered as the game's linear sampling would show them
+            float fx = (x + 0.5f) / float(up) - 0.5f, fy = (y + 0.5f) / float(up) - 0.5f;
+            int x0 = int(std::floor(fx)), y0 = int(std::floor(fy));
+            float tx = fx - float(x0), ty = fy - float(y0);
+            for (int k = 0; k < 4; k++) {
+                float v = (texel(x0, y0, k) * (1 - tx) + texel(x0 + 1, y0, k) * tx) * (1 - ty) +
+                          (texel(x0, y0 + 1, k) * (1 - tx) + texel(x0 + 1, y0 + 1, k) * tx) * ty;
+                p[k] = uint8_t(std::clamp(v + 0.5f, 0.0f, 255.0f));
+            }
+        }
+    out.levels.push_back(std::move(level));
+    uint32_t w = ow, h = oh;
+    while (w > bw) {
+        const gpu::texturedumper::Level& big = out.levels.back();
+        gpu::texturedumper::Level small;
+        uint32_t sw = w / 2, sh = h / 2;
+        small.pitch = sw * 4;
+        small.px.resize(size_t(sw) * sh * 4);
+        for (uint32_t y = 0; y < sh; y++)
+            for (uint32_t x = 0; x < sw; x++)
+                for (int k = 0; k < 4; k++) {
+                    auto at = [&](uint32_t xx, uint32_t yy) { return uint32_t(big.px[(size_t(yy) * w + xx) * 4 + k]); };
+                    small.px[(size_t(y) * sw + x) * 4 + k] =
+                        uint8_t((at(2 * x, 2 * y) + at(2 * x + 1, 2 * y) + at(2 * x, 2 * y + 1) + at(2 * x + 1, 2 * y + 1)) / 4);
+                }
+        out.levels.push_back(std::move(small));
+        w = sw, h = sh;
+    }
+    return !drawn.empty();
+}
+
+// the in-play atlases' patches, made from the bindings when a prompt is next keyed
+void ProvideInPlay() {
+    gpu::texturedumper::ProvidePatch(kStickTriggerIcons, [](const gpu::texturedumper::Image& base, gpu::texturedumper::Image& out) {
+        return PatchAtlas(base, kStickTriggerCells, std::size(kStickTriggerCells), out);
+    });
+    gpu::texturedumper::ProvidePatch(kFaceButtonIcons, [](const gpu::texturedumper::Image& base, gpu::texturedumper::Image& out) {
+        return PatchAtlas(base, kFaceButtonCells, std::size(kFaceButtonCells), out);
+    });
+}
+
 #endif
 
 }  // namespace
@@ -356,14 +467,21 @@ void PromptPad(int port, bool connected) {
     if (app::Testing() && !test_keys) return;
     int want = g_ports.load() == 0 || test_keys ? 1 : 0;
     std::string a = PromptBinding(0), b = PromptBinding(1);
-    if (want == applied && (!want || (a == applied_a && b == applied_b))) return;
-    applied = want, applied_a = a, applied_b = b;
+    // every control an in-play prompt shows: a change of any binding draws the key caps again
+    std::string all;
+    for (int c : {0, 1, 2, 3, 4, 6, 7, 10, 11}) all += PromptBinding(c) + "|";
+    static std::string applied_all;
+    if (want == applied && (!want || (a == applied_a && b == applied_b && all == applied_all))) return;
+    applied = want, applied_a = a, applied_b = b, applied_all = all;
     if (!want || (a.empty() && b.empty())) {
         gpu::texturedumper::Withdraw(kFrontEndIcons);
         gpu::texturedumper::Withdraw(kPauseIcons);
+        gpu::texturedumper::Withdraw(kStickTriggerIcons);
+        gpu::texturedumper::Withdraw(kFaceButtonIcons);
         LOGR("prompts: controller icons");
         return;
     }
+    ProvideInPlay();
     gpu::texturedumper::Image front, pause;
     if (!Make(GlyphFor(a), GlyphFor(b), kFrontEndLayout, front) || !Make(GlyphFor(a), GlyphFor(b), kPauseLayout, pause)) {
         LOGR("prompts: keyboard icons could not be drawn");

@@ -4171,6 +4171,9 @@ void DumpAllTextures() {
         const uint8_t* p = static_cast<const uint8_t*>(kernel::HostPtr(d.data));
         uint64_t key = texturedumper::Key(d, Format(d.format), p, colours);
         if (key) texturedumper::Dump(key, d, p, colours), paletted++;
+        // the bytes' own key too (texturedumper::ProvidePatch names a P8 texture by it)
+        if (key) LOGR("d3d12: dump_all_textures: P8 %ux%u %016llx bytes %016llx", d.width, d.height,
+                      (unsigned long long)key, (unsigned long long)texturedumper::Key(d, Format(d.format), p, nullptr));
     }
     LOGR("d3d12: dump_all_textures: %zu palettes, %zu P8 textures, %u dumped with the palette beside them",
          palettes.size(), p8.size(), paletted);
