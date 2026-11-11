@@ -69,8 +69,15 @@ std::string Describe(const input::Pad& p) {
 }  // namespace
 
 // keyboard_pad.cpp: pad 1 as the game reads it, every poll
+input::Pad g_last_pad;  // pad 1 as the game last read it (cheats.cpp's no-clip)
+input::Pad LastPad() {
+    std::lock_guard l(g_lock);
+    return g_last_pad;
+}
+
 void RecordPad(const input::Pad& pad) {
     std::lock_guard l(g_lock);
+    g_last_pad = pad;
     Clock::time_point now = Clock::now();
     while (!g_pad.empty() && std::chrono::duration<double>(now - g_pad.front().at).count() > kInputSeconds &&
            g_pad.size() > 1)

@@ -20,6 +20,7 @@ extern bool g_completion_100;   // src/game/unlocks.cpp
 extern bool g_skip_intro;       // src/game/intro_skip.cpp
 extern bool g_hud_edges;        // src/game/widescreen.cpp
 extern bool g_infinite_health;  // src/game/cheats.cpp
+extern bool g_no_clip;          // src/game/cheats.cpp
 extern uint32_t g_language;     // src/game/language.cpp
 extern bool g_mouse_look;       // src/game/mouse_look.cpp
 extern uint32_t g_mouse_sensitivity;
@@ -120,6 +121,11 @@ void GameMenu(app::MenuTab tab) {
         app::Heading("Cheats");
         if (Check("Infinite health", g_infinite_health, "Hits never lower your health. Takes effect at once."))
             app::Save();
+        // breakdown-recomp patch: no-clip, for looking around levels; not saved
+        if (Check("No clipping", g_no_clip,
+                  "For testing: fly through walls and doors. Move where you look, Space up, C down, Shift faster. "
+                  "Story events still need their triggers. Off again at the next start."))
+            LOGR("settings menu: no clipping %s", g_no_clip ? "on" : "off");
         break;
     }
     case app::MenuTab::Controls: {

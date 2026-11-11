@@ -11,10 +11,13 @@
 // as before. The player's character is the one of the entity the player controls: 0x3A160 keeps the entity without
 // the AI flag (+0x154 bit 1) at 0x2A92D0, and 0x3AE70 maps a human entity (type 0x3E8 at +0x3C) to its character
 // (index +0x142 into the pool at 0x2A97A0, 0x4FF20).
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
 
+#include "app/app.h"
+#include "core/input.h"
 #include "core/log.h"
 #include "kernel/kernel.h"
 #include "xdk/hle.h"
@@ -31,6 +34,8 @@ namespace breakdown {
 
 // settings.toml: infinite_health; off by default
 bool g_infinite_health = false;
+// breakdown-recomp patch: settings.toml: no_clip; off by default (see the 0x5B190 hook)
+bool g_no_clip = false;
 
 namespace {
 
@@ -123,5 +128,63 @@ X86_FUNC(sub_0005B190) {
     LOGR("breakdown: hurt test frame %ld: player health %g -> %g of %g (infinite health %s)", frame, before,
          breakdown::F32(ch + breakdown::kHealth), breakdown::F32(ch + breakdown::kMost),
          breakdown::On() ? "on" : "off");
+}
+#endif
+
+// breakdown-recomp patch: no-clip, a test aid: the hero flies through walls and doors. The game runs its own movement,
+// gravity and collision as usual; after the hero's update (0x5B190, each character once a frame) the hero is put back
+// where no-clip has them, moved by the left stick along the view (pitch too: look up and push forward to rise), Space
+// (jump) up, C (crouch) down, Shift (guard) four times as fast. The position is player+0 (x y z) and the matrix
+// 0x60D50 builds from it player+0x70 (translation at +0xA0). Off again, the game's own physics carries on from there.
+namespace breakdown {
+uint32_t PlayerObject();                       // mouse_look.cpp: the player while walking, else 0
+input::Pad LastPad();                          // bug_state.cpp
+bool PlayerPose(float pos[3], float& yaw, float& pitch);  // mouse_look.cpp
+}  // namespace breakdown
+
+#ifndef BD_CHEATS_HARNESS
+X86_EXTERN_FUNC(__imp__sub_0005B190);
+X86_FUNC(sub_0005B190) {
+    using namespace breakdown;
+    uint32_t ch = kernel::R32(ctx.esp + 4);
+    __imp__sub_0005B190(ctx, base);
+    static bool active = false;
+    static float pos[3];
+    static bool test_on = app::Testing() && app::TestOption("no_clip") == "1";
+    bool on = g_no_clip || test_on;
+    uint32_t pl = PlayerObject();
+    if (!ch || ch != pl) return;
+    auto rf = [](uint32_t a) { uint32_t u = kernel::R32(a); float f; std::memcpy(&f, &u, 4); return f; };
+    auto wf = [](uint32_t a, float f) { uint32_t u; std::memcpy(&u, &f, 4); kernel::W32(a, u); };
+    if (!on) {
+        if (active) LOGR("breakdown: no-clip off at %.1f, %.1f, %.1f", pos[0], pos[1], pos[2]);
+        active = false;
+        return;
+    }
+    if (!active) {
+        for (int i = 0; i < 3; i++) pos[i] = rf(pl + uint32_t(i) * 4);
+        active = true;
+        LOGR("breakdown: no-clip on at %.1f, %.1f, %.1f", pos[0], pos[1], pos[2]);
+    }
+    float p[3], yaw = 0, pitch = 0;
+    PlayerPose(p, yaw, pitch);
+    input::Pad pad = LastPad();
+    if (app::Testing()) app::TestPad(0, pad);  // a test run's pad file (it never reaches the keyboard pad)
+    float fwd = pad.ly / 32767.0f, side = pad.lx / 32767.0f;
+    if (std::fabs(fwd) < 0.2f) fwd = 0;
+    if (std::fabs(side) < 0.2f) side = 0;
+    float speed = (pad.buttons & 0x40) ? 24.0f : 6.0f;  // per game frame; Shift (L3) four times
+    float ya = yaw / 57.29578f, pa = pitch / 57.29578f;  // pitch > 0 looks down; y is down in the world
+    // the view's forward and right on the ground: ViewAngles gives yaw from the camera's right row (atan2(-rz, rx))
+    float fx = -std::sin(ya), fz = -std::cos(ya), rx = -std::cos(ya), rz = std::sin(ya);
+    pos[0] += (fx * std::cos(pa) * fwd + rx * side) * speed;
+    pos[2] += (fz * std::cos(pa) * fwd + rz * side) * speed;
+    pos[1] += std::sin(pa) * fwd * speed;
+    if (pad.analog[4] > 0x40) pos[1] -= speed;   // Space: up (y down)
+    if (pad.buttons & 0x80) pos[1] += speed;     // C: down
+    for (int i = 0; i < 3; i++) {
+        wf(pl + uint32_t(i) * 4, pos[i]);
+        wf(pl + 0xA0 + uint32_t(i) * 4, pos[i]);
+    }
 }
 #endif
