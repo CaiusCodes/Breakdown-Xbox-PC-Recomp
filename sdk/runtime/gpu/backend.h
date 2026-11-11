@@ -66,5 +66,8 @@ inline std::atomic<uint64_t> g_perf_sync_late{0}, g_perf_sync_block{0};  // read
 
 // F3: save the next frame, every draw and target, under diag::CaptureDir
 inline std::atomic<bool> g_capture{false};
+// breakdown-recomp patch: set with g_capture (and a few frames before a test run's capture), read by the title side's
+// logging around a capture (d3d::InputLog); the backend clears g_capture in the Present that starts the capture
+inline std::atomic<bool> g_capture_log{false};
 
 }  // namespace gpu

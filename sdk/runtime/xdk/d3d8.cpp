@@ -1590,7 +1590,7 @@ RawArrays g_input;
 // read them go to the log (the stealth T'lan cloak pass investigation)
 int g_input_log = 0;
 bool InputLog() {
-    if (gpu::g_capture.load(std::memory_order_relaxed)) g_input_log = 6000;
+    if (gpu::g_capture_log.exchange(false, std::memory_order_relaxed)) g_input_log = 6000;
     return g_input_log > 0 && g_input_log--;
 }
 // breakdown-recomp patch: whether SetVertexShaderInput is in effect as the console's CPU side sees it: changed by the
@@ -1662,6 +1662,8 @@ bool ApplyImmediate(uint32_t m, uint32_t v) {
     {
         size_t slot = size_t(a - g_im_attr) / 4;
         std::memcpy(g_state.vsc[192 + slot].data(), a, 16);
+        if (InputLog())  // breakdown-recomp patch: current attribute writes around a capture (the loading logo's colours)
+            LOGR("vsinput: attribute %zu = %.3f %.3f %.3f %.3f (method %04X %08X)", slot, a[0], a[1], a[2], a[3], m, v);
     }
     if (!g_im_prim) return true;
     g_im_mask |= 1u << (a - g_im_attr) / 4;

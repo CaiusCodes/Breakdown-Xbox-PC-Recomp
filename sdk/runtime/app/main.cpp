@@ -160,6 +160,7 @@ void PruneCrashDumps() {
 
 void DumpThreads() {
     gpu::g_capture = true;
+    gpu::g_capture_log = true;
     for (auto& t : kernel::Threads())
         if (t->ctx) {
             LOGI("thread %X", t->id);
