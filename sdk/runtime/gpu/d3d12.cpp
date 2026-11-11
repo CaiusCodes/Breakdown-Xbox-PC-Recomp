@@ -38,6 +38,7 @@
 #include "gpu/ext.h"
 #include "gpu/shaders.h"
 #include "gpu/texture.h"
+#include "gpu/renderdoc_app.h"  // breakdown-recomp patch: RenderDoc captures in test runs (MIT, RenderDoc 1.47)
 #include "gpu/texturedumper.h"
 #include "gpu/smaa_hlsl.h"  // breakdown-recomp patch: SMAA (sdk/third_party/smaa)
 #include "gpu/vertex.h"
@@ -4107,7 +4108,8 @@ void LogPerf() {
 // every D3DTexture header in guest memory (Common type 0x40000, Lock 0, a swizzled or compressed 2D format of up to
 // 1024 texels a side, its data in the 64 MB), keyed and dumped as a draw would (P8 ones need their palette: skipped)
 void DumpAllTextures() {
-    uint32_t stage[6] = {}, dumped = 0;
+    uint32_t stage[6] = {}, dumped = 0, paletted = 0;
+    std::vector<uint32_t> palettes, p8;  // D3DPalette headers, P8 texture headers
     auto scan = [&](uint32_t from, uint32_t to) {
         for (uint32_t h = from; h + 20 < to; h += 4) {
             if (!(h & 0xFFF) && !mem::IsCommitted(h)) {  // whole pages the title never committed
@@ -4116,6 +4118,11 @@ void DumpAllTextures() {
             }
             if ((h & 0xFFF) > 0xFE8 && !mem::IsCommitted((h + 20) & ~0xFFFu)) continue;
             uint32_t common = kernel::R32(h);
+            if ((common & 0x70000) == 0x30000 && (common & 0x3F00FF00) == 0 && kernel::R32(h + 8) == 0) {
+                uint32_t pd = mem::VirtualFromPhysical(kernel::R32(h + 4));
+                if (pd && mem::IsCommitted(pd) && mem::IsCommitted(pd + 0x3FF)) palettes.push_back(h);
+                continue;
+            }
             if ((common & 0x70000) != 0x40000) continue;
             stage[0]++;
             if ((common & 0xFF00FF00) != 0 || kernel::R32(h + 8) != 0 || kernel::R32(h + 16) != 0) continue;
@@ -4125,7 +4132,11 @@ void DumpAllTextures() {
                 continue;
             stage[2]++;
             TextureDesc d;
-            if (!Describe(h, d) || d.linear || d.format == 0x0B || !d.data) continue;
+            if (!Describe(h, d) || d.linear || !d.data) continue;
+            if (d.format == 0x0B) {  // P8: keyed with a palette, paired below
+                p8.push_back(h);
+                continue;
+            }
             stage[3]++;
             bool mapped = true;
             for (uint32_t pg = d.data & ~0xFFFu; mapped && pg < d.data + LevelSize(d, 0); pg += 0x1000)
@@ -4139,6 +4150,30 @@ void DumpAllTextures() {
     };
     scan(0x10000, 0x4000000);
     scan(0x80000000u, 0x84000000u);
+    // a P8 texture with the palette header nearest it (a resource file keeps a texture's palette beside it); the key
+    // then matches the drawn one only when that is the palette the game binds with it
+    std::sort(palettes.begin(), palettes.end());
+    for (uint32_t h : p8) {
+        TextureDesc d;
+        if (!Describe(h, d) || d.data + LevelSize(d, 0) > 0x84000000u) continue;
+        bool mapped = true;
+        for (uint32_t pg = d.data & ~0xFFFu; mapped && pg < d.data + LevelSize(d, 0); pg += 0x1000)
+            mapped = mem::IsCommitted(pg);
+        auto it = std::lower_bound(palettes.begin(), palettes.end(), h);
+        uint32_t best = 0, dist = 0x400;
+        if (it != palettes.end() && *it - h < dist) best = *it, dist = *it - h;
+        if (it != palettes.begin() && h - *(it - 1) < dist) best = *(it - 1);
+        if (!mapped || !best) continue;
+        uint32_t colours[256] = {};
+        uint32_t size_code = kernel::R32(best) >> 30;
+        std::memcpy(colours, kernel::HostPtr(mem::VirtualFromPhysical(kernel::R32(best + 4))),
+                    (std::size(colours) >> size_code) * sizeof(uint32_t));
+        const uint8_t* p = static_cast<const uint8_t*>(kernel::HostPtr(d.data));
+        uint64_t key = texturedumper::Key(d, Format(d.format), p, colours);
+        if (key) texturedumper::Dump(key, d, p, colours), paletted++;
+    }
+    LOGR("d3d12: dump_all_textures: %zu palettes, %zu P8 textures, %u dumped with the palette beside them",
+         palettes.size(), p8.size(), paletted);
     LOGR("d3d12: dump_all_textures: %u texture types, %u unlocked, %u 2D formats, %u described, %u mapped, %u keyed",
          stage[0], stage[1], stage[2], stage[3], stage[4], dumped);
 }
@@ -4154,6 +4189,35 @@ void D3D12Backend::Present(const Surface& front) {
         // guest memory at frame F, drawn or not: the way to the textures of prompts a test cannot bring up
         static const uint64_t dump_all_at = std::strtoull(app::TestOption("dump_all_textures").c_str(), nullptr, 10);
         if (dump_all_at && presents_ + 1 == dump_all_at) DumpAllTextures();
+        // breakdown-recomp patch: "renderdoc_capture F[,F...]" asks RenderDoc for a capture of frame F when the run was
+        // started under it (tests/renderdoc_capture.ps1); without RenderDoc loaded it does nothing
+        static const std::vector<uint64_t> rdoc_at = [] {
+            std::vector<uint64_t> v;
+            std::string o = app::TestOption("renderdoc_capture");
+            for (const char* q = o.c_str(); *q;) {
+                char* end = nullptr;
+                uint64_t f = std::strtoull(q, &end, 10);
+                if (end == q) break;
+                if (f) v.push_back(f);
+                q = *end ? end + 1 : end;
+            }
+            return v;
+        }();
+        if (!rdoc_at.empty() && std::find(rdoc_at.begin(), rdoc_at.end(), presents_ + 1) != rdoc_at.end()) {
+            static RENDERDOC_API_1_1_2* rdoc = [] {
+                RENDERDOC_API_1_1_2* api = nullptr;
+                HMODULE m = GetModuleHandleA("renderdoc.dll");
+                auto get = m ? reinterpret_cast<pRENDERDOC_GetAPI>(GetProcAddress(m, "RENDERDOC_GetAPI")) : nullptr;
+                if (!get || !get(eRENDERDOC_API_Version_1_1_2, reinterpret_cast<void**>(&api))) api = nullptr;
+                LOGR("d3d12: RenderDoc %s", api ? "loaded: captures follow the test's renderdoc_capture frames"
+                                                : "not loaded (start the run under tests/renderdoc_capture.ps1)");
+                return api;
+            }();
+            if (rdoc) {
+                rdoc->TriggerCapture();
+                LOGR("d3d12: RenderDoc capture of frame %llu asked", (unsigned long long)(presents_ + 1));
+            }
+        }
     }
     if (cap_) {
         FinishCapture(front);

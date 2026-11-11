@@ -88,7 +88,7 @@ Options Breakdown reads (`src/common/game_info.cpp`):
 | `completion_100 1` | The 100% completion extras. |
 | `frame_rate 2` | Play at 120 fps (0 30, 1 60, 2 120, 3 144; the default is 0). |
 | `mouse dx,dy,from,to[;...]` | Mouse counts fed each frame from frame from to before frame to (a test run otherwise ignores the mouse); `mouse_log 1` logs each frame's pitch, what the mouse wrote and the view controller's step; `pitch_probe down,up` sets the walking probe values; `watch off,len,from,to` (hex offset and length from the player object) records every host code address that writes there in those frames, with guest return addresses, logged at frame to: the generated function is the nearest `__imp__sub_` export of Breakdown.dll at or below the logged offset (`dumpbin /exports`) (`src/game/mouse_look.cpp`; `tests\mouse_yaw.txt` turns and logs the yaw each frame). |
-| `menuptr frame:x,y[,L|R];...` | The menu mouse: moves the pointer (the game's 640x480) and clicks left or right at those frames (`src/game/menu_mouse.cpp`; `tests\menu_mouse.txt` the front end, `tests\pause_mouse.txt` the pause menu, `tests\menus.txt` pictures of every options page). `prompt_icons 1` shows the keyboard prompt icons instead of the console's; `dump_textures 1` dumps the game's textures into `textures\dumps` beside the executable; `dump_all_textures F` (with `dump_textures 1`) also dumps, at frame F, every non-paletted 2D texture whose header is in guest memory, drawn or not; `bug_mark F[,F...]` presses F8 (a bug mark, into the run's `bugs` folder) at those frames. |
+| `menuptr frame:x,y[,L|R];...` | The menu mouse: moves the pointer (the game's 640x480) and clicks left or right at those frames (`src/game/menu_mouse.cpp`; `tests\menu_mouse.txt` the front end, `tests\pause_mouse.txt` the pause menu, `tests\menus.txt` pictures of every options page). `prompt_icons 1` shows the keyboard prompt icons instead of the console's; `dump_textures 1` dumps the game's textures into `textures\dumps` beside the executable; `dump_all_textures F` (with `dump_textures 1`) also dumps, at frame F, every 2D texture whose header is in guest memory, drawn or not (a P8 one with the palette header nearest its own); `bug_mark F[,F...]` presses F8 (a bug mark, into the run's `bugs` folder) at those frames. |
 
 ## Level select
 
@@ -132,3 +132,19 @@ Breakdown.exe --save-report
   served with `python -m http.server 8765`, and `BREAKDOWN_UPDATE_URL=http://127.0.0.1:8765/releases/latest`.
 - `--save-report` writes the report zip without opening Explorer or the browser; `BREAKDOWN_REPORT_DIR` puts it
   somewhere other than the Desktop.
+
+## RenderDoc captures: tests\renderdoc_capture.ps1
+
+RenderDoc (the portable zip from renderdoc.org, unpacked to `out\tools\renderdoc`, not committed) records every D3D12
+call of a frame with all its vertex and constant buffers, pixel history and shader debugging: what the F3 capture
+cannot show (it lists the console's states and the first four vertices of a draw). The script starts a background test
+under RenderDoc, and the test option `renderdoc_capture F[,F...]` asks RenderDoc for those frames (the same frame as
+`capture F`, so both can be taken together):
+
+```
+powershell -ExecutionPolicy Bypass -File tests\renderdoc_capture.ps1 -Test tests\look_around.txt -Out <folder> -Set "area=bettou","renderdoc_capture=1900"
+```
+
+The captures go to `<folder>\rdoc`. Open one in `out\tools\renderdoc\qrenderdoc.exe`, or turn it into XML with
+`out\tools\renderdoc\renderdoccmd.exe convert -f <capture>.rdc -o <capture>.zip.xml`. Without RenderDoc loaded the
+option does nothing.
