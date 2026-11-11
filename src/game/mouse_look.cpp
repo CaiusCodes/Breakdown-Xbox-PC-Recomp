@@ -730,6 +730,10 @@ X86_FUNC(sub_0005C610) {
     // (test option "watch") and turning the quaternion by hand: the view turned at once and stayed. The mouse's yaw is
     // added to it here, in the player's own view step, so it only turns while the player can walk and look (not in a
     // menu, a cutscene or on the bed, where the stick model above still turns the view).
+    // breakdown-recomp patch: the player's movement mode (+0x5FB8): 0 on foot, 0x0A hanging from a bar (j's F8 snapshots,
+    // walking against hanging). The stick does not turn the hero on a bar (left stick moves along it, the view follows);
+    // the mouse's direct yaw turned the hero off it and through the wall. Only modes 0 and 1 take it now.
+    if (dp.yaw && kernel::R32(cam - 0x3A0 + 0x5FB8) > 1) dp.yaw = 0;
     if (dp.yaw) {
         uint32_t q = cam - 0x3A0 + 0x10;
         float qx = f(q), qy = f(q + 4), qz = f(q + 8), qw = f(q + 12);
@@ -746,9 +750,9 @@ X86_FUNC(sub_0005C610) {
     if (Test().log) {
         uint32_t pl = cam - 0x3A0;
         float qy = f(pl + 0x14), qw = f(pl + 0x1C);
-        LOGR("mouse: frame %u facing %.2f turn %d %d %d state %04X %04X %04X %04X", dp.frames,
+        LOGR("mouse: frame %u facing %.2f turn %d %d %d mode %d state %04X %04X %04X %04X", dp.frames,
              2 * std::atan2(qy, qw) * 57.29578f, int32_t(kernel::R32(pl + 0x380)), int32_t(kernel::R32(pl + 0x384)),
-             int32_t(kernel::R32(pl + 0x394)), kernel::R16(pl + 0x5AAE), kernel::R16(pl + 0x5AEC),
+             int32_t(kernel::R32(pl + 0x394)), int32_t(kernel::R32(pl + 0x5FB8)), kernel::R16(pl + 0x5AAE), kernel::R16(pl + 0x5AEC),
              kernel::R16(pl + 0x6022), kernel::R16(pl + 0x601E));
     }
     if (Test().log && dp.asked == dp.frames)

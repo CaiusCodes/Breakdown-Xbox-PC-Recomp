@@ -2445,6 +2445,16 @@ D3D12_SAMPLER_DESC StageSampler(const State& s, int i, const DrawTextures& stage
     sd.AddressU = Address(clamp && t[kTssAddressU] == kTaddressWrap ? kTaddressClamp : t[kTssAddressU]);
     sd.AddressV = Address(clamp && t[kTssAddressV] == kTaddressWrap ? kTaddressClamp : t[kTssAddressV]);
     sd.AddressW = Address(t[kTssAddressW]);
+    // breakdown-recomp patch: a colour texture with BORDER addressing clamps to its edge instead. Breakdown's shadow
+    // map binding (0x1837C0) leaves BORDER and the far-depth border 0x0FFFFFFF in a stage's deferred states, and the
+    // blob shadows under bodies and stools are later drawn on that stage with UVs reaching 0 and 1: their edges
+    // filtered in the border's alpha 0x0F and drew a dark square (j: the original has none). Depth textures keep
+    // their border (shadow lookups off the map are lit).
+    if (!stages.info[i].shadow) {
+        if (sd.AddressU == D3D12_TEXTURE_ADDRESS_MODE_BORDER) sd.AddressU = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+        if (sd.AddressV == D3D12_TEXTURE_ADDRESS_MODE_BORDER) sd.AddressV = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+        if (sd.AddressW == D3D12_TEXTURE_ADDRESS_MODE_BORDER) sd.AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+    }
     sd.MipLODBias = Bits(t[kTssMipLodBias]);
     // breakdown-recomp patch: Texture sharpness, where the title filters across mip levels the texture has
     if (bias != 0 && lin(min) && mip && stages.sv[i].Texture2D.MipLevels > 1 && !stages.info[i].shadow)

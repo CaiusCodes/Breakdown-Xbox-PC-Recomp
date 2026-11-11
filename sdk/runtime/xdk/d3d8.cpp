@@ -1838,6 +1838,10 @@ struct ArrayDraws {
         return true;
     }
     void Flush(uint32_t prim, const RawArrays& raw) {
+        if (prim && !indices.empty() && InputLog())
+            LOGR("vsinput: pushed array draw, %zu vertices, %s (attr0 %08X fmt %08X), input %d cpu %d, vs %08X",
+                 indices.size(), raw.valid ? (&raw == &g_input ? "the input override" : "pushed arrays") : "the D3D streams",
+                 raw.offset[0], raw.format[0], g_input.valid ? 1 : 0, g_cpu_input ? 1 : 0, g_state.vs_handle);
         if (prim && !indices.empty())
             LOG_FIRST(8, "d3d: pushed array draw, prim %u, %zu vertices (%u ranges%s), %s", prim, indices.size(), ranges,
                       elements ? " and index runs" : "", raw.valid ? "pushed arrays" : "the D3D streams");
@@ -1900,6 +1904,7 @@ static void RunCommands(uint32_t begin, uint32_t end) {
                 ApplyImmediate(m, v);
             } else if (prim && arrays.Add(m, v)) {
             } else if (raw.Method(m, v)) {
+                if (m == 0x1760 && InputLog()) LOGR("vsinput: pushed array format 0 = %08X (offset %08X)", v, raw.offset[0]);
                 if (m < 0x1760) LOG_FIRST(8, "d3d: pushed array offset %04X = %08X (formats in this run: %d)", m, v, raw.valid ? 1 : 0);
             } else if ((m >= kArrayOffsets && m < kArrayFormatsEnd) || (m >= kArrayDraws && m < kInlineArray)) {
                 LOG_FIRST(16, "d3d: pushed commands draw from vertex arrays (method %04X = %08X), which is not run", m, v);
