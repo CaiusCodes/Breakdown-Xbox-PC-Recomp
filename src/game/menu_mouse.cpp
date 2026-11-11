@@ -96,6 +96,7 @@ uint32_t g_moves = 0;      // counts movements
 int g_left = 0, g_right = 0;
 std::atomic<int64_t> g_menu_seen{0};  // when a menu module last ran (steady clock ms)
 int g_frame_left = 0;  // game thread: a left click taken by this frame's menu input (dropped by the next)
+int64_t g_frame_left_ms = 0;  // when it was taken
 
 int64_t NowMs() {
     return std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now().time_since_epoch()).count();
@@ -171,7 +172,9 @@ void Steer(const Screen& s, int cur, const InputBlock& in) {
         std::lock_guard l(g_lock);
         x = g_x, y = g_y, moves = g_moves;
     }
-    int left = g_frame_left;
+    // breakdown-recomp patch: a click no menu took within a quarter second is dropped: one made while no menu was
+    // waiting (the title's fade into the main menu) chose the item under the pointer when the main menu came up (j)
+    int left = NowMs() - g_frame_left_ms < 250 ? g_frame_left : 0;
     g_frame_left = 0;
     int row = x >= 0 ? RowAt(s, x, y) : -1;
     if (row >= 0 && (d.skip >> row & 1)) row = -1;  // a greyed item under the pointer: nothing to do
@@ -224,9 +227,11 @@ void Steer(const Screen& s, int cur, const InputBlock& in) {
 
 // the title screen: a left click is START, played as a pad press (the title asks which controller pressed it)
 std::atomic<int64_t> g_start_until{0};
+std::atomic<int64_t> g_title_ms{-1000000};  // the title's idle function last ran (game thread)
 void Title() {
     Stamp();
     TitleShown();
+    g_title_ms = NowMs();
     if (g_frame_left) g_start_until = NowMs() + 150;
     g_frame_left = 0;
 }
@@ -287,6 +292,10 @@ void MenuPointerPad(int port, input::Pad& pad) {
 #ifdef MENU_MOUSE_TEST
     TestPointer();
 #endif
+    // breakdown-recomp patch: START is held only while the title still waits for it. Held on for its full 150 ms it
+    // reached the main menu that comes up next, which took it as a choice of the item under the pointer (j: clicking
+    // past the title opened whatever menu item was hovered)
+    if (port == 0 && NowMs() < g_start_until.load() && NowMs() - g_title_ms.load() > 40) g_start_until = 0;
     if (port == 0 && NowMs() < g_start_until.load()) {
         pad.connected = true;
         pad.buttons |= 0x10;
@@ -353,7 +362,7 @@ X86_FUNC(sub_00113610) {
     // both readers can run in one frame (the front end's block is read during the pause menu too): a click is kept
     // until a menu's idle function takes it, not overwritten by the other reader's empty one (2026-11-08: clicks in
     // the pause menu and the options were lost that way)
-    if (left) g_frame_left = left;
+    if (left) g_frame_left = left, g_frame_left_ms = NowMs();
     // B goes into each block once, whichever menu is reading
     static uint32_t b_pending = 0;  // bit 0 front end, bit 1 pause
     static int64_t b_until = 0;
