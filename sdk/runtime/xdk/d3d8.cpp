@@ -1956,6 +1956,8 @@ std::unordered_map<uint32_t, std::vector<uint32_t>> g_captured_of;  // push buff
 // title recorded each frame (Breakdown re-records its push buffers every frame: about 18 MB a second)
 std::vector<uint32_t> g_captured_free;
 uint32_t g_recording = 0, g_rec_thread = 0;
+// breakdown-recomp patch: each push buffer's stream bindings when it began recording (BeginPushBuffer, RunPushBuffer)
+std::unordered_map<uint32_t, std::array<gpu::State::Stream, 16>> g_rec_streams;
 uint32_t g_saved_push = 0, g_saved_threshold = 0;
 bool g_replaying = false;
 }  // namespace
@@ -2227,6 +2229,7 @@ HLE_STDCALL(D3DDevice_BeginPushBuffer, 1) {
     SetDev(kDevThreshold, data + alloc - 0x204);
     g_recording = pb;
     g_rec_thread = ctx.thread_handle;
+    g_rec_streams[pb] = g_state.streams;  // breakdown-recomp patch: the vertex arrays its raw draws read (RunPushBuffer)
     ::hle::g_recorder = Record;
     LOG_FIRST(8, "d3d: BeginPushBuffer %08X data %08X allocation %u", pb, data, alloc);
     return 0;
@@ -2268,7 +2271,18 @@ HLE_STDCALL(D3DDevice_RunPushBuffer, 2) {
     if (size < 4) return 0;
     bool was = g_replaying;
     g_replaying = true;
+    // breakdown-recomp patch: raw array draws in a recorded buffer (Breakdown's characters) push no array offsets of
+    // their own: on the console the library wrote the vertex arrays bound when the recording began into the buffer, so
+    // they read those wherever the buffer runs. Here the streams bound at replay were used instead, and after the
+    // stealth T'lan's cloak pass those were the cloak's: its own body read the cloak's vertices (black and red shards;
+    // j's captures 202513 to 202533, every own draw "the D3D streams, attr0 00000000"). The streams bound when the
+    // buffer began recording are put back while it runs, and the current ones after (running a buffer leaves the
+    // CPU's state alone).
+    auto rec = g_rec_streams.find(a[0]);
+    const auto saved_streams = g_state.streams;
+    if (rec != g_rec_streams.end()) g_state.streams = rec->second;
     Execute(ctx, data, data + size - 4);
+    if (rec != g_rec_streams.end()) g_state.streams = saved_streams;
     g_replaying = was;
     return 0;
 }
