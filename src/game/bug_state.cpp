@@ -92,7 +92,12 @@ std::vector<std::string> BugState() {
     char line[256];
     {
         std::lock_guard l(g_lock);
-        out.push_back("Area: " + (g_area.empty() ? std::string("(none loaded yet: title or menus)") : g_area + " " + g_block));
+        // breakdown-recomp patch: a loaded save brings its area in by a path that is not followed yet, so with the
+        // hero walking and no area seen the name is unknown, not missing (the position below still places the mark)
+        float p[3], y = 0, pt = 0;
+        std::string none = PlayerPose(p, y, pt) ? "(not known: a loaded save; the position below places the mark)"
+                                                : "(none loaded yet: title or menus)";
+        out.push_back("Area: " + (g_area.empty() ? none : g_area + " " + g_block));
     }
     float pos[3], yaw = 0, pitch = 0;
     if (PlayerPose(pos, yaw, pitch)) {
