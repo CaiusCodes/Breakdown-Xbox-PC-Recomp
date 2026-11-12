@@ -718,7 +718,7 @@ private:
     void CaptureShader(const char* kind, uint64_t key, const std::string& src);
     void SetTextureViewsAndSamplers(const State& s, const Assembled& a, DrawTextures& stages);
     uint32_t EnsureViewSet(const DrawTextures& stages);
-    uint32_t EnsureStageSamplers(const State& s, const DrawTextures& stages, bool clamp);
+    uint32_t EnsureStageSamplers(const State& s, const DrawTextures& stages, int coords);
     void SetViewportScissor(const State& s, uint32_t gw);
     void SetBlendFactorStencilRef(const State& s);
     void UpdateTargetUsed(uint32_t data);
@@ -2422,8 +2422,12 @@ constexpr uint32_t kTexfAnisotropic = 3;
 constexpr uint32_t kTaddressWrap = 1;
 constexpr uint32_t kTaddressClamp = 3;
 
-D3D12_SAMPLER_DESC StageSampler(const State& s, int i, const DrawTextures& stages, bool clamp, uint32_t aniso,
+// breakdown-recomp patch: what a draw's 2D float texture coordinates are known to cover (TexcoordRange)
+constexpr int kCoordsUnknown = 0, kCoordsUnit = 1, kCoordsOutside = 2;
+
+D3D12_SAMPLER_DESC StageSampler(const State& s, int i, const DrawTextures& stages, int coords, uint32_t aniso,
                                 float bias) {
+    const bool clamp = coords == kCoordsUnit;
     D3D12_SAMPLER_DESC sd = {};
     const auto& t = s.tss[size_t(i)];
     uint32_t mag = t[kTssMagFilter];
@@ -2451,7 +2455,10 @@ D3D12_SAMPLER_DESC StageSampler(const State& s, int i, const DrawTextures& stage
     // blob shadows under bodies and stools are later drawn on that stage with UVs reaching 0 and 1: their edges
     // filtered in the border's alpha 0x0F and drew a dark square (j: the original has none). Depth textures keep
     // their border (shadow lookups off the map are lit).
-    if (!stages.info[i].shadow) {
+    // breakdown-recomp patch: not where the draw's coordinates are known to go past 0..1: there the console does show
+    // the border. The rehab mirror's glass sheen (u 0 to 4, BORDER, border 0x0FFFFFFF) is drawn once and then nearly
+    // transparent; clamped, its edge texels covered the whole mirror in grey (j: "showing flat gray").
+    if (!stages.info[i].shadow && coords != kCoordsOutside) {
         if (sd.AddressU == D3D12_TEXTURE_ADDRESS_MODE_BORDER) sd.AddressU = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
         if (sd.AddressV == D3D12_TEXTURE_ADDRESS_MODE_BORDER) sd.AddressV = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
         if (sd.AddressW == D3D12_TEXTURE_ADDRESS_MODE_BORDER) sd.AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
@@ -2479,11 +2486,11 @@ D3D12_SAMPLER_DESC StageSampler(const State& s, int i, const DrawTextures& stage
     return sd;
 }
 
-uint32_t D3D12Backend::EnsureStageSamplers(const State& s, const DrawTextures& stages, bool clamp) {
+uint32_t D3D12Backend::EnsureStageSamplers(const State& s, const DrawTextures& stages, int coords) {
     D3D12_SAMPLER_DESC sd[4];
     uint32_t aniso = app::Get().aniso;
     float bias = -0.1f * float(std::min(app::Get().texture_detail, 15u));  // breakdown-recomp patch
-    for (int i = 0; i < 4; i++) sd[i] = StageSampler(s, i, stages, clamp, aniso, bias);
+    for (int i = 0; i < 4; i++) sd[i] = StageSampler(s, i, stages, coords, aniso, bias);
     uint64_t key = Hash(sd, sizeof(sd));
     auto it = samplers_.find(key);
     if (it != samplers_.end()) return it->second;
@@ -3097,31 +3104,34 @@ D3D12_SRV_DIMENSION NullViewDimension(uint8_t kind) {
 // pixel centres sample such a quad from its first texel to half a texel short of its far edge; upscaled, the far
 // edge's last half texel is drawn too, and wrapped it blends in the opposite edge (thin dark lines on HUD sprites).
 // Clamped, it takes the edge texel instead, which a wrapped texture used once over 0..1 has there anyway.
-bool UnitTexcoords(const Assembled& a) {
+// breakdown-recomp patch: kCoordsUnit when every 2D float coordinate of a small draw lies in 0..1, kCoordsOutside
+// when one does not, kCoordsUnknown when they cannot be read (pushed vertices, big draws, no such element)
+int TexcoordRange(const Assembled& a) {
     constexpr float kLo = -1e-4f;
     constexpr float kHi = 1.0001f;
     constexpr uint32_t kSmallDrawVertices = 4096;  // most vertices a small draw has
-    if (!a.vertices.empty() || !a.vertex_count || a.vertex_count > kSmallDrawVertices) return false;
+    if (!a.vertices.empty() || !a.vertex_count || a.vertex_count > kSmallDrawVertices) return kCoordsUnknown;
     bool any = false;
     for (int r = 0; r < 16; r++) {
         const VertexElement& e = a.elements[size_t(r)];
         if (!(a.regs >> r & 1) || e.format != DXGI_FORMAT_R32G32_FLOAT) continue;
         const VertexBuffer& vb = a.buffers[e.buffer];
-        if (!vb.src || !vb.stride || uint64_t(a.vertex_count) * vb.stride > vb.bytes) return false;
+        if (!vb.src || !vb.stride || uint64_t(a.vertex_count) * vb.stride > vb.bytes) return kCoordsUnknown;
         for (uint32_t v = 0; v < a.vertex_count; v++) {
             float uv[2];
             std::memcpy(uv, vb.src + size_t(v) * vb.stride + e.offset, sizeof(uv));
-            if (!(uv[0] >= kLo && uv[0] <= kHi && uv[1] >= kLo && uv[1] <= kHi)) return false;
+            if (!(uv[0] >= kLo && uv[0] <= kHi && uv[1] >= kLo && uv[1] <= kHi)) return kCoordsOutside;
         }
         any = true;
     }
-    return any;
+    return any ? kCoordsUnit : kCoordsUnknown;
 }
 
-// UnitTexcoords only changes stages that wrap
-bool AnyStageWraps(const State& s) {
+// TexcoordRange only changes stages that wrap or take a border
+bool AnyStageWrapsOrBorders(const State& s) {
     for (const auto& t : s.tss) {
-        if (t[kTssAddressU] == kTaddressWrap || t[kTssAddressV] == kTaddressWrap) return true;
+        for (uint32_t m : {t[kTssAddressU], t[kTssAddressV]})
+            if (m == kTaddressWrap || Address(m) == D3D12_TEXTURE_ADDRESS_MODE_BORDER) return true;
     }
     return false;
 }
@@ -3153,7 +3163,7 @@ void D3D12Backend::SetTextureViewsAndSamplers(const State& s, const Assembled& a
     uint32_t views = EnsureViewSet(stages);
     if (views != binds_.views) cl_->SetGraphicsRootDescriptorTable(2, Gpu(srv_heap_.Get(), views, srv_inc_));
     binds_.views = views;
-    uint32_t samplers = EnsureStageSamplers(s, stages, AnyStageWraps(s) && UnitTexcoords(a));
+    uint32_t samplers = EnsureStageSamplers(s, stages, AnyStageWrapsOrBorders(s) ? TexcoordRange(a) : kCoordsUnknown);
     if (samplers != binds_.samplers) cl_->SetGraphicsRootDescriptorTable(3, Gpu(smp_heap_.Get(), samplers, smp_inc_));
     binds_.samplers = samplers;
 }
