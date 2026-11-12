@@ -340,13 +340,51 @@ bool Make(const Glyph& a, const Glyph& b, const Layout& at, gpu::texturedumper::
 // are named by their bytes alone: the palette they are drawn with is not known until a prompt shows.
 constexpr uint64_t kStickTriggerIcons = 0xdb6592833413ac1cull;  // 128x64
 constexpr uint64_t kFaceButtonIcons = 0x1be93e6ca461420bull;    // 64x128
+// breakdown-recomp patch (j's 2026-11-12 play test: the in-play prompts still showed pad pieces). Most in-play prompts
+// are put together from pieces (j's F3 captures 195750, 200230, 200307, 195836, 195849): from a third P8 atlas of 64x128
+// the stick's base (0..43, 19..52) and top (0..33, 0..19), the trigger (0..22, 52..77), White (0..29, 96..126) and
+// Black (32..64, 96..128); from the 64x128 face atlas the trigger's outline (23..64, 82..111), the arrows and "+", and
+// the letters "R" (0..10, 101..112) and "L" (13..23, 101..112) laid over a stick or a trigger. The letter is what tells
+// left from right, and the same letter serves a stick and a trigger, so the letters carry the meaning: R a mouse
+// (looking, and the right trigger's left click), L the movement keys (the left stick; the left trigger, right click
+// by default, then reads as movement too); the stick's base and the trigger become a plain key cap under them, the
+// stick's top and the trigger's outline go, and Black and White show their keys.
+constexpr uint64_t kPieceIcons = 0x7e39b494ab980b35ull;  // 64x128
+enum CellMode { kKeyCap, kBlankCap, kClear, kInkMouse, kInkMove };
 struct Cell {
     int x0, y0, x1, y1;  // texels, inclusive
     int control;         // keyboard_pad.cpp's: 0 A, 1 B, 2 X, 3 Y, 4 Black, 5 White, 6 LT, 7 RT, 10 L3, 11 R3
+    CellMode mode = kKeyCap;
 };
 constexpr Cell kStickTriggerCells[] = {{0, 0, 26, 26, 10}, {28, 0, 54, 26, 11}, {57, 1, 82, 25, 6},  {85, 1, 110, 25, 7},
                                        {0, 29, 25, 54, 0}, {28, 29, 53, 54, 1}, {57, 29, 82, 54, 4}, {84, 29, 109, 54, 3}};
-constexpr Cell kFaceButtonCells[] = {{0, 0, 29, 29, 0}, {31, 0, 60, 29, 3}, {0, 31, 29, 60, 1}, {31, 31, 60, 60, 2}};
+constexpr Cell kFaceButtonCells[] = {{0, 0, 29, 29, 0},   {31, 0, 60, 29, 3},   {0, 31, 29, 60, 1},
+                                     {31, 31, 60, 60, 2}, {23, 81, 63, 111, 0, kClear},
+                                     {0, 101, 10, 112, 7, kInkMouse}, {12, 101, 23, 112, 0, kInkMove}};
+constexpr Cell kPieceCells[] = {{0, 0, 33, 18, 0, kClear},     {0, 19, 43, 51, 0, kBlankCap}, {0, 52, 22, 77, 0, kBlankCap},
+                                {48, 16, 57, 27, 0, kClear},   {0, 96, 30, 127, 5},           {32, 96, 63, 127, 4}};
+
+// the movement keys as one label: "WASD" for the defaults
+std::string MoveKeys() {
+    std::string s;
+    for (int c : {16, 18, 17, 19}) {  // forward, left, back, right
+        std::string k = PromptBinding(c);
+        s += k.size() == 1 ? k : "";
+    }
+    return s.size() == 4 ? std::string{s[0], s[1], s[2], s[3]} : std::string("Move");
+}
+
+// white ink only, on a transparent ground: a mouse with the bound button lit, or a short label
+void Ink(Canvas& colour, Canvas& mask, const Glyph& g, int cx, int cy, int half) {
+    RECT face{cx - half, cy - half, cx + half, cy + half};
+    for (Canvas* c : {&colour, &mask}) {
+        if (g.mouse) {
+            Mouse(c->dc, cx, cy, std::max(1, half / 10), g.button);
+        } else {
+            Text(c->dc, face, half * 2, g.label);
+        }
+    }
+}
 
 // base (BGRA8, level 0) at 8 times its size, each cell with a bound key drawn as a key cap, then mip levels down to
 // base's own size
@@ -361,11 +399,31 @@ bool PatchAtlas(const gpu::texturedumper::Image& base, const Cell* cells, size_t
     std::vector<RECT> drawn;
     for (size_t i = 0; i < n; i++) {
         const Cell& c = cells[i];
-        std::string bound = PromptBinding(c.control);
-        if (bound.empty()) continue;
         int cx = (c.x0 + c.x1 + 1) * kScale / 2, cy = (c.y0 + c.y1 + 1) * kScale / 2;
         int rad = std::min(c.x1 - c.x0 + 1, c.y1 - c.y0 + 1) * kScale / 2 - kScale / 2;
-        Glyph1(colour, mask, GlyphFor(bound), cx, cy, rad);
+        switch (c.mode) {
+            case kKeyCap: {
+                std::string bound = PromptBinding(c.control);
+                if (bound.empty()) continue;
+                Glyph1(colour, mask, GlyphFor(bound), cx, cy, rad);
+                break;
+            }
+            case kBlankCap: Glyph1(colour, mask, Glyph{}, cx, cy, rad); break;
+            case kClear: break;  // drawn as nothing: transparent
+            case kInkMouse: {
+                std::string bound = PromptBinding(c.control);
+                Glyph g = GlyphFor(bound.empty() ? std::string("Mouse1") : bound);
+                if (!g.mouse) g = GlyphFor("Mouse1");
+                Ink(colour, mask, g, cx, cy, rad + kScale / 2);
+                break;
+            }
+            case kInkMove: {
+                Glyph g;
+                g.label = LabelFor(MoveKeys());
+                Ink(colour, mask, g, cx, cy, rad + kScale / 2);
+                break;
+            }
+        }
         drawn.push_back(RECT{c.x0, c.y0, c.x1 + 1, c.y1 + 1});
     }
     GdiFlush();
@@ -438,6 +496,9 @@ void ProvideInPlay() {
     gpu::texturedumper::ProvidePatch(kFaceButtonIcons, [](const gpu::texturedumper::Image& base, gpu::texturedumper::Image& out) {
         return PatchAtlas(base, kFaceButtonCells, std::size(kFaceButtonCells), out);
     });
+    gpu::texturedumper::ProvidePatch(kPieceIcons, [](const gpu::texturedumper::Image& base, gpu::texturedumper::Image& out) {
+        return PatchAtlas(base, kPieceCells, std::size(kPieceCells), out);
+    });
 }
 
 #endif
@@ -469,7 +530,7 @@ void PromptPad(int port, bool connected) {
     std::string a = PromptBinding(0), b = PromptBinding(1);
     // every control an in-play prompt shows: a change of any binding draws the key caps again
     std::string all;
-    for (int c : {0, 1, 2, 3, 4, 6, 7, 10, 11}) all += PromptBinding(c) + "|";
+    for (int c : {0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 16, 17, 18, 19}) all += PromptBinding(c) + "|";
     static std::string applied_all;
     if (want == applied && (!want || (a == applied_a && b == applied_b && all == applied_all))) return;
     applied = want, applied_a = a, applied_b = b, applied_all = all;
@@ -478,6 +539,7 @@ void PromptPad(int port, bool connected) {
         gpu::texturedumper::Withdraw(kPauseIcons);
         gpu::texturedumper::Withdraw(kStickTriggerIcons);
         gpu::texturedumper::Withdraw(kFaceButtonIcons);
+        gpu::texturedumper::Withdraw(kPieceIcons);
         LOGR("prompts: controller icons");
         return;
     }
