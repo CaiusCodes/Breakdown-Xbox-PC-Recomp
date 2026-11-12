@@ -2521,6 +2521,16 @@ D3D12_SAMPLER_DESC StageSampler(const State& s, int i, const DrawTextures& stage
     sd.AddressU = Address(clamp && t[kTssAddressU] == kTaddressWrap ? kTaddressClamp : t[kTssAddressU]);
     sd.AddressV = Address(clamp && t[kTssAddressV] == kTaddressWrap ? kTaddressClamp : t[kTssAddressV]);
     sd.AddressW = Address(t[kTssAddressW]);
+    // breakdown-recomp patch: the console's CLAMP is OpenGL's old GL_CLAMP: past 0..1 it gives the border colour (half
+    // of it at the edge), not the edge texel. Where a draw's coordinates are known to pass 0..1 it takes the border:
+    // the corridor windows (j's capture 201330, draw 262: u 0 to 3, border 0x0FFFFFFF) showed their dark edge texels
+    // across two thirds of every pane instead of the view outside.
+    // Render targets and linear textures are left out: full screen passes read them in texels, past 1, and took a light
+    // frame round the picture from the border.
+    if (coords == kCoordsOutside && !stages.info[i].shadow && !stages.rt[i] && !stages.info[i].rect) {
+        if (t[kTssAddressU] == kTaddressClamp) sd.AddressU = D3D12_TEXTURE_ADDRESS_MODE_BORDER;
+        if (t[kTssAddressV] == kTaddressClamp) sd.AddressV = D3D12_TEXTURE_ADDRESS_MODE_BORDER;
+    }
     // breakdown-recomp patch: a colour texture with BORDER addressing clamps to its edge instead. Breakdown's shadow
     // map binding (0x1837C0) leaves BORDER and the far-depth border 0x0FFFFFFF in a stage's deferred states, and the
     // blob shadows under bodies and stools are later drawn on that stage with UVs reaching 0 and 1: their edges
@@ -3202,7 +3212,7 @@ int TexcoordRange(const Assembled& a) {
 bool AnyStageWrapsOrBorders(const State& s) {
     for (const auto& t : s.tss) {
         for (uint32_t m : {t[kTssAddressU], t[kTssAddressV]})
-            if (m == kTaddressWrap || Address(m) == D3D12_TEXTURE_ADDRESS_MODE_BORDER) return true;
+            if (m == kTaddressWrap || m == kTaddressClamp || Address(m) == D3D12_TEXTURE_ADDRESS_MODE_BORDER) return true;
     }
     return false;
 }
