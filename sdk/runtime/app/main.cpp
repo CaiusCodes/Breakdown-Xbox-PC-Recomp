@@ -25,6 +25,7 @@
 #include "app/app.h"
 #include "app/overlay.h"  // breakdown-recomp patch
 #include "app/update.h"  // breakdown-recomp patch
+#include "core/diag.h"  // breakdown-recomp patch: F8 takes the frame capture too
 #include "core/game_import.h"  // breakdown-recomp patch
 #include "core/input.h"
 #include "core/log.h"
@@ -250,7 +251,15 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
         case WM_KEYDOWN:
             if (wp == VK_F3) DumpThreads();
-            if (wp == VK_F8 && !(lp & 0x40000000)) MarkBug();  // breakdown-recomp patch: a play tester marks a bug
+            if (wp == VK_F8 && !(lp & 0x40000000)) {  // breakdown-recomp patch: a play tester marks a bug
+                MarkBug();
+                // and, with a capture folder set (XBE_CAPTURE_DIR), the frame capture F3 takes: one key for both (j)
+                if (!diag::CaptureDir().empty()) {
+                    gpu::g_capture = true;
+                    gpu::g_capture_log = true;
+                    LOGR("bug mark: frame capture too (%s)", diag::CaptureDir().string().c_str());
+                }
+            }
             if (wp == VK_F1 && !(lp & 0x40000000)) ToggleMenu();  // breakdown-recomp patch: settings menu, not on repeats
             // breakdown-recomp patch: F2 steps the performance overlay: off, FPS counter, counter and diagnostics
             if (wp == VK_F2 && !(lp & 0x40000000)) {
