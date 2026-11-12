@@ -94,6 +94,9 @@ constexpr Screen kPauseSound{"pause sound settings", 4, {192, 226, 260, 326}, 16
 constexpr Screen kPauseSave{"pause save game", 5, {177, 225, 273, 321, 369}, 24, 88, 578, 0, 0, 0};
 constexpr Screen kPauseRestart{"pause restart", 2, {269, 297}, 14, 62, 578, 0, 0, 0};
 constexpr Screen kPauseQuit{"pause quit game", 2, {269, 296}, 14, 62, 578, 0, 0, 0};
+constexpr Screen kPauseQuitConfirm{"pause quit without saving", 2, {269, 296}, 14, 62, 578, 0, 0, 0};
+// the Game Over screen's RETRY and QUIT GAME (Windows pictures, 2026-11-12)
+constexpr Screen kGameOver{"game over", 2, {328, 355}, 13, 66, 574, 0, 0, 0};
 constexpr Screen kPauseInventory{"pause inventory", 0, {}, 0, 0, 0, 0, 0, 0};
 constexpr Screen kPauseSkills{"pause skills", 0, {}, 0, 0, 0, 0, 0, 0};
 
@@ -493,3 +496,42 @@ X86_FUNC(sub_00122780) {
     Steer(kPauseSkills, -1, kPause, kSkillsZones, std::size(kSkillsZones));
     __imp__sub_00122780(ctx, base);
 }
+
+// breakdown-recomp patch (j, 2026-11-12: no mouse on the Game Over screen, nor in QUIT GAME's "Quit without saving.
+// Is this okay?"). The second confirmation is the pause page 0x123BC0, its choice in +0x7C (1 YES, 0 NO), hooked as
+// RESTART. The Game Over menu is an object of its own (+0x1C 0x217670 "MT_GAMEOVER", update 0x1139D0) that keeps its
+// own input block at +0x64 (pressed at +0xA8, repeat at +0xB0), filled by 0x112C40 or 0x112A80 at the start of its
+// update; in its waiting state (+0x34 == 4) up or down toggles RETRY / QUIT GAME (+0x4C, 0 or 1) and A takes it
+// (found by diffing memory before and after a DOWN in a test that died). The fillers are hooked: after they fill the
+// Game Over object's block, the mouse's step or click is added to it.
+X86_EXTERN_FUNC(__imp__sub_00123BC0);
+X86_FUNC(sub_00123BC0) {
+    uint32_t obj = kernel::R32(ctx.esp + 4);
+    Steer(kPauseQuitConfirm, Byte(obj + 0x7C) ? 0 : 1, kPause);
+    __imp__sub_00123BC0(ctx, base);
+}
+namespace {
+void GameOverInput(uint32_t block) {
+    uint32_t obj = block - 0x64;
+    if (block < 0x10000 || kernel::R32(obj + 0x1C) != 0x217670 || kernel::R32(obj + 0x34) != 4) return;
+    {  // its clicks: the menus' input reader (0x113610) may not run here
+        std::lock_guard l(g_lock);
+        if (g_left) g_frame_left = g_left, g_frame_left_ms = NowMs();
+        g_left = g_right = 0;
+    }
+    Steer(kGameOver, int(kernel::R32(obj + 0x4C)), InputBlock{block + 0x44, block + 0x4C});
+}
+}  // namespace
+X86_EXTERN_FUNC(__imp__sub_00112C40);
+X86_FUNC(sub_00112C40) {
+    uint32_t block = kernel::R32(ctx.esp + 4);
+    __imp__sub_00112C40(ctx, base);
+    GameOverInput(block);
+}
+X86_EXTERN_FUNC(__imp__sub_00112A80);
+X86_FUNC(sub_00112A80) {
+    uint32_t block = kernel::R32(ctx.esp + 4);
+    __imp__sub_00112A80(ctx, base);
+    GameOverInput(block);
+}
+
