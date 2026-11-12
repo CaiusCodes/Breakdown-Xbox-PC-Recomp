@@ -682,6 +682,7 @@ private:
     // 16 lines down as a 640x448 texture): the target and the texel offset, null when none holds it
     Target* ContainingTarget(const TextureDesc& d, const FormatInfo& fi, uint32_t& x0, uint32_t& y0);
     Target* SubCopy(Target& parent, const TextureDesc& d, uint32_t x0, uint32_t y0);
+    ID3D12Resource* CubeFromTargets(const TextureDesc& d, int stage, DrawTextures& stages);  // breakdown-recomp patch
     // breakdown-recomp patch: a colour texture laid over a depth buffer's memory (Breakdown's distance fog reads its
     // depth buffer from line 16 as a 640x448 LIN_B8G8R8A8 texture): the console's depth and stencil bytes, drawn into
     // a colour copy each time it is bound; null when none holds it
@@ -884,6 +885,7 @@ private:
     uint32_t smp_used_ = 0;
     std::unordered_map<uint64_t, Target> targets_;
     std::unordered_map<uint64_t, Target> subs_;  // breakdown-recomp patch: SubCopy's copies, by texture
+    std::unordered_map<uint32_t, Target> cubes_;  // breakdown-recomp patch: CubeFromTargets' cubes, by texture data
     std::unordered_map<uint64_t, Target> depth_colours_;  // breakdown-recomp patch: DepthAsColour's, by texture
     // breakdown-recomp patch: targets set aside when a surface of another size took their address, by
     // (address, depth, size); Breakdown alternates two sizes at its glow and blur addresses every frame
@@ -2235,6 +2237,10 @@ ID3D12Resource* D3D12Backend::BindTexture(const State& s, int stage, DrawTexture
     uint64_t alt = 0;
     bool box = true;
     if (ext_) ext_->Sample(d.data, fi.depth, stage, alt, stages.k[stage], box);
+    // breakdown-recomp patch: a cube map rendered by the GPU, face by face
+    if (d.cube && !alt && !fi.depth && !fi.compressed) {
+        if (ID3D12Resource* r = CubeFromTargets(d, stage, stages)) return r;
+    }
     auto tit = targets_.find(SizedTargetKey(d.data, fi.depth, d.width, d.height) | alt);
     if (tit != targets_.end() && !d.cube && d.depth == 1 && !fi.compressed) {
         return BindTargetTexture(s, stage, d, tit->second, box, stages);
@@ -2413,6 +2419,71 @@ Target* D3D12Backend::SubCopy(Target& p, const TextureDesc& d, uint32_t x0, uint
     if (cap_) fprintf(cap_, "%04u sub copy of target %08X (%u, %u) %ux%u for texture %08X\n", cap_i_++, p.data, x0, y0,
                       d.width, d.height, d.data);
     return &c;
+}
+
+// breakdown-recomp patch: a cube map whose faces the GPU rendered (each face a render target at data + face x
+// FaceSize): the faces are copied from those targets into a host cube. Read from guest memory, which the GPU never
+// wrote, the toilet water's reflection cube (32x32, rendered when the room loads) sampled stray bytes: colourful noise
+// (j's capture 200742, draw 70). Faces with no target stay black. nullptr when no face has a target.
+ID3D12Resource* D3D12Backend::CubeFromTargets(const TextureDesc& d, int stage, DrawTextures& stages) {
+    Target* faces[6] = {};
+    Target* first = nullptr;
+    const uint32_t fs = FaceSize(d);
+    for (uint32_t f = 0; f < 6; f++) {
+        auto it = targets_.find(SizedTargetKey(d.data + f * fs, false, d.width, d.height));
+        if (it == targets_.end() || it->second.depth || it->second.res->GetDesc().SampleDesc.Count > 1) continue;
+        if (first && (it->second.w != first->w || it->second.h != first->h || it->second.fmt != first->fmt)) continue;
+        faces[f] = &it->second;
+        if (!first) first = faces[f];
+    }
+    if (!first) return nullptr;
+    Target& c = cubes_[d.data];
+    if (!c.res || c.w != first->w || c.h != first->h || c.fmt != first->fmt) {
+        if (c.res) CurrentFrame().garbage.push_back(c.res);
+        c = Target{};
+        D3D12_HEAP_PROPERTIES hp{D3D12_HEAP_TYPE_DEFAULT};
+        D3D12_RESOURCE_DESC td = first->res->GetDesc();
+        td.Width = first->w;
+        td.Height = first->h;
+        td.DepthOrArraySize = 6;
+        td.MipLevels = 1;
+        td.Flags = D3D12_RESOURCE_FLAG_NONE;
+        c.state = D3D12_RESOURCE_STATE_COPY_DEST;
+        if (FAILED(dev_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &td, c.state, nullptr, IID_PPV_ARGS(&c.res)))) {
+            cubes_.erase(d.data);
+            return nullptr;
+        }
+        c.w = first->w;
+        c.h = first->h;
+        c.gw = d.width;
+        c.gh = d.height;
+        c.fmt = first->fmt;
+        c.data = d.data;
+        c.epoch = ~0ull;
+    }
+    Transition(c.res.Get(), c.state, D3D12_RESOURCE_STATE_COPY_DEST);
+    for (uint32_t f = 0; f < 6; f++) {
+        if (!faces[f]) continue;
+        Transition(faces[f]->res.Get(), faces[f]->state, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        D3D12_TEXTURE_COPY_LOCATION dst{}, src{};
+        dst.pResource = c.res.Get();
+        dst.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+        dst.SubresourceIndex = f;
+        src.pResource = faces[f]->res.Get();
+        src.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+        D3D12_BOX box{0, 0, 0, c.w, c.h, 1};
+        cl_->CopyTextureRegion(&dst, 0, 0, 0, &src, &box);
+    }
+    Transition(c.res.Get(), c.state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    D3D12_SHADER_RESOURCE_VIEW_DESC& sv = stages.sv[stage];
+    sv.Format = c.fmt;
+    sv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBE;
+    sv.TextureCube = {};
+    sv.TextureCube.MipLevels = 1;
+    stages.rt[stage] = true;
+    stages.info[stage].flags |= kTexTarget;
+    stages.info[stage].kind = kTexCube;
+    return c.res.Get();
 }
 
 // D3DTEXF: 1 point, 2 linear, 3 anisotropic
