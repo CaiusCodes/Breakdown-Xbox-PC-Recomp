@@ -151,7 +151,9 @@ X86_FUNC(sub_0005B190) {
     static bool active = false;
     static float pos[3];
     static bool test_on = app::Testing() && app::TestOption("no_clip") == "1";
-    bool on = g_no_clip || test_on;
+    // a test run's "no_clip_until F" switches it off again at frame F
+    static const uint64_t test_until = app::Testing() ? std::strtoull(app::TestOption("no_clip_until").c_str(), nullptr, 10) : 0;
+    bool on = g_no_clip || (test_on && !(test_until && app::TestFrames() >= test_until));
     uint32_t pl = PlayerObject();
     if (!ch || ch != pl) return;
     auto rf = [](uint32_t a) { uint32_t u = kernel::R32(a); float f; std::memcpy(&f, &u, 4); return f; };
@@ -187,7 +189,18 @@ X86_FUNC(sub_0005B190) {
     // wrong way round, so Space drove the hero down through the floor
     if (up) pos[1] += speed;   // Space: up
     else if (down) pos[1] -= speed;  // C: down
-    else pos[1] = rf(pl + 4);
+    // the game's height where it does not drop (a floor or stairs going up); never down by itself: off a floor the game
+    // lowers the hero a little each frame before it calls it a fall, and the hero sank (C goes down)
+    else if (kernel::R32(pl + 0x5FB8) != 5 && rf(pl + 4) >= pos[1]) pos[1] = rf(pl + 4);
+    // breakdown-recomp patch (j: "no clip on made me go through the floor and die"): off any floor the game falls
+    // (movement mode +0x5FB8 5, vertical speed +0x314 and +0x320, the fall's distance and drop +0x5D94 to +0x5DB0,
+    // its blend +0x5B48, found by diffing the player standing and falling) and a long fall kills. With no-clip the
+    // fall is called off every frame and the hero keeps the height they had, until Space or C moves them or a floor
+    // takes them again.
+    if (kernel::R32(pl + 0x5FB8) == 5) {
+        kernel::W32(pl + 0x5FB8, 0);
+        for (uint32_t o : {0x314u, 0x320u, 0x5B48u, 0x5D94u, 0x5D98u, 0x5DA4u, 0x5DA8u, 0x5DACu, 0x5DB0u}) wf(pl + o, 0);
+    }
     for (int i = 0; i < 3; i++) {
         wf(pl + uint32_t(i) * 4, pos[i]);
         wf(pl + 0xA0 + uint32_t(i) * 4, pos[i]);
