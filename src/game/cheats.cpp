@@ -38,6 +38,8 @@ bool g_infinite_health = false;
 bool g_no_clip = false;
 // breakdown-recomp patch: F1 > Cheats > All key items; not saved (see the 0x5B190 hook)
 bool g_all_key_items = false;
+// breakdown-recomp patch: F1 > Cheats > Unlimited ammo; not saved (see the 0x5B190 hook)
+bool g_unlimited_ammo = false;
 
 namespace {
 
@@ -199,6 +201,23 @@ X86_FUNC(sub_0005B190) {
         if (!has(0x5634, 0x5E)) kernel::CallGuest(ctx, 0x51E30, {ch + 0x5634, 0x5Eu, kernel::R32(ch + 0x168)}), added++;
         if (added) LOGR("breakdown: all key items: %d added (key items %d, weapons %d)", added,
                         int(int16_t(kernel::R16(ch + 0x5550))), int(int16_t(kernel::R16(ch + 0x5634))));
+    }
+    // breakdown-recomp patch (j: "Unlimited ammo may be something I'd like in cheats"): F1 > Cheats > Unlimited ammo.
+    // The weapon list +0x5634 (room at +0x5636) has a record of 0x14 bytes per slot from +0x5650, whose +0x10 points
+    // at the slot's ammunition (0x51A60 sets them up, 0x48 bytes apart from player+0x5718): magazine size +0, rounds in
+    // the magazine +2, reserve size +8, reserve +0xA (0x52520, the reload, moves the reserve into the magazine). With
+    // the cheat on, every weapon the hero holds has both kept full each frame. Test runs: "unlimited_ammo 1".
+    static const bool test_ammo = app::Testing() && app::TestOption("unlimited_ammo") == "1";
+    if (g_unlimited_ammo || test_ammo) {
+        int slots = int16_t(kernel::R16(ch + 0x5636));
+        for (int i = 0; i < slots && i < 16; i++) {
+            uint32_t rec = ch + 0x5650 + 0x14 * uint32_t(i);
+            if (int16_t(kernel::R16(rec)) < 0 || int16_t(kernel::R16(rec + 2)) <= 0) continue;  // no weapon here
+            uint32_t ammo = kernel::R32(rec + 0x10);
+            if (ammo < ch || ammo >= ch + 0x8000) continue;
+            if (int16_t(kernel::R16(ammo)) > 0) kernel::W16(ammo + 2, kernel::R16(ammo));
+            if (int16_t(kernel::R16(ammo + 8)) > 0) kernel::W16(ammo + 0xA, kernel::R16(ammo + 8));
+        }
     }
     auto rf = [](uint32_t a) { uint32_t u = kernel::R32(a); float f; std::memcpy(&f, &u, 4); return f; };
     auto wf = [](uint32_t a, float f) { uint32_t u; std::memcpy(&u, &f, 4); kernel::W32(a, u); };

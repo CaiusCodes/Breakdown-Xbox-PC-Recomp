@@ -22,6 +22,7 @@ extern bool g_hud_edges;        // src/game/widescreen.cpp
 extern bool g_infinite_health;  // src/game/cheats.cpp
 extern bool g_no_clip;          // src/game/cheats.cpp
 extern bool g_all_key_items;    // src/game/cheats.cpp
+extern bool g_unlimited_ammo;   // src/game/cheats.cpp
 extern uint32_t g_language;     // src/game/language.cpp
 extern bool g_mouse_look;       // src/game/mouse_look.cpp
 extern uint32_t g_mouse_sensitivity;
@@ -132,6 +133,10 @@ void GameMenu(app::MenuTab tab) {
                   "For testing: carry every keycard and key item, and the sub-machine gun, so locked doors open. "
                   "Off again at the next start; items already given stay until the game takes them."))
             LOGR("settings menu: all key items %s", g_all_key_items ? "on" : "off");
+        // breakdown-recomp patch: weapons never run out; not saved
+        if (Check("Unlimited ammo", g_unlimited_ammo,
+                  "Your weapons' magazines and spare rounds stay full. Off again at the next start."))
+            LOGR("settings menu: unlimited ammo %s", g_unlimited_ammo ? "on" : "off");
         break;
     }
     case app::MenuTab::Controls: {
