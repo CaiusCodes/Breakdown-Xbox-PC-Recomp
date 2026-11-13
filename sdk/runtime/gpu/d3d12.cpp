@@ -2802,7 +2802,10 @@ void FillSurfaceConstants(const State& s, GuestExtent size, DrawConstants& c) {
     c.misc[0] = float(SimpleState(s, kMAlphaRef) & 0xFF);
     c.misc[1] = SimpleState(s, kMAlphaTestEnable) ? float(Cmp(SimpleState(s, kMAlphaFunc)) - 1) : kAlphaTestAlways;
     c.misc[2] = float(Cmp(s.rs[kRsShadowFunc]) - 1);
-    c.misc[3] = s.rs[kRsSpecularEnable] ? 1.0f : 0.0f;
+    // breakdown-recomp patch: specular enable is the fixed function lighting's; a vertex program's oD1 reaches the
+    // combiners whatever it says. Breakdown's projected lights (the opening's red emergency light) write a "behind the
+    // light" mask into oD1 with specular off; cleared, the projector's texture tiled across the glass behind it.
+    c.misc[3] = s.rs[kRsSpecularEnable] || (s.vs_handle & 1) ? 1.0f : 0.0f;
 }
 
 void FillCombinerConstants(const State& s, DrawConstants& c) {
