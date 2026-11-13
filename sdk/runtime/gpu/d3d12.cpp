@@ -2296,9 +2296,12 @@ Target* D3D12Backend::ContainingDepth(const TextureDesc& d, const FormatInfo& fi
 Target* D3D12Backend::DepthAsColour(Target& p, const TextureDesc& d, uint32_t x0, uint32_t y0) {
     float sel[4];
     if (!DepthBytes(d.format, sel) || p.res->GetDesc().SampleDesc.Count > 1) return nullptr;
-    float sc = float(p.w) / float(p.gw);
-    uint32_t w = std::max(1u, uint32_t(std::lround(d.width * sc))), h = std::max(1u, uint32_t(std::lround(d.height * sc)));
-    uint32_t sx = std::min(uint32_t(std::lround(x0 * sc)), p.w), sy = std::min(uint32_t(std::lround(y0 * sc)), p.h);
+    // breakdown-recomp patch: each axis by its own scale. A widescreen target is wider than its guest size times the
+    // render scale, so the width's scale taken for the height copied the wrong rows (the NOW LOADING screen draws a
+    // 640x448 copy of the last frame back over it every frame: at 16:9 the picture smeared more each frame).
+    float sc = float(p.w) / float(p.gw), scy = p.gh ? float(p.h) / float(p.gh) : sc;
+    uint32_t w = std::max(1u, uint32_t(std::lround(d.width * sc))), h = std::max(1u, uint32_t(std::lround(d.height * scy)));
+    uint32_t sx = std::min(uint32_t(std::lround(x0 * sc)), p.w), sy = std::min(uint32_t(std::lround(y0 * scy)), p.h);
     w = std::min(w, p.w - sx);
     h = std::min(h, p.h - sy);
     if (!w || !h) return nullptr;
@@ -2376,9 +2379,12 @@ Target* D3D12Backend::ContainingTarget(const TextureDesc& d, const FormatInfo& f
 Target* D3D12Backend::SubCopy(Target& p, const TextureDesc& d, uint32_t x0, uint32_t y0) {
     D3D12_RESOURCE_DESC pd = p.res->GetDesc();
     if (pd.SampleDesc.Count > 1) return nullptr;
-    float sc = float(p.w) / float(p.gw);
-    uint32_t w = std::max(1u, uint32_t(std::lround(d.width * sc))), h = std::max(1u, uint32_t(std::lround(d.height * sc)));
-    uint32_t sx = std::min(uint32_t(std::lround(x0 * sc)), p.w), sy = std::min(uint32_t(std::lround(y0 * sc)), p.h);
+    // breakdown-recomp patch: each axis by its own scale. A widescreen target is wider than its guest size times the
+    // render scale, so the width's scale taken for the height copied the wrong rows (the NOW LOADING screen draws a
+    // 640x448 copy of the last frame back over it every frame: at 16:9 the picture smeared more each frame).
+    float sc = float(p.w) / float(p.gw), scy = p.gh ? float(p.h) / float(p.gh) : sc;
+    uint32_t w = std::max(1u, uint32_t(std::lround(d.width * sc))), h = std::max(1u, uint32_t(std::lround(d.height * scy)));
+    uint32_t sx = std::min(uint32_t(std::lround(x0 * sc)), p.w), sy = std::min(uint32_t(std::lround(y0 * scy)), p.h);
     w = std::min(w, p.w - sx);
     h = std::min(h, p.h - sy);
     if (!w || !h) return nullptr;
@@ -3039,6 +3045,11 @@ void D3D12Backend::UploadConstants(const State& s, const DrawShaders& sh, const 
     // only stages the shader reads: the HUD keeps a glow buffer bound that it never samples
     for (int i = 0; i < 4; i++)
         reads_target |= ((sh.sampled >> i) & 1) && (stages.rt[i] || (stages.info[i].flags & kTexTarget) != 0);
+    // breakdown-recomp patch: a screen pass that reads a target and is not a QuadHlsl quad (depth test on) keeps its far
+    // edge: pulled out by half a console pixel with no unstretch, its picture was stretched that much. The NOW LOADING
+    // screen draws a copy of the last frame back over it every frame (z on), so upscaled the scene and the letters
+    // smeared to the right, more each frame (j's 2026-11-13 play test against a console video). Points keep theirs.
+    if (reads_target && !sh.quad && k.topo != uint32_t(Topology::Points)) c.surf[3] = -1.0f;
     c.wide[0] = gpu::wide::Factor(size.w, size.h, reads_target);
     if (c.wide[0] != 1.0f) {
         TextureDesc movie;
