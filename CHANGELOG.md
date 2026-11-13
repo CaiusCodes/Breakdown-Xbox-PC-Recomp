@@ -2,7 +2,9 @@
 
 Item numbers refer to docs/progress.md, which has the full detail and the test evidence for each.
 
-## Unreleased
+## v0.7 (2026-11-13)
+
+The first public release. Player-facing notes: docs/releases/v0.7.md.
 
 - Setup: Frame rate, Mouse look (on by default), Infinite health and Delete the compiler left the setup (all but the last are in F1); a Game saves row keeps saves and user data in resources\saves unless the player browses to another folder (71).
 - F8 marks a bug while playing: a picture of the moment, the area, position and facing and the last few seconds of input go into logs\bugs and the log. F1 has a "What happened?" box; Report a problem zips both with the logs (70).

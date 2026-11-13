@@ -30,3 +30,8 @@ settings.toml
 # local test runs and host tool builds (Linux harness captures contain game frames)
 /runs/
 /tools-build/
+
+# local captures and screenshots of game frames (only docs/screenshots is published)
+/captures/
+/setup-test-shots/
+/scratch/
