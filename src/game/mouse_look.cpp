@@ -766,6 +766,9 @@ X86_FUNC(sub_0005C610) {
     // modes 0 and 1 still let through (mode 1 is not walking: 0x4E350 moves the hero by its own branch there), so only
     // mode 0 takes it now. F8 bug marks log the mode and the action states, for the next place that needs it.
     if (dp.yaw && kernel::R32(cam - 0x3A0 + 0x5FB8) != 0) dp.yaw = 0;
+    // breakdown-recomp patch: the ladder keeps mode 0; j's 2026-11-13 hero snapshots (nine walking or standing, three
+    // on a ladder) differ in the word at +0x5094: 0x12 on foot, 0x20 on the ladder. No mouse turning there either.
+    if (dp.yaw && kernel::R16(cam - 0x3A0 + 0x5094) == 0x20) dp.yaw = 0;
     if (dp.yaw) {
         uint32_t q = cam - 0x3A0 + 0x10;
         float qx = f(q), qy = f(q + 4), qz = f(q + 8), qw = f(q + 12);
