@@ -42,6 +42,8 @@
 #include "app/update.h"  // breakdown-recomp patch: MarkBug
 #include "core/input.h"
 #include "core/log.h"
+#include "kernel/kernel.h"  // breakdown-recomp patch: mem_dump
+#include "kernel/memory.h"
 
 namespace app {
 
@@ -261,6 +263,30 @@ uint64_t TestFrames() { return g_frame.load(); }
 
 void TestFrame(uint64_t frame) {
     g_frame.store(frame);
+    // breakdown-recomp patch: "mem_dump F[,F...]" writes guest memory 0 to 64 MB at those frames into the run's folder
+    // as mem-F.bin (pages the title never committed as zeros), to diff or search the game's state
+    static const std::vector<uint64_t> mem_at = [] {
+        std::vector<uint64_t> v;
+        std::string s = TestOption("mem_dump");
+        for (const char* p = s.c_str(); *p;) {
+            char* end = nullptr;
+            uint64_t f = std::strtoull(p, &end, 10);
+            if (end == p) break;
+            if (f) v.push_back(f);
+            p = *end ? end + 1 : end;
+        }
+        return v;
+    }();
+    if (std::find(mem_at.begin(), mem_at.end(), frame) != mem_at.end()) {
+        std::filesystem::path path = Run().out / ("mem-" + std::to_string(frame) + ".bin");
+        if (FILE* f = _wfopen(path.c_str(), L"wb")) {
+            static const char zero[0x1000] = {};
+            for (uint32_t a = 0; a < 0x4000000; a += 0x1000)
+                fwrite(mem::IsCommitted(a) ? kernel::HostPtr(a) : zero, 1, 0x1000, f);
+            fclose(f);
+            LOGR("test: guest memory written to %s", path.string().c_str());
+        }
+    }
     // breakdown-recomp patch: "bug_mark F[,F...]" presses F8 at those frames (bug_mark.cpp), into the run's own folder
     static const std::vector<uint64_t> bug_at = [] {
         std::vector<uint64_t> v;

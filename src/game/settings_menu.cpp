@@ -21,6 +21,7 @@ extern bool g_skip_intro;       // src/game/intro_skip.cpp
 extern bool g_hud_edges;        // src/game/widescreen.cpp
 extern bool g_infinite_health;  // src/game/cheats.cpp
 extern bool g_no_clip;          // src/game/cheats.cpp
+extern bool g_all_key_items;    // src/game/cheats.cpp
 extern uint32_t g_language;     // src/game/language.cpp
 extern bool g_mouse_look;       // src/game/mouse_look.cpp
 extern uint32_t g_mouse_sensitivity;
@@ -123,9 +124,14 @@ void GameMenu(app::MenuTab tab) {
             app::Save();
         // breakdown-recomp patch: no-clip, for looking around levels; not saved
         if (Check("No clipping", g_no_clip,
-                  "For testing: walk through walls and doors. Space rises, C sinks, Shift is faster; let go and you drop "
-                  "to the floor below, so leaving the level's floor is a fall. Off again at the next start."))
+                  "For testing: walk through walls and doors. Space rises, C sinks, Shift is faster; you never fall "
+                  "while it is on (floors going up still lift you). Off again at the next start."))
             LOGR("settings menu: no clipping %s", g_no_clip ? "on" : "off");
+        // breakdown-recomp patch: every key item (keycards and the like) and the sub-machine gun; not saved
+        if (Check("All key items", g_all_key_items,
+                  "For testing: carry every keycard and key item, and the sub-machine gun, so locked doors open. "
+                  "Off again at the next start; items already given stay until the game takes them."))
+            LOGR("settings menu: all key items %s", g_all_key_items ? "on" : "off");
         break;
     }
     case app::MenuTab::Controls: {

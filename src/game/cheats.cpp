@@ -36,6 +36,8 @@ namespace breakdown {
 bool g_infinite_health = false;
 // breakdown-recomp patch: settings.toml: no_clip; off by default (see the 0x5B190 hook)
 bool g_no_clip = false;
+// breakdown-recomp patch: F1 > Cheats > All key items; not saved (see the 0x5B190 hook)
+bool g_all_key_items = false;
 
 namespace {
 
@@ -156,6 +158,48 @@ X86_FUNC(sub_0005B190) {
     bool on = g_no_clip || (test_on && !(test_until && app::TestFrames() >= test_until));
     uint32_t pl = PlayerObject();
     if (!ch || ch != pl) return;
+    // breakdown-recomp patch: a test run's "give_items a-b[,list]": once the player walks, those item ids go into the
+    // hero's item list +list (hex offset from the player; default 5550, the key items) through the game's own
+    // 0x51E30(list, id, player+0x168), to read their names off the pause menu's INVENTORY & SKILLS page
+    static bool given = false;
+    if (!given && app::Testing() && !app::TestOption("give_items").empty()) {
+        given = true;
+        unsigned list = 0x5550;
+        if (!app::TestOption("give_list").empty()) list = unsigned(std::strtoul(app::TestOption("give_list").c_str(), nullptr, 16));
+        std::string spec = app::TestOption("give_items");  // ids and ranges: 251,252,675-684
+        for (const char* p = spec.c_str(); *p;) {
+            char* end = nullptr;
+            long a = std::strtol(p, &end, 0), b = a;
+            if (end == p) break;
+            if (*end == '-') b = std::strtol(end + 1, &end, 0);
+            for (long id = a; id <= b; id++) kernel::CallGuest(ctx, 0x51E30, {ch + list, uint32_t(id), kernel::R32(ch + 0x168)});
+            p = *end ? end + 1 : end;
+        }
+        LOGR("breakdown: gave items %s into +%X: the list holds %d", spec.c_str(), list, int(int16_t(kernel::R16(ch + list))));
+    }
+    // breakdown-recomp patch (j: "a cheat where you have all weapons/items"): F1 > Cheats > All key items. The pause
+    // menu's INVENTORY page knows seven key items, the list at 0x218AF8 it draws them from (Visitor Keycard 0x2A7,
+    // Staff Keycard 0x86, T4 Staff Keycard, Master Keycard, Emergency Handle and two more); they go into the hero's key
+    // item list +0x5550 (room for 10) and the sub-machine gun 0x5E into the weapon list +0x5634, each through the
+    // game's own 0x51E30(list, id, player+0x168), which leaves an item the list already holds alone. Checked a few
+    // times a second while on; a test run's "all_key_items 1" turns it on.
+    static const bool test_items = app::Testing() && app::TestOption("all_key_items") == "1";
+    static uint32_t item_tick = 0;
+    if ((g_all_key_items || test_items) && item_tick++ % 15 == 0) {
+        auto has = [&](uint32_t list, int id) {
+            for (int i = 0; i < int16_t(kernel::R16(ch + list)); i++) {
+                int slot = int16_t(kernel::R16(ch + list + 6 + 2 * uint32_t(i)));
+                if (slot >= 0 && int16_t(kernel::R16(ch + list + 0x1C + 0x14 * uint32_t(slot))) == id) return true;
+            }
+            return false;
+        };
+        int added = 0;
+        for (int id : {0x2A7, 0x86, 0x229, 0x1A9, 0x1D4, 0x252, 0x149})
+            if (!has(0x5550, id)) kernel::CallGuest(ctx, 0x51E30, {ch + 0x5550, uint32_t(id), kernel::R32(ch + 0x168)}), added++;
+        if (!has(0x5634, 0x5E)) kernel::CallGuest(ctx, 0x51E30, {ch + 0x5634, 0x5Eu, kernel::R32(ch + 0x168)}), added++;
+        if (added) LOGR("breakdown: all key items: %d added (key items %d, weapons %d)", added,
+                        int(int16_t(kernel::R16(ch + 0x5550))), int(int16_t(kernel::R16(ch + 0x5634))));
+    }
     auto rf = [](uint32_t a) { uint32_t u = kernel::R32(a); float f; std::memcpy(&f, &u, 4); return f; };
     auto wf = [](uint32_t a, float f) { uint32_t u; std::memcpy(&u, &f, 4); kernel::W32(a, u); };
     if (!on) {
