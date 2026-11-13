@@ -3079,6 +3079,13 @@ void D3D12Backend::CaptureTextures(const State& s, const DrawTextures& stages) {
         fprintf(cap_, " | t%d %08X fmt %X %ux%u%s%s addr %u%u filt %u%u%u border %08X fmtword %08X", i, d.data, d.format,
                 d.width, d.height, tg ? " target" : "", res ? "" : " unbound", t[kTssAddressU], t[kTssAddressV],
                 t[kTssMagFilter], t[kTssMinFilter], t[kTssMipFilter], t[kTssBorderColor], raw);
+        // a P8 texture's palette: its header, and its first colours (all black: the texture draws black)
+        if (d.format == 0x0B) {  // D3DFMT_P8
+            StagePalette pal;
+            ReadStagePalette(s, i, d, pal);
+            fprintf(cap_, " palette %08X at %08X colours %08X %08X %08X %08X", s.palettes[size_t(i)], pal.va,
+                    pal.colours[0], pal.colours[16], pal.colours[32], pal.colours[64]);
+        }
         if (res && !tg && stages.info[i].kind == kTex2D && cap_seen_.insert(d.data).second) {
             cap_tex_.push_back({res, stages.sv[i].Format, d.data, d.width, d.height});
         }
@@ -3504,9 +3511,11 @@ void D3D12Backend::Draw(const State& s, uint32_t prim, uint32_t start, uint32_t 
     DrawGeometry(a);
     EndCountedDraw(query);
     // breakdown-recomp patch: XBE_CAPTURE_STEPS set, a capture also saves the target after each blended draw, named
-    // by the index after the draw's own in frame.txt
-    static const bool steps = std::getenv("XBE_CAPTURE_STEPS") != nullptr;
-    if (cap_ && steps && k.blend && bound_rt_) Capture(*bound_rt_, "blend", bound_rt_->range);
+    // by the index after the draw's own in frame.txt; XBE_CAPTURE_STEPS=all after every draw (to find which one drew
+    // a given spot)
+    static const char* steps_env = std::getenv("XBE_CAPTURE_STEPS");
+    static const bool steps = steps_env != nullptr, every = steps && std::string(steps_env) == "all";
+    if (cap_ && steps && (k.blend || every) && bound_rt_) Capture(*bound_rt_, "blend", bound_rt_->range);
 }
 
 // a guest rect scaled to the target and clamped to it

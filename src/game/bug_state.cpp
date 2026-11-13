@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <ctime>
 #include <deque>
 #include <mutex>
 #include <string>
@@ -107,12 +108,22 @@ std::vector<std::string> BugState() {
     } else {
         out.push_back("Player: not walking (a menu, a cutscene, the bed, or loading)");
     }
-    // breakdown-recomp patch: BD_PLAYER_DUMP=1: the player object's first 0x8000 bytes beside the mark, to compare states
-    // (walking against hanging from a bar, say) by diffing two marks
-    if (const char* e = std::getenv("BD_PLAYER_DUMP"); e && e[0] == '1') {
+    // breakdown-recomp patch: the movement mode (+0x5FB8: 0 on foot, 0x0A hanging from a bar) and the action states
+    // (+0x5AAE, +0x5AEC), so a mark on a ladder or a ledge says which mode the mouse must leave alone (mouse_look.cpp)
+    if (uint32_t pl = PlayerObject(); pl && mem::IsCommitted(pl) && mem::IsCommitted(pl + 0x7FFF)) {
+        std::snprintf(line, sizeof(line), "Movement: mode %d, states %04X %04X %04X %04X", int32_t(kernel::R32(pl + 0x5FB8)),
+                      kernel::R16(pl + 0x5AAE), kernel::R16(pl + 0x5AEC), kernel::R16(pl + 0x6022), kernel::R16(pl + 0x601E));
+        out.push_back(line);
+    }
+    // the player object's first 0x8000 bytes beside the mark, to compare states (walking against hanging from a bar, say)
+    // by diffing two marks; 32 KB a mark, on unless BD_PLAYER_DUMP=0
+    if (const char* e = std::getenv("BD_PLAYER_DUMP"); !e || e[0] != '0') {
         if (uint32_t pl = PlayerObject(); pl && mem::IsCommitted(pl) && mem::IsCommitted(pl + 0x7FFF)) {
-            static int n = 0;
-            std::snprintf(line, sizeof(line), "player-%d-%08X.bin", ++n, pl);
+            std::time_t t = std::time(nullptr);
+            std::tm tm{};
+            localtime_s(&tm, &t);
+            std::snprintf(line, sizeof(line), "player-%04d%02d%02d-%02d%02d%02d-%08X.bin", tm.tm_year + 1900, tm.tm_mon + 1,
+                          tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec, pl);
             std::filesystem::path f = app::Paths().logs / "bugs" / line;
             if (FILE* o = _wfopen(f.c_str(), L"wb")) {
                 fwrite(kernel::HostPtr(pl), 1, 0x8000, o);

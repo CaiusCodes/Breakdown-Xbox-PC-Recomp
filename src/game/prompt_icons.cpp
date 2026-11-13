@@ -364,14 +364,12 @@ constexpr Cell kFaceButtonCells[] = {{0, 0, 29, 29, 0},   {31, 0, 60, 29, 3},   
 constexpr Cell kPieceCells[] = {{0, 0, 33, 18, 0, kClear},     {0, 19, 43, 51, 0, kBlankCap}, {0, 52, 22, 77, 0, kBlankCap},
                                 {48, 16, 57, 27, 0, kClear},   {0, 96, 30, 127, 5},           {32, 96, 63, 127, 4}};
 
-// the movement keys as one label: "WASD" for the defaults
+// the movement label: the forward key alone ("W" for the defaults). breakdown-recomp patch (j's 2026-11-13 play test:
+// "this should just say W not wasd? its tiny"): the letter's piece is 11x12 texels, so four keys came out unreadable;
+// the game's arrows round the stick already say which way, and its first prompt is the walk forward one.
 std::string MoveKeys() {
-    std::string s;
-    for (int c : {16, 18, 17, 19}) {  // forward, left, back, right
-        std::string k = PromptBinding(c);
-        s += k.size() == 1 ? k : "";
-    }
-    return s.size() == 4 ? std::string{s[0], s[1], s[2], s[3]} : std::string("Move");
+    std::string k = PromptBinding(16);  // forward
+    return k.empty() ? std::string("Move") : k;
 }
 
 // white ink only, on a transparent ground: a mouse with the bound button lit, or a short label

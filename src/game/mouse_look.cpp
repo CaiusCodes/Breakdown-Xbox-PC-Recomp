@@ -732,8 +732,10 @@ X86_FUNC(sub_0005C610) {
     // menu, a cutscene or on the bed, where the stick model above still turns the view).
     // breakdown-recomp patch: the player's movement mode (+0x5FB8): 0 on foot, 0x0A hanging from a bar (j's F8 snapshots,
     // walking against hanging). The stick does not turn the hero on a bar (left stick moves along it, the view follows);
-    // the mouse's direct yaw turned the hero off it and through the wall. Only modes 0 and 1 take it now.
-    if (dp.yaw && kernel::R32(cam - 0x3A0 + 0x5FB8) > 1) dp.yaw = 0;
+    // the mouse's direct yaw turned the hero off it and through the wall. j then found the same on a ladder, which
+    // modes 0 and 1 still let through (mode 1 is not walking: 0x4E350 moves the hero by its own branch there), so only
+    // mode 0 takes it now. F8 bug marks log the mode and the action states, for the next place that needs it.
+    if (dp.yaw && kernel::R32(cam - 0x3A0 + 0x5FB8) != 0) dp.yaw = 0;
     if (dp.yaw) {
         uint32_t q = cam - 0x3A0 + 0x10;
         float qx = f(q), qy = f(q + 4), qz = f(q + 8), qw = f(q + 12);
