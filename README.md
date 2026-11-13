@@ -92,7 +92,21 @@ Press **F1** at any time for the settings, in a panel down the side of the scree
 | *Main menu* | *Pause menu* |
 | ![Gameplay](docs/screenshots/gameplay-2.jpg) | ![Gameplay](docs/screenshots/gameplay-4.jpg) |
 | ![Gameplay](docs/screenshots/gameplay-5.jpg) | ![Fight](docs/screenshots/fight-2.jpg) |
-| ![Later level](docs/screenshots/gameplay-3.jpg) | ![Later level](docs/screenshots/gameplay-6.jpg) |
+| ![Later level](docs/screenshots/fight-1.jpg) | ![Later level](docs/screenshots/gameplay-6.jpg) |
+
+### The opening
+
+| | |
+|---|---|
+| ![Opening: the operating table](docs/screenshots/opening-1.jpg) | ![Opening: the doctor](docs/screenshots/opening-2.jpg) |
+| ![Opening: Alex](docs/screenshots/opening-3.jpg) | ![Opening: Alex in the hospital room](docs/screenshots/opening-4.jpg) |
+
+### Solus
+
+| | |
+|---|---|
+| ![Solus](docs/screenshots/solus-1.jpg) | ![Solus](docs/screenshots/solus-3.jpg) |
+| ![Solus](docs/screenshots/gameplay-3.jpg) | ![Solus](docs/screenshots/solus-2.jpg) |
 
 ## Keyboard & Mouse Controls
 
