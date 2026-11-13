@@ -65,7 +65,7 @@ constexpr InputBlock kFrontEnd{0x3EA574, 0x3EA57C}, kPause{0x3EA6F4, 0x3EA6FC};
 struct Screen {
     const char* name;
     int rows;
-    int16_t y[6];
+    int16_t y[8];
     int16_t half;        // half a row's height
     int16_t x0, x1;      // the rows' extent
     uint8_t values;      // bit per row
@@ -97,7 +97,8 @@ constexpr Screen kPauseQuit{"pause quit game", 2, {269, 296}, 14, 62, 578, 0, 0,
 constexpr Screen kPauseQuitConfirm{"pause quit without saving", 2, {269, 296}, 14, 62, 578, 0, 0, 0};
 // the Game Over screen's RETRY and QUIT GAME (Windows pictures, 2026-11-12)
 constexpr Screen kGameOver{"game over", 2, {328, 355}, 13, 66, 574, 0, 0, 0};
-constexpr Screen kPauseInventory{"pause inventory", 0, {}, 0, 0, 0, 0, 0, 0};
+// the INVENTORY list: seven rows 28 apart (Windows pictures with every item given, 2026-11-13)
+constexpr Screen kPauseInventory{"pause inventory", 7, {196, 224, 252, 280, 308, 336, 364}, 14, 86, 402, 0, 0, 0};
 constexpr Screen kPauseSkills{"pause skills", 0, {}, 0, 0, 0, 0, 0, 0};
 
 // a spot that is a button of its own when clicked (an arrow, a tab): the game's 640x480, the bits it sends
@@ -488,7 +489,9 @@ X86_FUNC(sub_00126100) {
 }
 X86_EXTERN_FUNC(__imp__sub_001242E0);
 X86_FUNC(sub_001242E0) {
-    Steer(kPauseInventory, -1, kPause, kInventoryZones, std::size(kInventoryZones));
+    // breakdown-recomp patch: its list (item in +0x72, 0xFF with none; empty rows are stepped over)
+    int8_t item = int8_t(Byte(kernel::R32(ctx.esp + 4) + 0x72));
+    Steer(kPauseInventory, item, kPause, kInventoryZones, std::size(kInventoryZones));
     __imp__sub_001242E0(ctx, base);
 }
 X86_EXTERN_FUNC(__imp__sub_00122780);
