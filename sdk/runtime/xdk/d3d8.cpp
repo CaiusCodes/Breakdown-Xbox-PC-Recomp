@@ -243,18 +243,30 @@ uint32_t NewSurface(uint32_t w, uint32_t h, uint32_t fmt, uint32_t bpp) {
 // breakdown-recomp patch: the deferred states a captured draw was recorded with (see DeferredSnapshot), while it replays
 const std::vector<uint32_t>* g_deferred_snapshot = nullptr;
 
+std::vector<uint32_t> DeferredSnapshot();
+// breakdown-recomp patch: the deferred states as the last draw left them on the "hardware" (live or recorded): the
+// console's library writes a deferred state into the commands only when it changed since (dirty), see Record
+std::vector<uint32_t> g_deferred_flushed;
+std::vector<uint32_t> g_replay_hw;  // the deferred states while a recorded buffer runs (empty: not started)
+
 void SyncDeferred() {
     // deferred states live in the title's memory, the inline SetRenderState and SetTextureStageState write them
-    if (const auto* snap = g_deferred_snapshot) {
-        size_t k = 0;
-        for (uint32_t i = gpu::kRsDeferredFirst; i < gpu::kRsComplexFirst; i++) g_state.rs[i] = (*snap)[k++];
-        for (int s = 0; s < 4; s++)
-            for (uint32_t i = 0; i < gpu::kTssBumpEnvMat00; i++) g_state.tss[s][i] = (*snap)[k++];
-        return;
-    }
     for (uint32_t i = gpu::kRsDeferredFirst; i < gpu::kRsComplexFirst; i++) g_state.rs[i] = R32(kRenderState + i * 4);
     for (int s = 0; s < 4; s++)
         for (uint32_t i = 0; i < gpu::kTssBumpEnvMat00; i++) g_state.tss[s][i] = R32(kTextureState + (s * kStageStates + i) * 4);
+    // a replayed draw: the states its recording wrote (index, value pairs in DeferredSnapshot's order) over what the
+    // buffer's earlier draws left (g_replay_hw, from the tables when the buffer started), as on the console
+    if (const auto* snap = g_deferred_snapshot) {
+        if (g_replay_hw.empty()) g_replay_hw = DeferredSnapshot();
+        for (size_t k = 0; k + 1 < snap->size(); k += 2)
+            if ((*snap)[k] < g_replay_hw.size()) g_replay_hw[(*snap)[k]] = (*snap)[k + 1];
+        size_t k = 0;
+        for (uint32_t i = gpu::kRsDeferredFirst; i < gpu::kRsComplexFirst; i++) g_state.rs[i] = g_replay_hw[k++];
+        for (int s = 0; s < 4; s++)
+            for (uint32_t i = 0; i < gpu::kTssBumpEnvMat00; i++) g_state.tss[s][i] = g_replay_hw[k++];
+        return;
+    }
+    g_deferred_flushed = DeferredSnapshot();
 }
 
 // breakdown-recomp patch: the deferred states as the title's tables hold them now, in SyncDeferred's order. The
@@ -2066,8 +2078,20 @@ bool Record(X86Context& ctx, uint8_t*, const char* name, X86Func* self, int pops
     if (std::string_view(name) == "hle_D3DDevice_SetVertexShader" && InputLog())
         LOGR("vsinput: SetVertexShader %08X recorded into %08X", ArgAt(ctx, 0), g_recording);
     if (std::string_view(name).rfind("hle_D3DDevice_Draw", 0) == 0) c.input = g_cpu_input ? 1 : 0;
-    if (std::string_view(name).rfind("hle_D3DDevice_Draw", 0) == 0 || std::string_view(name) == "hle_D3DDevice_End")
-        c.deferred = DeferredSnapshot();
+    // breakdown-recomp patch: only the deferred states changed since the last draw (live or recorded) go with it, as
+    // the console's library writes only dirty states into the commands. Taking them all forced the recording's values
+    // over states the commands never set: j's 2026-11-13 captures 233326/233330, the red room's emergency light
+    // (CLAMP) drew after the railings' recorded draws with their WRAP and tiled over the glass as red dots.
+    if (std::string_view(name).rfind("hle_D3DDevice_Draw", 0) == 0 || std::string_view(name) == "hle_D3DDevice_End") {
+        std::vector<uint32_t> now = DeferredSnapshot();
+        for (size_t k = 0; k < now.size(); k++)
+            if (k >= g_deferred_flushed.size() || g_deferred_flushed[k] != now[k]) {
+                c.deferred.push_back(uint32_t(k));
+                c.deferred.push_back(now[k]);
+            }
+        g_deferred_flushed = std::move(now);
+        if (c.deferred.empty()) c.deferred = {~0u, 0};  // marks a draw (nothing to apply)
+    }
     if (std::string_view(name) == "hle_D3DDevice_DrawVerticesUP") {
         // (type, vertex count, data, stride)
         uint32_t bytes = ArgAt(ctx, 1) * ArgAt(ctx, 3), src = ArgAt(ctx, 2);
@@ -2281,9 +2305,11 @@ HLE_STDCALL(D3DDevice_RunPushBuffer, 2) {
     auto rec = g_rec_streams.find(a[0]);
     const auto saved_streams = g_state.streams;
     if (rec != g_rec_streams.end()) g_state.streams = rec->second;
+    if (!was) g_replay_hw.clear();  // the outermost buffer starts from the tables (SyncDeferred)
     Execute(ctx, data, data + size - 4);
     if (rec != g_rec_streams.end()) g_state.streams = saved_streams;
     g_replaying = was;
+    if (!was) g_replay_hw.clear();
     return 0;
 }
 // ---- end of breakdown-recomp patch ---------------------------------------------------------------------------------
