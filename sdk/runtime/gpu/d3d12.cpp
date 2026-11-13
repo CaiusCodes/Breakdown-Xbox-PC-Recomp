@@ -2527,16 +2527,11 @@ D3D12_SAMPLER_DESC StageSampler(const State& s, int i, const DrawTextures& stage
     sd.AddressU = Address(clamp && t[kTssAddressU] == kTaddressWrap ? kTaddressClamp : t[kTssAddressU]);
     sd.AddressV = Address(clamp && t[kTssAddressV] == kTaddressWrap ? kTaddressClamp : t[kTssAddressV]);
     sd.AddressW = Address(t[kTssAddressW]);
-    // breakdown-recomp patch: the console's CLAMP is OpenGL's old GL_CLAMP: past 0..1 it gives the border colour (half
-    // of it at the edge), not the edge texel. Where a draw's coordinates are known to pass 0..1 it takes the border:
-    // the corridor windows (j's capture 201330, draw 262: u 0 to 3, border 0x0FFFFFFF) showed their dark edge texels
-    // across two thirds of every pane instead of the view outside.
-    // Render targets and linear textures are left out: full screen passes read them in texels, past 1, and took a light
-    // frame round the picture from the border.
-    if (coords == kCoordsOutside && !stages.info[i].shadow && !stages.rt[i] && !stages.info[i].rect) {
-        if (t[kTssAddressU] == kTaddressClamp) sd.AddressU = D3D12_TEXTURE_ADDRESS_MODE_BORDER;
-        if (t[kTssAddressV] == kTaddressClamp) sd.AddressV = D3D12_TEXTURE_ADDRESS_MODE_BORDER;
-    }
+    // breakdown-recomp patch: D3DTADDRESS_CLAMP (3) is the NV2A's clamp to edge (xemu maps it to GL_CLAMP_TO_EDGE;
+    // only 5 is OpenGL's old GL_CLAMP). It took the border where a draw's coordinates passed 0..1 (e72e51b, for the
+    // corridor windows of j's capture 201330), and then the red room's railings vanished in every frame where their
+    // draws inherited CLAMP from the opaque draws before them (j's 2026-11-13 captures 233325/233326; test run from
+    // j's save, frames 2210 and 2230): only their glass panels were left. CLAMP clamps to the edge again.
     // breakdown-recomp patch: a colour texture with BORDER addressing clamps to its edge instead. Breakdown's shadow
     // map binding (0x1837C0) leaves BORDER and the far-depth border 0x0FFFFFFF in a stage's deferred states, and the
     // blob shadows under bodies and stools are later drawn on that stage with UVs reaching 0 and 1: their edges
@@ -4306,9 +4301,23 @@ void D3D12Backend::Present(const Surface& front) {
     PerfScope perf_present{g_perf.present};
     // breakdown-recomp patch: a test run's "capture F" takes the F3 capture of frame F (with XBE_CAPTURE_DIR set)
     if (app::Testing()) {
-        static const uint64_t capture_at = std::strtoull(app::TestOption("capture").c_str(), nullptr, 10);
-        if (capture_at && presents_ + 4 == capture_at) g_capture_log = true;
-        if (capture_at && presents_ + 1 == capture_at) g_capture = true;
+        // "capture F[,F...]": the F3 frame capture of those frames
+        static const std::vector<uint64_t> capture_at = [] {
+            std::vector<uint64_t> v;
+            std::string t = app::TestOption("capture");
+            for (const char* p = t.c_str(); *p;) {
+                char* e = nullptr;
+                uint64_t f = std::strtoull(p, &e, 10);
+                if (e == p) break;
+                if (f) v.push_back(f);
+                p = *e == ',' ? e + 1 : e;
+            }
+            return v;
+        }();
+        for (uint64_t f : capture_at) {
+            if (presents_ + 4 == f) g_capture_log = true;
+            if (presents_ + 1 == f) g_capture = true;
+        }
         // breakdown-recomp patch: "dump_all_textures F" (with dump_textures 1) dumps every texture whose header is in
         // guest memory at frame F, drawn or not: the way to the textures of prompts a test cannot bring up
         static const uint64_t dump_all_at = std::strtoull(app::TestOption("dump_all_textures").c_str(), nullptr, 10);
