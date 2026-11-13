@@ -128,11 +128,11 @@ void GameMenu(app::MenuTab tab) {
                   "For testing: walk through walls and doors. Space rises, C sinks, Shift is faster; you never fall "
                   "while it is on (floors going up still lift you). Off again at the next start."))
             LOGR("settings menu: no clipping %s", g_no_clip ? "on" : "off");
-        // breakdown-recomp patch: every key item (keycards and the like) and the sub-machine gun; not saved
-        if (Check("All key items", g_all_key_items,
-                  "For testing: carry every keycard and key item, and the sub-machine gun, so locked doors open. "
-                  "Off again at the next start; items already given stay until the game takes them."))
-            LOGR("settings menu: all key items %s", g_all_key_items ? "on" : "off");
+        // breakdown-recomp patch: every key item (keycards and the like) and every weapon; not saved
+        if (Check("All items and weapons", g_all_key_items,
+                  "For testing: carry every keycard and key item, so locked doors open, and every weapon, loaded. "
+                  "Off again at the next start; what was given stays until the game takes it."))
+            LOGR("settings menu: all items and weapons %s", g_all_key_items ? "on" : "off");
         // breakdown-recomp patch: weapons never run out; not saved
         if (Check("Unlimited ammo", g_unlimited_ammo,
                   "Your weapons' magazines and spare rounds stay full. Off again at the next start."))

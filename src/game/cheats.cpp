@@ -179,6 +179,20 @@ X86_FUNC(sub_0005B190) {
         }
         LOGR("breakdown: gave items %s into +%X: the list holds %d", spec.c_str(), list, int(int16_t(kernel::R16(ch + list))));
     }
+    // breakdown-recomp patch: a test run's "give_weapons 1": every weapon at its own slot, through the scripts'
+    // give-weapon route 0x520F0(inventory, slot, id, player+0x168) (native 0x9B5F0), logged with its ammunition block
+    static bool weapons_given = false;
+    if (!weapons_given && app::Testing() && app::TestOption("give_weapons") == "1") {
+        weapons_given = true;
+        static const int kWeapons[][2] = {{1, 0x68}, {2, 0x5E}, {4, 0x191}, {6, 0x1BD}};
+        for (auto& w : kWeapons) {
+            kernel::CallGuest(ctx, 0x520F0, {ch + 0x5550, uint32_t(w[0]), uint32_t(w[1]), kernel::R32(ch + 0x168)});
+            uint32_t rec = ch + 0x5650 + 0x14 * uint32_t(w[0]), ammo = kernel::R32(rec + 0x10);
+            LOGR("breakdown: weapon %X at slot %d: record %04X %04X, ammo at +%X: %d/%d spare %d/%d", w[1], w[0],
+                 kernel::R16(rec), kernel::R16(rec + 2), ammo - ch, int16_t(kernel::R16(ammo + 2)),
+                 int16_t(kernel::R16(ammo)), int16_t(kernel::R16(ammo + 0xA)), int16_t(kernel::R16(ammo + 8)));
+        }
+    }
     // breakdown-recomp patch (j: "a cheat where you have all weapons/items"): F1 > Cheats > All key items. The pause
     // menu's INVENTORY page knows seven key items, the list at 0x218AF8 it draws them from (Visitor Keycard 0x2A7,
     // Staff Keycard 0x86, T4 Staff Keycard, Master Keycard, Emergency Handle and two more); they go into the hero's key
@@ -198,7 +212,21 @@ X86_FUNC(sub_0005B190) {
         int added = 0;
         for (int id : {0x2A7, 0x86, 0x229, 0x1A9, 0x1D4, 0x252, 0x149})
             if (!has(0x5550, id)) kernel::CallGuest(ctx, 0x51E30, {ch + 0x5550, uint32_t(id), kernel::R32(ch + 0x168)}), added++;
-        if (!has(0x5634, 0x5E)) kernel::CallGuest(ctx, 0x51E30, {ch + 0x5634, 0x5Eu, kernel::R32(ch + 0x168)}), added++;
+        // every weapon at its own slot through the scripts' give-weapon route 0x520F0(inventory, slot, id,
+        // player+0x168) (native 0x9B5F0), which sets the slot's magazine and reserve sizes (handgun 12 and 48,
+        // sub-machine gun 30 and 120, rocket launcher 10 and 10, anti-T'lan laser 10); a weapon given here starts full
+        static const int kWeapons[][2] = {{1, 0x68}, {2, 0x5E}, {4, 0x191}, {6, 0x1BD}};
+        for (auto& w : kWeapons) {
+            uint32_t rec = ch + 0x5650 + 0x14 * uint32_t(w[0]);
+            if (int16_t(kernel::R16(rec)) == w[1] && int16_t(kernel::R16(rec + 2)) > 0) continue;
+            kernel::CallGuest(ctx, 0x520F0, {ch + 0x5550, uint32_t(w[0]), uint32_t(w[1]), kernel::R32(ch + 0x168)});
+            uint32_t ammo = kernel::R32(rec + 0x10);
+            if (ammo >= ch && ammo < ch + 0x8000) {
+                if (int16_t(kernel::R16(ammo)) > 0) kernel::W16(ammo + 2, kernel::R16(ammo));
+                if (int16_t(kernel::R16(ammo + 8)) > 0) kernel::W16(ammo + 0xA, kernel::R16(ammo + 8));
+            }
+            added++;
+        }
         if (added) LOGR("breakdown: all key items: %d added (key items %d, weapons %d)", added,
                         int(int16_t(kernel::R16(ch + 0x5550))), int(int16_t(kernel::R16(ch + 0x5634))));
     }
