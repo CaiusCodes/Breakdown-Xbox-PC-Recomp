@@ -40,7 +40,8 @@ void Load() {
     if (Testing()) {
         // breakdown-recomp patch: a test run keeps the defaults (test_mode.cpp), but for the picture options its file
         // sets, to compare them
-        for (const char* key : {"render_scale", "anisotropic_filtering", "anti_aliasing", "sharpening", "texture_detail"}) {
+        for (const char* key : {"render_scale", "anisotropic_filtering", "anti_aliasing", "sharpening", "texture_detail",
+                                "aspect_ratio"}) {
             std::string v = TestOption(key);
             if (v.empty()) continue;
             if (std::string(key) == "render_scale") t.insert(key, std::strtod(v.c_str(), nullptr));  // 1.5 too

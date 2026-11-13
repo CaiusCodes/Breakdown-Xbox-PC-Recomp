@@ -179,6 +179,11 @@ void ApplyNow() {
         GetMonitorInfoW(mon, &mi);
         DWORD style = (WS_OVERLAPPEDWINDOW & ~WS_MAXIMIZEBOX) | (IsWindowVisible(g_hwnd) ? WS_VISIBLE : 0);
         RECT r{0, 0, 480, 360};
+        // breakdown-recomp patch: "window WxH" for pictures of the whole window (TestScreenDue)
+        if (std::string ws = TestOption("window"); !ws.empty()) {
+            long tw = 0, th = 0;
+            if (sscanf(ws.c_str(), "%ldx%ld", &tw, &th) == 2 && tw >= 160 && th >= 120) r = RECT{0, 0, tw, th};
+        }
         AdjustWindowRectEx(&r, style, FALSE, WS_EX_NOACTIVATE | WS_EX_APPWINDOW);
         int w = r.right - r.left, h = r.bottom - r.top;
         SetWindowLongPtrW(g_hwnd, GWL_STYLE, style);

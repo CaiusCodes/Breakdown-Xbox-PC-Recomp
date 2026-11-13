@@ -50,6 +50,7 @@ struct Settings {
 inline constexpr float kMaxRenderScale = 4;
 // breakdown-recomp patch: the PC settings menu (overlay.cpp) is open: the title gets no pad input
 bool MenuOpen();
+void OpenMenuPage(int page);  // breakdown-recomp patch: a test run's "menu" option: open on that page, -1 closes
 // breakdown-recomp patch: the settings menu's pages; GameInfo::menu adds its rows to each
 enum class MenuTab { Display, Graphics, Game, Controls };
 // the menu's rows, for GameInfo::menu: each page is a table of a name and its control. Row starts a row and leaves the
@@ -168,6 +169,8 @@ void TestEnd(const char* ended);          // writes the result, once
 uint64_t TestFrames();                    // frames presented so far
 void TestFrame(uint64_t frame);           // render thread, each present: closes the window at the quit frame
 bool TestShotDue(uint64_t frame, std::filesystem::path& file);  // a picture of this frame, into file
+// breakdown-recomp patch: "screen F[,F...]": a picture of the whole window at frame F, the F1 menu included
+bool TestScreenDue(uint64_t frame, std::filesystem::path& file);
 void TestPad(int port, input::Pad& pad);  // the file's presses on pad 1, nothing on the others
 void SaveTestPicture(std::filesystem::path file, std::vector<uint8_t> bgra, uint32_t w, uint32_t h);
 

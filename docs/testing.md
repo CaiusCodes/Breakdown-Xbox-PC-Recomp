@@ -75,7 +75,10 @@ Options the runtime reads:
 | `gpu low-power` | The integrated graphics. |
 | `stuck S` | Give up when no frame came for S seconds (default 60; 240 more before the first frame). |
 | `capture F` | The F3 frame capture of frame F (every draw with its targets, textures, shaders and constants), into the folder `XBE_CAPTURE_DIR` names; it must be set for the run. |
-| `render_scale`, `anisotropic_filtering`, `anti_aliasing`, `sharpening`, `texture_detail` | The picture options, as `settings.toml` names them, to compare them (`--test-set sharpening=12`); every other setting stays at its default. |
+| `render_scale`, `anisotropic_filtering`, `anti_aliasing`, `sharpening`, `texture_detail`, `aspect_ratio` | The picture options, as `settings.toml` names them, to compare them (`--test-set sharpening=12`); every other setting stays at its default. `aspect_ratio 2` (16:9) suits a 16:9 `window`; `1` takes the shape of the display, not the window. |
+| `window WxH` | The window's inside size (default 480x360), still in the corner and behind other windows. |
+| `screen F[,F...]` | A picture of the whole window at those frames (`pictures\screen_NNNNNN.png`): what the player sees, F1 menu included, at the window's size. |
+| `menu F:P[,F:P...]` | Opens the F1 menu on page P (0 Display, 1 Graphics, 2 Game, 3 Controls) at frame F; P -1 closes it. With `screen`, for pictures of the menu (the README's were taken so). |
 
 Options Breakdown reads (`src/common/game_info.cpp`):
 

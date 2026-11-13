@@ -4117,6 +4117,13 @@ void D3D12Backend::DrawFrame(Target* t, uint32_t bi, std::filesystem::path shot)
     bound_rt_ = bound_ds_ = nullptr;
     if (frame) BlitFrame(frame, frame_fmt, frame->GetDesc().Height);
     RenderUi();
+    // breakdown-recomp patch: a test run's picture of the whole window, the F1 menu included (app/test_mode.cpp)
+    if (std::filesystem::path screen; app::Testing() && app::TestScreenDue(presents_ + 1, screen)) {
+        Transition(bb_[bi].Get(), bs, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        std::vector<uint8_t> px;
+        if (ReadBack(bb_[bi].Get(), uint32_t(bb_w_), uint32_t(bb_h_), px))
+            app::SaveTestPicture(std::move(screen), std::move(px), uint32_t(bb_w_), uint32_t(bb_h_));
+    }
     Transition(bb_[bi].Get(), bs, D3D12_RESOURCE_STATE_PRESENT);
 }
 

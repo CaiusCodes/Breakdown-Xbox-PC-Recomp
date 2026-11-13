@@ -11,6 +11,9 @@
 //   out folder         where it all goes (default tests\<file name>-<date>-<time> beside the logs)
 //   gpu low-power      the integrated graphics, when the PC has them (default: the fast one, as the game uses)
 //   stuck S            give up when no frame came for S seconds (default 60)
+//   screen F[,F...]    a picture of the whole window at those frames (screen_NNNNNN.png): the F1 menu included
+//   menu F:P[,F:P...]  opens the F1 menu on page P (0 Display .. 3 Controls) at frame F; P -1 closes it
+//   window WxH         the window's inside size (default 480x360), still in the corner and never activated
 // Other options are the game's (TestOption). "--test-set key=value" on the command line sets an option over the file.
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -301,12 +304,52 @@ void TestFrame(uint64_t frame) {
         return v;
     }();
     if (std::find(bug_at.begin(), bug_at.end(), frame) != bug_at.end()) MarkBug();
+    // breakdown-recomp patch: "menu F:P[,F:P...]" opens the F1 menu on page P at frame F (P -1 closes it)
+    static const std::vector<std::pair<uint64_t, int>> menu_at = [] {
+        std::vector<std::pair<uint64_t, int>> v;
+        std::string s = TestOption("menu");
+        for (const char* p = s.c_str(); *p;) {
+            char* end = nullptr;
+            uint64_t f = std::strtoull(p, &end, 10);
+            if (end == p) break;
+            int page = 0;
+            if (*end == ':') page = int(std::strtol(end + 1, &end, 10));
+            v.emplace_back(f, page);
+            p = *end ? end + 1 : end;
+        }
+        return v;
+    }();
+    for (auto& [f, page] : menu_at)
+        if (f == frame) OpenMenuPage(page);
     static bool closing = false;
     if (!closing && frame >= Run().quit) {
         closing = true;
         WriteResult("finished");
         PostMessageW(static_cast<HWND>(Window()), WM_CLOSE, 0, 0);
     }
+}
+
+namespace {
+std::vector<uint64_t> Frames(const std::string& s) {
+    std::vector<uint64_t> v;
+    for (const char* p = s.c_str(); *p;) {
+        char* end = nullptr;
+        uint64_t f = std::strtoull(p, &end, 10);
+        if (end == p) break;
+        if (f) v.push_back(f);
+        p = *end ? end + 1 : end;
+    }
+    return v;
+}
+}  // namespace
+
+bool TestScreenDue(uint64_t frame, std::filesystem::path& file) {
+    static const std::vector<uint64_t> at = Frames(TestOption("screen"));
+    if (std::find(at.begin(), at.end(), frame) == at.end()) return false;
+    wchar_t name[32];
+    swprintf(name, 32, L"screen_%06llu.png", (unsigned long long)frame);
+    file = Run().out / L"pictures" / name;
+    return true;
 }
 
 bool TestShotDue(uint64_t frame, std::filesystem::path& file) {

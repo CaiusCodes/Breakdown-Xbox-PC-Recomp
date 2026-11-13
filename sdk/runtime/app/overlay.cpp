@@ -37,6 +37,7 @@ namespace app {
 namespace {
 
 std::atomic<bool> g_menu{false};
+std::atomic<int> g_open_page{-1};  // breakdown-recomp patch: OpenMenuPage's page, taken by the next Menu()
 bool g_menu_drawn = false;  // the menu window was up last frame (render thread)
 
 struct Resolution {
@@ -647,6 +648,7 @@ void Menu() {
     g_menu_drawn = true;
     static bool popup_before = false;  // B that closed a list this frame must not close the menu too
     static int tab = 0, want_tab = -1;  // the page shown, kept while the menu is closed
+    if (int p = g_open_page.exchange(-1); p >= 0) want_tab = p;
     bool open = true;
     g_hint.clear();
     g_rows_id = 0;
@@ -844,6 +846,11 @@ void Heading(const char* text) {
 }
 
 bool MenuOpen() { return g_menu.load(std::memory_order_relaxed); }
+void OpenMenuPage(int page) {
+    if (page >= 0) g_open_page = page;
+    g_menu = page >= 0;
+    LOGR("settings menu %s by the test run", page >= 0 ? "opened" : "closed");
+}
 void ToggleMenu() {
     g_menu = !g_menu;
     LOGR("settings menu %s", g_menu ? "opened" : "closed");
