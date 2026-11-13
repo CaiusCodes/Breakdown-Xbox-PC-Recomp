@@ -21,6 +21,7 @@
 // Walking, pitch is set exactly instead (DirectPitch below): the mouse still writes the smallest stick value so the
 // scripts decide whether the view may move that way, and the view controller's step is replaced by the angle asked.
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstdint>
@@ -725,6 +726,35 @@ X86_FUNC(sub_0005C610) {
     if (cam != dp.cam || kernel::R16(cam + 0xC) != 0) return;
 
     dp.seen = dp.frames;
+    // breakdown-recomp patch: test aid "teleport F:x,y,z,turn[;F:...]": at test frame F the hero is put at that spot
+    // facing that way (a bug mark's position and facing, as the mark prints them), for places a test cannot start in
+    // (the opening, whose start is its scripted wake-up; its tutorial holds the view in mode 3 until the hero first
+    // walks, so a test presses LS before the frame)
+#ifdef _WIN32
+    if (app::Testing()) {
+        static std::vector<std::array<float, 5>> jumps = [] {
+            std::vector<std::array<float, 5>> v;
+            std::string t = app::TestOption("teleport");
+            for (size_t at = 0; at < t.size();) {
+                size_t end = t.find(';', at);
+                std::array<float, 5> j{};
+                if (std::sscanf(t.substr(at, end - at).c_str(), "%f:%f,%f,%f,%f", &j[0], &j[1], &j[2], &j[3], &j[4]) == 5) v.push_back(j);
+                at = end == std::string::npos ? t.size() : end + 1;
+            }
+            return v;
+        }();
+        for (auto& j : jumps) {
+            if (j[0] < 0 || uint64_t(j[0]) > app::TestFrames()) continue;
+            uint32_t pl = cam - 0x3A0;
+            auto w = [](uint32_t a, float x) { uint32_t u; std::memcpy(&u, &x, 4); kernel::W32(a, u); };
+            w(pl, j[1]), w(pl + 4, j[2]), w(pl + 8, j[3]);
+            float th = j[4] / 57.29578f;
+            w(pl + 0x14, std::sin(th / 2)), w(pl + 0x1C, std::cos(th / 2));
+            LOGR("test: teleport at frame %llu to %.1f, %.1f, %.1f turned %.1f", (unsigned long long)app::TestFrames(), j[1], j[2], j[3], j[4]);
+            j[0] = -1;
+        }
+    }
+#endif
     // Direct yaw. The player's facing is a quaternion about the vertical axis at player + 0x10 (x y z w, only y and
     // w set), which 0x60D50 turns into the player's matrix; the view follows it. Found by write-watching that matrix
     // (test option "watch") and turning the quaternion by hand: the view turned at once and stayed. The mouse's yaw is
