@@ -20,6 +20,7 @@
 #include "core/log.h"
 #include "gpu/widescreen.h"
 #include "kernel/kernel.h"
+#include "kernel/memory.h"
 #include "xdk/hle.h"
 
 namespace breakdown {
@@ -77,6 +78,44 @@ X86_EXTERN_FUNC(__imp__sub_0018D730);
 X86_FUNC(sub_0018D730) {
     breakdown::Widen();
     __imp__sub_0018D730(ctx, base);
+}
+
+// breakdown-recomp patch (j, 2026-11-13/16: in 16:9 the sides stay black until they come into the 4:3 middle). The
+// camera objects keep projections of their own (0x187C20, 0x187C70: off centre and field of view) and build their
+// culling frustum from them with 0x18B080 (thiscall, the matrix as its argument: inverted, the clip cube's corners
+// taken through it), which the rooms and the objects in them are tested against. That projection is the game's 4:3
+// one, so a room seen only at the wide sides was culled: j's captures 232705 (a corridor through a doorway at the
+// right edge, black) and 232707 (the same corridor in the middle, drawn: 11 more textures). The frustum is built
+// from a copy of the matrix widened as Widen does. A matrix already widened only culls a little less.
+X86_EXTERN_FUNC(__imp__sub_0018B080);
+X86_FUNC(sub_0018B080) {
+    float k = app::WideView();
+    uint32_t arg = ctx.esp + 4, m = kernel::R32(arg);
+    static uint32_t copy = 0;
+    if (k > 1.001f && m && mem::IsCommitted(m) && mem::IsCommitted(m + 63) &&
+        std::bit_cast<float>(kernel::R32(m + 11 * 4)) != 0) {  // perspective only (row major _24)
+        if (!copy) copy = mem::AllocSystem(64);
+        for (uint32_t i = 0; i < 16; i++) {
+            float v = std::bit_cast<float>(kernel::R32(m + i * 4));
+            if (i % 4 == 0) v /= k;  // the clip x column, as Widen
+            kernel::W32(copy + i * 4, std::bit_cast<uint32_t>(v));
+        }
+        static uint32_t seen[8];  // each caller once
+        uint32_t caller = kernel::R32(ctx.esp);
+        for (uint32_t& c : seen) {
+            if (c == caller) break;
+            if (!c) {
+                c = caller;
+                LOGR("breakdown: camera frustum widened by %.3f (from %08X)", k, caller);
+                break;
+            }
+        }
+        kernel::W32(arg, copy);
+        __imp__sub_0018B080(ctx, base);
+        kernel::W32(arg, m);
+        return;
+    }
+    __imp__sub_0018B080(ctx, base);
 }
 
 // HUD at the screen edges. In true widescreen the renderer squeezes every flat draw back into the 4:3 frame in the
