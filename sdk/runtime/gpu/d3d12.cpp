@@ -3508,6 +3508,14 @@ void D3D12Backend::Draw(const State& s, uint32_t prim, uint32_t start, uint32_t 
     PsoKey k;
     BuildPipelineKey(s, a, sh.vh, sh.ph, k);
     k.sprite = sh.sprite;
+    // breakdown-recomp patch: the glow switch (F1 > Display > Glow, gpu::wide::g_glow). Breakdown's glow ends in one
+    // additive (ONE, ONE) full screen quad that adds its 256x128 glow target to the 640x480 frame; with the glow off
+    // that draw is left out, everything before it only fills targets nothing else reads
+    if (!gpu::wide::g_glow && k.blend && k.src == 1 && k.dst == 1 && !k.zen && count == 4 && stages.rt[0] && bound_rt_ &&
+        bound_rt_->gw >= 640) {
+        TextureDesc gd;
+        if (s.textures[0] && Describe(s.textures[0], gd) && gd.width == 256 && gd.height == 128) return;
+    }
     ID3D12PipelineState* pso = EnsurePipeline(k, sh.vs_code, sh.ps_code);
     if (!pso) return;
     if (ext_) binds_ = {};  // the extension may set anything

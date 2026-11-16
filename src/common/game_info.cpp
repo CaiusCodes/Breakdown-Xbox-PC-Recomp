@@ -5,6 +5,7 @@
 #include "breakdown_version.h"  // CMake writes it (src/common/version.h.in)
 #include "core/game_import.h"
 #include "core/input.h"
+#include "gpu/widescreen.h"
 
 namespace breakdown {
 void KeyboardPad(int port, input::Pad& pad);
@@ -45,6 +46,7 @@ void TestInit() {
     breakdown::g_completion_100 = app::TestOption("completion_100") == "1";
     breakdown::g_start_area = app::TestOption("area");
     breakdown::g_start_spot = app::TestOption("spot");
+    gpu::wide::g_glow = app::TestOption("glow") != "0";
     std::string rate = app::TestOption("frame_rate");
     breakdown::g_frame_rate = rate.size() == 1 && rate[0] >= '0' && rate[0] <= '3' ? uint32_t(rate[0] - '0') : 0;
 #endif
@@ -97,7 +99,8 @@ const app::GameInfo app::kGame = {
                 {"mouse_look", &breakdown::g_mouse_look, nullptr},
                 {"mouse_sensitivity", nullptr, &breakdown::g_mouse_sensitivity},  // percent, 100 = 0.04 degrees a count
                 {"mouse_invert_y", &breakdown::g_mouse_invert_y, nullptr},
-                {"hud_edges", &breakdown::g_hud_edges, nullptr},  // widescreen HUD at the edges (src/game/widescreen.cpp)
+                {"hud_edges", &breakdown::g_hud_edges, nullptr},
+                {"glow", &gpu::wide::g_glow, nullptr},  // the glow pass (gpu/widescreen.h; F1 > Display > Glow)  // widescreen HUD at the edges (src/game/widescreen.cpp)
                 {"completion_100", &breakdown::g_completion_100, nullptr},  // Extras all open (src/game/unlocks.cpp)
                 {"skip_intro", &breakdown::g_skip_intro, nullptr},  // start at the title (src/game/intro_skip.cpp)
                 {"infinite_health", &breakdown::g_infinite_health, nullptr},  // cheat (src/game/cheats.cpp)

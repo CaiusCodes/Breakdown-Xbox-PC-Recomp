@@ -8,6 +8,7 @@
 
 #include "app/app.h"
 #include "core/log.h"
+#include "gpu/widescreen.h"
 #ifdef _WIN32
 #include <imgui.h>
 #endif
@@ -69,6 +70,11 @@ void GameMenu(app::MenuTab tab) {
             g_hud_edges = hud == 0;
             app::Save();
         }
+        // breakdown-recomp patch (j, 2026-11-16: does the game blur?): the game's glow, which softens bright edges
+        if (Check("Glow", gpu::wide::g_glow,
+                  "The game's glow: bright lights and edges bleed softly into what is around them, as on the Xbox. "
+                  "Off for a sharper picture."))
+            app::Save();
         const char* rates[] = {"30 fps (original)", "60 fps", "120 fps", "144 fps"};
         if (Combo("Frame rate", g_frame_rate, rates, 4,
                   "The game runs at its normal speed at any of these, only smoother. 120 and 144 need a display that "
