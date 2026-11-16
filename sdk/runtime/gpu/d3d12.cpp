@@ -470,6 +470,7 @@ struct Tex {
     const Tex* swap = nullptr;  // the texture pack's image drawn in its place
     uint64_t pack_key = 0;      // its pack image is still loading
     uint32_t pack_gen = 0;      // texturedumper::Generation the key was taken at, 0 after new bytes
+    uint64_t bytes_key = 0;     // breakdown-recomp patch: texturedumper::Key of its bytes (LatchPackKey)
 };
 
 struct PsoKey {
@@ -532,6 +533,7 @@ struct DrawTextures {
     bool rt[4] = {};            // stage samples a render target
     float k[4] = {1, 1, 1, 1};  // Extension::Sample's k
     float wide[4] = {};         // host texels per console texel of a target read into a smaller one, 0 otherwise
+    bool no_wrap[4] = {};       // breakdown-recomp patch: a projected light's spot: WRAP read as CLAMP (StageSampler)
 };
 
 // what the last draw set on the command list, so the next one sets only what differs; anything else that sets them
@@ -2152,9 +2154,23 @@ ID3D12Resource* D3D12Backend::BindGuestTexture(const State& s, int stage, const 
             tx.sig = sig;
             UploadTexture(tx, d, fi, p, colours, same);
             tx.pack_gen = 0;
+            // breakdown-recomp patch: only the shape the red light's spot has (below) is named
+            tx.bytes_key = d.format == 0x0B && d.width == 128 && d.height == 128 ? texturedumper::BytesKey(d, p) : 0;
         }
     }
     if (tx.pack_gen != texturedumper::Generation()) LatchPackKey(tx, d, fi, colours);
+    // breakdown-recomp patch: Breakdown's red emergency light (the red room, bettou) projects this 128x128 P8 spot. Its
+    // passes set no texture addressing and inherit the draw before them; with WRAP, where a beam is nearly edge-on to
+    // the window glass, the spot tiled into rows of red dots (j's 2026-11-13/16 marks: dots in the frames whose passes
+    // inherited WRAP, smooth red where they inherited CLAMP). A spot is never meant to repeat.
+    constexpr uint64_t kRedLightSpot = 0x090b183aa940f91dull;  // texturedumper::BytesKey
+    stages.no_wrap[stage] = tx.bytes_key == kRedLightSpot;
+    static int spot_logs = 0;
+    if (stages.no_wrap[stage] && spot_logs < 2) LOGR("d3d12: red light spot %08X read without wrap (%d)", d.data, ++spot_logs);
+    static const bool key_log = std::getenv("XBE_TEXKEY_LOG") != nullptr;
+    static int key_logs = 0;
+    if (key_log && d.width == 128 && d.height == 128 && d.format == 0x0B && key_logs++ < 64)
+        LOGR("d3d12: P8 128x128 %08X key %016llx", d.data, (unsigned long long)tx.bytes_key);
     if (tx.pack_key) LatchPackImage(tx);
     const Tex& drawn = tx.swap ? *tx.swap : tx;
     FillTextureView(drawn, d, stages.sv[stage]);
@@ -2527,6 +2543,10 @@ D3D12_SAMPLER_DESC StageSampler(const State& s, int i, const DrawTextures& stage
     sd.AddressU = Address(clamp && t[kTssAddressU] == kTaddressWrap ? kTaddressClamp : t[kTssAddressU]);
     sd.AddressV = Address(clamp && t[kTssAddressV] == kTaddressWrap ? kTaddressClamp : t[kTssAddressV]);
     sd.AddressW = Address(t[kTssAddressW]);
+    if (stages.no_wrap[i]) {  // a projected light's spot (BindGuestTexture)
+        if (sd.AddressU == D3D12_TEXTURE_ADDRESS_MODE_WRAP) sd.AddressU = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+        if (sd.AddressV == D3D12_TEXTURE_ADDRESS_MODE_WRAP) sd.AddressV = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+    }
     // breakdown-recomp patch: D3DTADDRESS_CLAMP (3) is the NV2A's clamp to edge (xemu maps it to GL_CLAMP_TO_EDGE;
     // only 5 is OpenGL's old GL_CLAMP). It took the border where a draw's coordinates passed 0..1 (e72e51b, for the
     // corridor windows of j's capture 201330), and then the red room's railings vanished in every frame where their

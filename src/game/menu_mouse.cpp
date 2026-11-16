@@ -24,6 +24,7 @@
 #include <iterator>
 #include <mutex>
 #include <string>
+#include <utility>
 
 #include "core/input.h"
 #include "core/log.h"
@@ -70,6 +71,9 @@ struct Screen {
     int16_t x0, x1;      // the rows' extent
     uint8_t values;      // bit per row
     int16_t value_x0, value_mid;
+    // breakdown-recomp patch: items side by side (the front end's LOAD GAME slots): y holds their centres across, half
+    // their half width, x0 and x1 the band they share down; LEFT and RIGHT step between them
+    bool across = false;
 };
 
 constexpr Screen kMain{"main menu", 4, {179, 216, 253, 290}, 18, 0, 600, 0, 0, 0};
@@ -100,6 +104,10 @@ constexpr Screen kGameOver{"game over", 2, {328, 355}, 13, 66, 574, 0, 0, 0};
 // the INVENTORY list: seven rows 28 apart (Windows pictures with every item given, 2026-11-13)
 constexpr Screen kPauseInventory{"pause inventory", 7, {196, 224, 252, 280, 308, 336, 364}, 14, 86, 402, 0, 0, 0};
 constexpr Screen kPauseSkills{"pause skills", 0, {}, 0, 0, 0, 0, 0, 0};
+// breakdown-recomp patch (j: no mouse on LOAD GAME, 2026-11-16): the front end's save slots, four side by side 120
+// apart from x 136 (y 137 to 212), and its "Load BREAKDOWN data?" YES and NO (Windows pictures, 2026-11-14)
+constexpr Screen kLoadSlots{"load game", 4, {136, 256, 376, 496}, 56, 132, 216, 0, 0, 0, true};
+constexpr Screen kLoadConfirm{"load confirm", 2, {251, 289}, 18, 360, 490, 0, 0, 0};
 
 // a spot that is a button of its own when clicked (an arrow, a tab): the game's 640x480, the bits it sends
 struct Zone {
@@ -109,6 +117,8 @@ struct Zone {
 // INVENTORY & SKILLS: the arrows either side of the tabs, and the tab not showing
 constexpr Zone kInventoryZones[] = {{56, 138, 86, 160, kLeft}, {554, 138, 584, 160, kRight}, {322, 138, 554, 160, kRight}};
 constexpr Zone kSkillsZones[] = {{56, 138, 86, 160, kLeft}, {554, 138, 584, 160, kRight}, {86, 138, 318, 160, kLeft}};
+// LOAD GAME: the arrows either side of the slots
+constexpr Zone kLoadZones[] = {{556, 166, 590, 196, kRight}, {50, 166, 84, 196, kLeft}};
 // SAVE GAME: the list's scroll arrows
 constexpr Zone kSaveZones[] = {{64, 150, 86, 176, kUp}, {64, 368, 86, 394, kDown}};
 
@@ -140,6 +150,7 @@ struct Drive {
 Drive g_drive;
 
 int RowAt(const Screen& s, float x, float y) {
+    if (s.across) std::swap(x, y);
     if (x < s.x0 || x > s.x1) return -1;
     for (int r = 0; r < s.rows; r++)
         if (y >= s.y[r] - s.half && y < s.y[r] + s.half) return r;
@@ -232,7 +243,7 @@ void Steer(const Screen& s, int cur, const InputBlock& in, const Zone* zones = n
             else add_repeat |= d.click;
             d.click = 0;
         } else {
-            uint32_t dir = d.target > cur ? kDown : kUp;
+            uint32_t dir = d.target > cur ? (s.across ? kRight : kDown) : (s.across ? kLeft : kUp);
             if (d.dir && dir != d.dir) {
                 // went past it: the game skips that item (greyed out); it is left alone from now on
                 // the highlight goes back to where it was, so it never rests on an item the pointer is not on
@@ -474,6 +485,27 @@ X86_FUNC(sub_00126C80) {
     if (slot > top + kPauseSave.rows - 1) top = slot - (kPauseSave.rows - 1);
     Steer(kPauseSave, slot - top, kPause, kSaveZones, std::size(kSaveZones));
     __imp__sub_00126C80(ctx, base);
+}
+// breakdown-recomp patch: LOAD GAME (j, 2026-11-16). The slot list's idle function 0x11AC30 keeps the slot in 0x3EA596
+// (0..9; LEFT and RIGHT step it from the repeat word, A or START loads, B goes back) and shows four slots, scrolling
+// only to keep the slot in view, so the first one showing is followed here from the slot it starts on, as for SAVE GAME.
+// Its "Load BREAKDOWN data?" question 0x1196C0: (object), bit 1 of +0x94 set while NO is highlighted (UP clears it, DOWN
+// sets it).
+X86_EXTERN_FUNC(__imp__sub_0011AC30);
+X86_FUNC(sub_0011AC30) {
+    static int first = 0;
+    int slot = int(int8_t(Byte(0x3EA596)));
+    if (g_drive.screen != &kLoadSlots) first = 0;
+    if (slot < first) first = slot;
+    if (slot > first + kLoadSlots.rows - 1) first = slot - (kLoadSlots.rows - 1);
+    Steer(kLoadSlots, slot - first, kFrontEnd, kLoadZones, std::size(kLoadZones));
+    __imp__sub_0011AC30(ctx, base);
+}
+X86_EXTERN_FUNC(__imp__sub_001196C0);
+X86_FUNC(sub_001196C0) {
+    uint32_t obj = kernel::R32(ctx.esp + 4);
+    Steer(kLoadConfirm, kernel::R32(obj + 0x94) & 2 ? 1 : 0, kFrontEnd);
+    __imp__sub_001196C0(ctx, base);
 }
 X86_EXTERN_FUNC(__imp__sub_001229C0);
 X86_FUNC(sub_001229C0) {

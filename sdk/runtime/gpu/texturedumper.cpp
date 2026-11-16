@@ -565,6 +565,11 @@ bool Replacing() {  // breakdown-recomp patch: the title's own images and patche
     return (g.set.replacing && !g.files.empty()) || g.builtin_count > 0 || g.patch_count > 0;
 }
 
+uint64_t BytesKey(const TextureDesc& d, const uint8_t* guest) {
+    uint32_t shape[] = {d.format, d.width, d.height};
+    return Hash(guest, LevelSize(d, 0), Hash(shape, sizeof(shape)));
+}
+
 uint64_t Key(const TextureDesc& d, const FormatInfo& fi, const uint8_t* guest, const uint32_t* palette) {
     if (!Replacing() && !g.set.dumping) return 0;
     // cube maps, volumes and depth stay the console's; linear ones are movie frames and the game's own copies
