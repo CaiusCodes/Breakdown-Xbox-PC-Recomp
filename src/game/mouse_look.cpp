@@ -829,31 +829,25 @@ X86_FUNC(sub_0005C610) {
     // a ladder flag: it is 0 on a ladder and stays 0x20 after the bar, where holding the mouse back on it left the
     // mouse at stick speed until the next thing touched. Nothing holds the direct yaw back on it any more.
     // breakdown-recomp patch (j, 2026-11-17: on a ladder the pad turns about 90 degrees each way, the mouse all the
-    // way round; "90 degrees each way is great for now"). No field of the hero says ladder (j's snapshots on two
-    // ladders against a hundred on foot), so a ladder is told by what climbing does: standing mode, the hero going up
-    // or down steadily with no sideways movement at all for 8 steps. From then on the facing stays within 90 degrees
-    // of where it was when the climb began, until the hero moves sideways (off at the top or bottom) or the mode
-    // changes. The mouse still turns at its own speed inside that.
+    // way round; "90 degrees each way is great for now"). The hero's word at +0x5198 is 3 on a ladder: every one of
+    // j's snapshots climbing (15, on three ladders, two sessions) against 0 or 2 in a hundred on foot (2 is the bar's,
+    // and like the word at +0x5094 it stays after the bar; 3 is gone once off the ladder: snapshot 213441). While it
+    // is 3 the facing stays within 90 degrees of the facing the climb began with; the mouse still turns at its own
+    // speed inside that.
     {
-        static float lx = 0, ly = 0, lz = 0, anchor = 0;
-        static int climbing = 0;
+        static float anchor = 0;
         static bool on_ladder = false;
         uint32_t pl = cam - 0x3A0;
-        float x = f(pl), y = f(pl + 4), z = f(pl + 8);
-        float side = std::hypot(x - lx, z - lz), up = std::fabs(y - ly);
         float facing = 2 * std::atan2(f(pl + 0x14), f(pl + 0x1C)) * 57.29578f;
-        bool steady = mode == 0 && side < 0.01f && up > 0.05f && up < 4.0f;
-        climbing = steady ? climbing + 1 : (side < 0.01f && up < 0.05f ? climbing : 0);  // a pause on the rungs keeps it
-        if (!on_ladder && climbing >= 8) {
-            on_ladder = true;
+        bool ladder = kernel::R32(pl + 0x5198) == 3;
+        if (ladder && !on_ladder) {
             anchor = facing;
-            LOGR("mouse: on a ladder at %.1f, %.1f, %.1f facing %.1f: turning held within 90 degrees", x, y, z, facing);
-        } else if (on_ladder && (side > 0.5f || mode != 0)) {
-            on_ladder = false;
-            climbing = 0;
+            LOGR("mouse: on a ladder at %.1f, %.1f, %.1f facing %.1f: turning held within 90 degrees", f(pl), f(pl + 4),
+                 f(pl + 8), facing);
+        } else if (!ladder && on_ladder) {
             LOGR("mouse: off the ladder");
         }
-        lx = x, ly = y, lz = z;
+        on_ladder = ladder;
         if (on_ladder && dp.yaw) {
             float now = facing - dp.yaw;  // where the mouse would put it (the facing falls as the mouse goes right)
             float rel = std::remainder(now - anchor, 360.0f);
