@@ -336,7 +336,9 @@ void MenuPointerPad(int port, input::Pad& pad) {
     // breakdown-recomp patch: START is held only while the title still waits for it. Held on for its full 150 ms it
     // reached the main menu that comes up next, which took it as a choice of the item under the pointer (j: clicking
     // past the title opened whatever menu item was hovered)
-    if (port == 0 && NowMs() < g_start_until.load() && NowMs() - g_title_ms.load() > 40) g_start_until = 0;
+    // j, 2026-11-17: at 60 fps 40 ms was two frames of the main menu with START still held, and one click still
+    // went through the title and into the menu; the title's idle runs every frame (16.7 ms at 60), so 20 ms is gone
+    if (port == 0 && NowMs() < g_start_until.load() && NowMs() - g_title_ms.load() > 20) g_start_until = 0;
     if (port == 0 && NowMs() < g_start_until.load()) {
         pad.connected = true;
         pad.buttons |= 0x10;
