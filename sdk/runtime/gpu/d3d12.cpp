@@ -2776,10 +2776,13 @@ void KeyRasterizer(const State& s, const Assembled& a, PsoKey& k) {
 void KeyDepthClip(const State& s, PsoKey& k) {
     uint32_t v = SimpleState(s, kMDepthClipControl);
     k.zclamp = (v >> 4 & 0xF) != 0;
+    static const bool force_clamp = std::getenv("XBE_ZCLAMP") != nullptr;  // harness: depth clamped everywhere
+    if (force_clamp) k.zclamp = 1;
     static uint32_t seen[8], n_seen = 0;  // each value once in the log
     if (std::find(seen, seen + n_seen, v) == seen + n_seen && n_seen < 8) {
         seen[n_seen++] = v;
-        LOGR("d3d12: depth clip control %08X (%s)", v, k.zclamp ? "clamp" : "clip");
+        LOGR("d3d12: depth clip control %08X (%s), clip min %g max %g", v, k.zclamp ? "clamp" : "clip",
+             Bits(SimpleState(s, 0x394)), Bits(SimpleState(s, 0x398)));  // NV097_SET_CLIP_MIN, MAX
     }
 }
 
