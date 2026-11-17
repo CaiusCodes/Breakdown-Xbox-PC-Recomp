@@ -753,25 +753,6 @@ X86_FUNC(sub_0005C610) {
         }
     }
 #endif
-    // breakdown-recomp patch (j, 2026-11-17: after the bar the mouse still could not turn): the bar's leftover action
-    // word (below) is watched here, before the view's own mode check, which returns while hanging (so the bar's mode
-    // was never seen and the word never put back)
-    {
-        static uint16_t on_foot = 0;
-        static uint32_t last_mode = 0;
-        const uint32_t action_at = owner + 0x5094;
-        uint32_t mode = kernel::R32(owner + 0x5FB8);
-        uint16_t action = kernel::R16(action_at);
-        if (mode <= 2 && action != 0x20) on_foot = action;
-        if (mode == 0x0A) last_mode = mode;
-        else if (last_mode == 0x0A && mode <= 2) {
-            last_mode = mode;
-            if (action == 0x20 && on_foot) {
-                kernel::W16(action_at, on_foot);
-                LOGR("mouse: off the bar, action word 0x20 back to %04X", on_foot);
-            }
-        }
-    }
     if (kernel::R16(cam + 0xC) != 0) return;
 
     dp.seen = dp.frames;
@@ -817,53 +798,36 @@ X86_FUNC(sub_0005C610) {
     uint32_t mode = kernel::R32(cam - 0x3A0 + 0x5FB8);
     // breakdown-recomp patch (j, 2026-11-17: "crouch moves the camera down about 20 degrees on its own ... I'd like to
     // just be looking where I was looking standing up"): crouching tilts the view 20 degrees down and standing tilts
-    // it back (a test: looking 0.0, then 20.0 down while crouched, then 0.0). Once the tilt has settled after a change
-    // between standing and crouching, the view is turned back by what it moved, through the mouse's own pitch.
+    // it back. The view's pitch is the 16-bit angle at cam+0x18 (65536 a turn; camdump around a crouch: 0, then 3641 =
+    // 20.0 degrees from the first crouched frame on, back on standing), set at once by the view step: when the step
+    // changes it at a change between standing and crouching, it gets the pitch it had before. (Turned back later
+    // through the mouse's pitch, the view dipped and snapped back: j.)
     {
         static uint32_t last_mode = 0;
-        static float before = 0, last = 0;
-        static int settle = -1, stable = 0;
-        float vy = 0, vp = 0;
-        if (ViewAngles(vy, vp)) {
-            bool change = mode <= 1 && last_mode <= 1 && (mode == 1) != (last_mode == 1);
-            if (change) {
-                before = last, settle = 0, stable = 0;
-            } else if (settle >= 0) {
-                settle++;
-                stable = std::fabs(vp - last) < 0.05f ? stable + 1 : 0;
-                if ((stable >= 4 && settle > 6) || settle > 90) {
-                    float d = before - vp;  // + down
-                    if (g_crouch_keeps_view && std::fabs(d) > 1 && std::fabs(d) < 45)
-                        dp.pending = std::clamp(dp.pending + d, -kMaxPending, kMaxPending);
-                    LOGR("mouse: %s, the view's tilt of %.1f degrees turned back", mode == 1 ? "crouched" : "stood up", -d);
-                    settle = -1;
-                }
-            }
-            last = vp;
+        static uint32_t last_pitch = 0;
+        static int window = 0;  // view steps left after the change in which the tilt may come
+        uint32_t pitch_now = kernel::R32(cam + 0x18);
+        if (mode <= 1 && last_mode <= 1 && (mode == 1) != (last_mode == 1)) window = 4;
+        int jump = std::abs(int(int16_t(pitch_now)) - int(int16_t(last_pitch)));
+        if (window > 0) window--;
+        if (window > 0 && g_crouch_keeps_view && jump > 3000 && jump < 4300) {  // the game's 20 degrees, not the mouse
+            window = 0;
+            // the game holds that angle while crouched (written back, it came again), so the mouse's own pitch turns
+            // the view back by it at once (the same as the mouse moving that far; + down)
+            float d = float(int(int16_t(last_pitch)) - int(int16_t(pitch_now))) * 360.0f / 65536.0f;
+            dp.pending = std::clamp(dp.pending + d, -kMaxPending, kMaxPending);
+            LOGR("mouse: %s, the view's %.1f degree tilt turned back", mode == 1 ? "crouched" : "stood up", -d);
         }
+        last_pitch = pitch_now;
         last_mode = mode;
     }
     // breakdown-recomp patch (j, 2026-11-17: "when I press crouch I can't turn with my mouse"): mode 1 is crouching
-    // (marks 192608 standing, 192611 crouched at the same spot, and 113553); the ladder is told apart by +0x5094 below
+    // (marks 192608 standing, 192611 crouched at the same spot, and 113553)
     // j, 2026-11-17 again: prone (no button: certain low passages) is mode 2 (marks 195517 standing, 195521 prone)
     if (dp.yaw && mode > 2) dp.yaw = 0;
-    // breakdown-recomp patch: the ladder keeps mode 0; j's 2026-11-13 hero snapshots (nine walking or standing, three
-    // on a ladder) differ in the word at +0x5094: 0x12 on foot, 0x20 on the ladder. No mouse turning there either.
-    // j, 2026-11-17: the bar sets that word to 0x20 as well and leaves it there after the drop (walking again with
-    // 0x20, mode 0: snapshots 113708, 113711), so the mouse stopped turning for good. A 0x20 that came with the
-    // bar's mode (0x0A, snapshot 113639) is the bar's leftover and does not block; one that came on foot is the ladder.
-    // Letting that leftover through let the mouse turn on a ladder climbed after a bar (j's marks 195531 and 195534:
-    // round 360 degrees on the ladder): the ladder writes the 0x20 that is already there, and no field of the hero
-    // tells a ladder apart in j's snapshots from two sessions. So when the bar lets go the word gets back the value it
-    // had on foot before the bar (0x12 in every snapshot), and 0x20 means the ladder again.
-    uint16_t action = kernel::R16(cam - 0x3A0 + 0x5094);
-    // j, 2026-11-17: with a controller the right stick turns the head about 90 degrees each way on a ladder and on the
-    // bar; where the mouse's direct yaw is held back, its yaw goes through the stick model instead (MouseLook), the same
-    if (action == 0x20) {  // the ladder (the bar returns before here, and the stick model has it already)
-        if (dp.held + 2 < dp.frames) LOGR("mouse: direct yaw held back (mode %u, action %04X)", mode, action);
-        dp.held = dp.frames;
-    }
-    if (dp.yaw && action == 0x20) dp.yaw = 0;
+    // breakdown-recomp patch (j, 2026-11-17, marks 213350..213404 climbing): the word at +0x5094 (0x12, 0x20 ...) is not
+    // a ladder flag: it is 0 on a ladder and stays 0x20 after the bar, where holding the mouse back on it left the
+    // mouse at stick speed until the next thing touched. Nothing holds the direct yaw back on it any more.
     if (dp.yaw) {
         uint32_t q = cam - 0x3A0 + 0x10;
         float qx = f(q), qy = f(q + 4), qz = f(q + 8), qw = f(q + 12);
