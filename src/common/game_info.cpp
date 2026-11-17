@@ -23,6 +23,7 @@ void MigrateFrameRate();
 extern bool g_mouse_look;
 extern uint32_t g_mouse_sensitivity;
 extern bool g_mouse_invert_y;
+extern bool g_crouch_keeps_view;
 extern bool g_completion_100;
 extern bool g_skip_intro;
 extern bool g_hud_edges;
@@ -112,6 +113,7 @@ const app::GameInfo app::kGame = {
                 {"mouse_look", &breakdown::g_mouse_look, nullptr},
                 {"mouse_sensitivity", nullptr, &breakdown::g_mouse_sensitivity},  // percent, 100 = 0.04 degrees a count
                 {"mouse_invert_y", &breakdown::g_mouse_invert_y, nullptr},
+                {"crouch_keeps_view", &breakdown::g_crouch_keeps_view, nullptr},  // src/game/mouse_look.cpp
                 {"hud_edges", &breakdown::g_hud_edges, nullptr},
                 {"glow", &gpu::wide::g_glow, nullptr},  // the glow pass (gpu/widescreen.h; F1 > Display > Glow)
                 {"detailed_captures", &diag::g_detailed, nullptr},  // F8 saves the frame's draws (core/diag.h; F1 > Game)

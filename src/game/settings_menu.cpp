@@ -30,6 +30,7 @@ extern uint32_t g_language;     // src/game/language.cpp
 extern bool g_mouse_look;       // src/game/mouse_look.cpp
 extern uint32_t g_mouse_sensitivity;
 extern bool g_mouse_invert_y;
+extern bool g_crouch_keeps_view;
 void BindingsMenu();            // src/common/keyboard_pad.cpp
 extern std::string g_start_area;  // src/game/level_select.cpp
 extern std::string g_start_spot;
@@ -163,6 +164,9 @@ void GameMenu(app::MenuTab tab) {
         changed |= app::Slider("##sens", g_mouse_sensitivity, 10, 400, "%d%%");
         app::Hint("How far the view turns for a move of the mouse.");
         changed |= Check("Invert Y", g_mouse_invert_y, "Mouse forward looks down.");
+        changed |= Check("Keep view when crouching", g_crouch_keeps_view,
+                         "Crouching and standing up leave the view where you were looking. Off: the original's 20 "
+                         "degree tilt down while crouched.");
         if (changed) app::Save();
         BindingsMenu();
         break;

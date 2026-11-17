@@ -61,6 +61,7 @@ bool MenuPointerMessage(void* hwnd, uint32_t msg, intptr_t lp);
 bool g_mouse_look = true;
 uint32_t g_mouse_sensitivity = 100;
 bool g_mouse_invert_y = false;
+bool g_crouch_keeps_view = true;  // settings.toml crouch_keeps_view: no 20 degree tilt when crouching (F1 > Controls)
 
 namespace {
 
@@ -787,6 +788,34 @@ X86_FUNC(sub_0005C610) {
     // modes 0 and 1 still let through (mode 1 is not walking: 0x4E350 moves the hero by its own branch there), so only
     // mode 0 takes it now. F8 bug marks log the mode and the action states, for the next place that needs it.
     uint32_t mode = kernel::R32(cam - 0x3A0 + 0x5FB8);
+    // breakdown-recomp patch (j, 2026-11-17: "crouch moves the camera down about 20 degrees on its own ... I'd like to
+    // just be looking where I was looking standing up"): crouching tilts the view 20 degrees down and standing tilts
+    // it back (a test: looking 0.0, then 20.0 down while crouched, then 0.0). Once the tilt has settled after a change
+    // between standing and crouching, the view is turned back by what it moved, through the mouse's own pitch.
+    {
+        static uint32_t last_mode = 0;
+        static float before = 0, last = 0;
+        static int settle = -1, stable = 0;
+        float vy = 0, vp = 0;
+        if (ViewAngles(vy, vp)) {
+            bool change = mode <= 1 && last_mode <= 1 && (mode == 1) != (last_mode == 1);
+            if (change) {
+                before = last, settle = 0, stable = 0;
+            } else if (settle >= 0) {
+                settle++;
+                stable = std::fabs(vp - last) < 0.05f ? stable + 1 : 0;
+                if ((stable >= 4 && settle > 6) || settle > 90) {
+                    float d = before - vp;  // + down
+                    if (g_crouch_keeps_view && std::fabs(d) > 1 && std::fabs(d) < 45)
+                        dp.pending = std::clamp(dp.pending + d, -kMaxPending, kMaxPending);
+                    LOGR("mouse: %s, the view's tilt of %.1f degrees turned back", mode == 1 ? "crouched" : "stood up", -d);
+                    settle = -1;
+                }
+            }
+            last = vp;
+        }
+        last_mode = mode;
+    }
     // breakdown-recomp patch (j, 2026-11-17: "when I press crouch I can't turn with my mouse"): mode 1 is crouching
     // (marks 192608 standing, 192611 crouched at the same spot, and 113553); the ladder is told apart by +0x5094 below
     // j, 2026-11-17 again: prone (no button: certain low passages) is mode 2 (marks 195517 standing, 195521 prone)
