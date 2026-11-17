@@ -10,6 +10,7 @@
 // resolution; the game's own draws place them.
 #include <algorithm>
 #include <atomic>
+#include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -20,6 +21,7 @@
 #include <vector>
 
 #include "core/log.h"
+#include "kernel/kernel.h"
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -29,6 +31,7 @@
 #include <windows.h>
 #include "app/app.h"
 #include "gpu/texturedumper.h"
+#include <imgui.h>
 #endif
 
 namespace breakdown {
@@ -42,6 +45,7 @@ constexpr uint64_t kFrontEndIcons = 0x8e7a4ccba9f7a60bull;
 constexpr uint64_t kPauseIcons = 0xd58f79063ede2223ull;
 
 std::atomic<uint8_t> g_ports{0};  // real controllers seen, a bit per port
+std::atomic<bool> g_keyboard_caps{false};  // keyboard and mouse icons are in use (PromptPad)
 
 #ifdef _WIN32
 
@@ -532,6 +536,7 @@ void PromptPad(int port, bool connected) {
     static const bool test_keys = app::Testing() && app::TestOption("prompt_icons") == "1";
     if (app::Testing() && !test_keys) return;
     int want = g_ports.load() == 0 || test_keys ? 1 : 0;
+    g_keyboard_caps = want == 1;
     std::string a = PromptBinding(0), b = PromptBinding(1);
     // every control an in-play prompt shows: a change of any binding draws the key caps again
     std::string all;
@@ -559,5 +564,186 @@ void PromptPad(int port, bool connected) {
     LOGR("prompts: keyboard and mouse icons (select %s, back %s)", a.c_str(), b.c_str());
 #endif
 }
+
+// breakdown-recomp patch (j, 2026-11-17: "the key cap icons still look very odd ... one even said W when it should
+// have said Shift ... I'd like all the icons to be large and the same size, E before going on the ladder is the
+// perfect size"). The in-play prompts are 2D display groups from romdata/common/d2d.bin, 'TEXT' sprites in 640 x 448
+// frame pixels on two atlases (the pieces, the face buttons): a stick (base 0,19 43x33 and top 0,0 33x19) or a
+// trigger (0,52 22x25 with its outline 23,82 41x29 on the face atlas), and the letter L (13,101) or R (0,101) that
+// tells left from right, the stick's four arrows when it is pushed. One letter stands for three controls, so a key
+// cap on it can only be right for one of them: L is moving, the left trigger (left punch, right click by default) and
+// the left stick's click (guard, Shift); R looking, the right trigger (right punch and firing, left click) and the
+// right stick's click (crouch, C). Each such group is read here as it is drawn (the 2D manager's callback, in
+// widescreen.cpp), its pieces are drawn at no size for that draw, and a key cap the size of a face button (radius
+// 15.5 frame pixels, like the ladder's E) with the bound key is drawn over the picture at the stick's or trigger's
+// place by the overlay (DrawPromptCaps), sharp at any resolution. The arrows stay round a pushed stick.
+namespace {
+
+struct Cap {
+    float cx, cy, r;  // frame pixels (640 x 480, the 2D frame's 448 lines from row 16)
+    float alpha;
+    int control;      // PromptBinding's, or -1 moving and -2 looking
+};
+std::mutex g_caps_lock;
+std::vector<Cap> g_caps;
+int64_t g_caps_ms = 0;
+struct Hidden {
+    uint32_t addr, bits;
+};
+std::vector<Hidden> g_hidden;
+
+int64_t CapsNowMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch())
+        .count();
+}
+
+float F32(uint32_t a) { return std::bit_cast<float>(kernel::R32(a)); }
+
+}  // namespace
+
+// the 2D manager's draw of one display (widescreen.cpp's hook, before the draw): read its prompt groups
+void PromptGroupsBegin(uint32_t display) {
+#ifdef _WIN32
+    if (!g_keyboard_caps.load()) return;
+    std::vector<Cap> caps;
+    uint32_t n = 0;
+    for (uint32_t g = kernel::R32(display + 0x38); g && n < 1024; g = kernel::R32(g + 0x10), n++) {
+        if (!kernel::R32(g + 0x40)) continue;
+        uint32_t base = 0, trigger = 0, outline = 0, top = 0, letter = 0, arrow[4] = {};
+        int side = 0, arrows = 0;
+        float ax = 0, ay = 0;
+        uint32_t end = kernel::R32(g + 0x0C), k = 0;
+        for (uint32_t e = kernel::R32(g + 0x08); e && e < end && k < 256; k++) {
+            uint32_t tag = kernel::R32(e), p = e + 4;
+            if (tag == 0x54455854 && (kernel::R32(p + 0x44) >> 24) == 0x30) {  // 'TEXT' on a 2D atlas
+                float u = F32(p + 0x10), v = F32(p + 0x14), w = F32(p + 0x18), h = F32(p + 0x1C);
+                if (u == 0 && v == 19 && w == 43 && h == 33) base = p;
+                else if (u == 0 && v == 0 && w == 33 && h == 19) top = p;
+                else if (u == 0 && v == 52 && w == 22 && h == 25) trigger = p;
+                else if (u == 23 && v == 82 && w == 41 && h == 29) outline = p;
+                else if (u == 13 && v == 101 && w == 10 && h == 11) letter = p, side = -1;
+                else if (u == 0 && v == 101 && w == 10 && h == 11) letter = p, side = 1;
+                else if ((u == 0 && (v == 62 || v == 72) && w == 23 && h == 10) ||
+                         ((u == 23 || u == 33) && v == 62 && w == 10 && h == 15)) {
+                    if (arrows < 4) arrow[arrows] = p;
+                    arrows++;
+                    ax += F32(p) + w * F32(p + 0x20) / 2;
+                    ay += F32(p + 4) + h * F32(p + 0x24) / 2;
+                }
+            }
+            e += 4 + (tag == 0x54455854 ? 0x50 : tag == 0x47544558 ? 0x80 : tag == 0x42524452 ? 0x30 : 0);
+        }
+        if (!letter || (!base && !trigger)) continue;
+        Cap c{};
+        uint32_t at = base ? base : outline ? outline : trigger;
+        float sx = F32(at + 0x20), sy = F32(at + 0x24);
+        c.cx = F32(at) + F32(at + 0x18) * sx / 2;
+        c.cy = F32(at + 4) + F32(at + 0x1C) * sy / 2 + 16;
+        if (base && arrows) c.cx = ax / float(arrows), c.cy = ay / float(arrows) + 16;
+        c.r = 15.5f * std::max(0.0f, sx);
+        c.alpha = std::clamp(F32(at + 0x3C), 0.0f, 1.0f);
+        c.control = base ? (arrows ? (side < 0 ? -1 : -2) : (side < 0 ? 10 : 11)) : (side < 0 ? 6 : 7);
+        caps.push_back(c);
+        for (uint32_t p : {base, top, trigger, outline, letter})
+            if (p)
+                for (uint32_t a : {p + 0x20, p + 0x24}) {
+                    g_hidden.push_back({a, kernel::R32(a)});
+                    kernel::W32(a, 0);
+                }
+        // the arrows step out a little round the cap, which is wider than the stick's top they hugged
+        for (int i = 0; i < arrows && i < 4; i++) {
+            uint32_t q = arrow[i];
+            float qx = F32(q) + F32(q + 0x18) * F32(q + 0x20) / 2 - c.cx;
+            float qy = F32(q + 4) + F32(q + 0x1C) * F32(q + 0x24) / 2 + 16 - c.cy;
+            float dx = std::abs(qx) > std::abs(qy) ? (qx > 0 ? 6.0f : -6.0f) : 0;
+            float dy = dx == 0 ? (qy > 0 ? 6.0f : -6.0f) : 0;
+            for (auto [a, d] : {std::pair{q, dx}, std::pair{q + 4, dy}}) {
+                g_hidden.push_back({a, kernel::R32(a)});
+                kernel::W32(a, std::bit_cast<uint32_t>(F32(a) + d));
+            }
+        }
+        static int logged = 0;
+        if (logged++ < 12) LOGR("prompts: group %08X drawn as a key cap for control %d", g, c.control);
+    }
+    std::lock_guard lock(g_caps_lock);
+    if (!caps.empty() || CapsNowMs() - g_caps_ms > 100) g_caps = std::move(caps);
+    if (!g_caps.empty()) g_caps_ms = CapsNowMs();
+#else
+    (void)display;
+#endif
+}
+
+// after the draw: the pieces' sizes back
+void PromptGroupsEnd() {
+    while (!g_hidden.empty()) {
+        kernel::W32(g_hidden.back().addr, g_hidden.back().bits);
+        g_hidden.pop_back();
+    }
+}
+
+#ifdef _WIN32
+// GameInfo::ui (build_tag.cpp), inside the ImGui frame: the prompts' key caps over the picture
+void DrawPromptCaps() {
+    std::vector<Cap> caps;
+    {
+        std::lock_guard lock(g_caps_lock);
+        if (CapsNowMs() - g_caps_ms > 100) return;  // no prompt drawn lately (paused, a menu, a cutscene)
+        caps = g_caps;
+    }
+    if (caps.empty() || app::MenuOpen()) return;
+    ImGuiIO& io = ImGui::GetIO();
+    float w = io.DisplaySize.x, h = io.DisplaySize.y, aspect = app::PictureAspect();
+    float pw = aspect > 0 ? std::min(w, h * aspect) : w, ph = aspect > 0 ? pw / aspect : h;
+    float mid = std::min(pw, ph * 4 / 3);  // flat draws sit in the 4:3 middle of a wide picture
+    float left = (w - mid) / 2, top = (h - ph) / 2, sx = mid / 640, sy = ph / 480;
+    ImDrawList* dl = ImGui::GetBackgroundDrawList();
+    ImFont* font = ImGui::GetFont();
+    for (const Cap& c : caps) {
+        if (c.alpha <= 0.01f || c.r <= 0) continue;
+        auto A = [&](int v) { return int(float(v) * c.alpha); };
+        ImVec2 o(left + c.cx * sx, top + c.cy * sy);
+        float r = c.r * sy;
+        dl->AddCircleFilled(o, r, IM_COL32(10, 10, 10, A(255)), 48);
+        float in = r * 0.88f;
+        dl->AddCircleFilled(o, in, IM_COL32(58, 58, 58, A(255)), 48);
+        dl->AddCircleFilled(ImVec2(o.x, o.y - in * 0.18f), in * 0.80f, IM_COL32(92, 92, 92, A(255)), 48);
+        dl->AddCircleFilled(ImVec2(o.x, o.y - in * 0.45f), in * 0.48f, IM_COL32(128, 128, 128, A(170)), 48);
+        dl->AddCircle(o, in, IM_COL32(214, 214, 214, A(255)), 48, std::max(1.0f, r * 0.07f));
+        std::string bound = c.control == -1 ? MoveKeys() : c.control == -2 ? std::string() : PromptBinding(c.control);
+        Glyph g = c.control == -2 ? Glyph{true, 0, {}} : GlyphFor(bound);
+        const ImU32 ink = IM_COL32(250, 250, 250, A(255)), shade = IM_COL32(0, 0, 0, A(200));
+        if (g.mouse) {  // a mouse, the bound button lit (none lit: the mouse itself, for looking)
+            float mw = in * 0.42f, mh = in * 0.62f, rr = mw * 0.9f, th = std::max(1.0f, r * 0.07f);
+            ImVec2 a(o.x - mw, o.y - mh), b(o.x + mw, o.y + mh);
+            float split = o.y - mh * 0.15f;
+            if (g.button == 1) dl->AddRectFilled(a, ImVec2(o.x, split), ink, rr, ImDrawFlags_RoundCornersTopLeft);
+            if (g.button == 2) dl->AddRectFilled(ImVec2(o.x, a.y), ImVec2(b.x, split), ink, rr, ImDrawFlags_RoundCornersTopRight);
+            dl->AddRect(a, b, ink, rr, 0, th);
+            dl->AddLine(ImVec2(a.x, split), ImVec2(b.x, split), ink, th);
+            dl->AddLine(ImVec2(o.x, a.y), ImVec2(o.x, split), ink, th);
+            if (g.button == 3) dl->AddRectFilled(ImVec2(o.x - th * 1.5f, a.y + mh * 0.25f), ImVec2(o.x + th * 1.5f, a.y + mh * 0.65f), ink, th);
+            continue;
+        }
+        std::string text;
+        static const std::pair<const char*, const char*> kNames[] = {
+            {"LShift", "Shift"}, {"RShift", "Shift"}, {"LCtrl", "Ctrl"}, {"RCtrl", "Ctrl"}, {"LAlt", "Alt"},
+            {"RAlt", "Alt"},     {"Escape", "Esc"},   {"Backspace", "Bksp"}, {"CapsLock", "Caps"},
+            {"PageUp", "PgUp"},  {"PageDown", "PgDn"}, {"Delete", "Del"}, {"Insert", "Ins"}, {"Space", "Space"}};
+        text = bound.empty() ? "?" : bound;
+        for (const auto& [from, to] : kNames)
+            if (bound == from) text = to;
+        float size = in * (text.size() == 1 ? 1.15f : 0.62f);
+        ImVec2 ts = font->CalcTextSizeA(size, 1e9f, 0, text.c_str());
+        if (ts.x > in * 1.6f) {
+            size *= in * 1.6f / ts.x;
+            ts = font->CalcTextSizeA(size, 1e9f, 0, text.c_str());
+        }
+        ImVec2 at(o.x - ts.x / 2, o.y - ts.y / 2);
+        float off = std::max(1.0f, size / 14);
+        dl->AddText(font, size, ImVec2(at.x + off, at.y + off), shade, text.c_str());
+        dl->AddText(font, size, at, ink, text.c_str());
+    }
+}
+#endif
 
 }  // namespace breakdown

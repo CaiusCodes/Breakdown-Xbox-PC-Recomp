@@ -133,6 +133,8 @@ namespace breakdown {
 
 // settings.toml: hud_edges; on by default, only acts in true widescreen
 bool g_hud_edges = true;
+void PromptGroupsBegin(uint32_t display);  // src/game/prompt_icons.cpp
+void PromptGroupsEnd();
 
 namespace {
 
@@ -224,11 +226,18 @@ void MoveGroups(uint32_t display) {
 // (task): the 2D manager's draw, every group of the HUD display
 X86_EXTERN_FUNC(__imp__sub_00128FD0);
 X86_FUNC(sub_00128FD0) {
-    if (!breakdown::Active()) return __imp__sub_00128FD0(ctx, base);
+    uint32_t display = kernel::R32(ctx.esp + 4);
+    breakdown::PromptGroupsBegin(display);  // the button prompts' key caps (prompt_icons.cpp)
+    if (!breakdown::Active()) {
+        __imp__sub_00128FD0(ctx, base);
+        breakdown::PromptGroupsEnd();
+        return;
+    }
     size_t mark = breakdown::g_moved.size();
-    breakdown::MoveGroups(kernel::R32(ctx.esp + 4));
+    breakdown::MoveGroups(display);
     __imp__sub_00128FD0(ctx, base);
     breakdown::PutBack(mark);
+    breakdown::PromptGroupsEnd();
 }
 
 // (task): the gauges' own draws of their tick marks

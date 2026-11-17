@@ -37,7 +37,10 @@ void TitleShown() { g_title_seen.store(NowMs(), std::memory_order_relaxed); }
 
 #ifdef _WIN32
 // GameInfo::ui, each frame inside the ImGui frame
+void DrawPromptCaps();  // prompt_icons.cpp
+
 void DrawBuildTag(double) {
+    DrawPromptCaps();
     static bool shown = false;
     bool show = NowMs() - g_title_seen.load(std::memory_order_relaxed) < 250 && !app::MenuOpen() &&
                 app::kGame.version && *app::kGame.version;
