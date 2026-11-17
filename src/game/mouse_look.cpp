@@ -690,6 +690,25 @@ bool MouseMessage(void* hwnd_, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t
 
 }  // namespace breakdown
 
+// breakdown-recomp patch (j, 2026-11-17: "crouch moves the camera down about 20 degrees on its own ... I'd like to
+// just be looking where I was looking standing up"; then "a frame of the snap" while it was turned back afterwards).
+// The tilt is the hero's script: every frame it sets the view's pitch offset with this command (0x99500: degrees, to
+// the view controller's +0x18 through 0x5D520), 0 standing and 20 while crouched (a test: 359 calls of 0 standing,
+// 200 of 20 crouched, nothing else). While crouched, its 20 becomes 0, so the view never tilts.
+namespace breakdown {
+extern bool g_crouch_keeps_view;
+}
+X86_EXTERN_FUNC(__imp__sub_00099500);
+X86_FUNC(sub_00099500) {
+    uint32_t pl = breakdown::g_dp.cam ? breakdown::g_dp.cam - 0x3A0 : 0;
+    float deg = std::bit_cast<float>(kernel::R32(ctx.esp + 4));
+    if (breakdown::g_crouch_keeps_view && pl && kernel::R32(pl + 0x5FB8) == 1 && std::fabs(deg - 20.0f) < 0.01f) {
+        kernel::W32(ctx.esp + 4, 0);
+        static int logged = 0;
+        if (logged++ < 4) LOGR("mouse: crouched, the script's 20 degree view tilt left out");
+    }
+    __imp__sub_00099500(ctx, base);
+}
 // the controller code: stores the right stick in obj (esi) after its cut; the mouse writes after it
 X86_EXTERN_FUNC(__imp__sub_00053CA0);
 X86_FUNC(sub_00053CA0) {
@@ -796,31 +815,6 @@ X86_FUNC(sub_0005C610) {
     // modes 0 and 1 still let through (mode 1 is not walking: 0x4E350 moves the hero by its own branch there), so only
     // mode 0 takes it now. F8 bug marks log the mode and the action states, for the next place that needs it.
     uint32_t mode = kernel::R32(cam - 0x3A0 + 0x5FB8);
-    // breakdown-recomp patch (j, 2026-11-17: "crouch moves the camera down about 20 degrees on its own ... I'd like to
-    // just be looking where I was looking standing up"): crouching tilts the view 20 degrees down and standing tilts
-    // it back. The view's pitch is the 16-bit angle at cam+0x18 (65536 a turn; camdump around a crouch: 0, then 3641 =
-    // 20.0 degrees from the first crouched frame on, back on standing), set at once by the view step: when the step
-    // changes it at a change between standing and crouching, it gets the pitch it had before. (Turned back later
-    // through the mouse's pitch, the view dipped and snapped back: j.)
-    {
-        static uint32_t last_mode = 0;
-        static uint32_t last_pitch = 0;
-        static int window = 0;  // view steps left after the change in which the tilt may come
-        uint32_t pitch_now = kernel::R32(cam + 0x18);
-        if (mode <= 1 && last_mode <= 1 && (mode == 1) != (last_mode == 1)) window = 4;
-        int jump = std::abs(int(int16_t(pitch_now)) - int(int16_t(last_pitch)));
-        if (window > 0) window--;
-        if (window > 0 && g_crouch_keeps_view && jump > 3000 && jump < 4300) {  // the game's 20 degrees, not the mouse
-            window = 0;
-            // the game holds that angle while crouched (written back, it came again), so the mouse's own pitch turns
-            // the view back by it at once (the same as the mouse moving that far; + down)
-            float d = float(int(int16_t(last_pitch)) - int(int16_t(pitch_now))) * 360.0f / 65536.0f;
-            dp.pending = std::clamp(dp.pending + d, -kMaxPending, kMaxPending);
-            LOGR("mouse: %s, the view's %.1f degree tilt turned back", mode == 1 ? "crouched" : "stood up", -d);
-        }
-        last_pitch = pitch_now;
-        last_mode = mode;
-    }
     // breakdown-recomp patch (j, 2026-11-17: "when I press crouch I can't turn with my mouse"): mode 1 is crouching
     // (marks 192608 standing, 192611 crouched at the same spot, and 113553)
     // j, 2026-11-17 again: prone (no button: certain low passages) is mode 2 (marks 195517 standing, 195521 prone)
