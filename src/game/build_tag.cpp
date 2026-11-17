@@ -65,7 +65,11 @@ void DrawBuildTag(double) {
     float width = 0;
     for (const char* c = text.c_str(); *c; c++) width += font->CalcTextSizeA(size, 1e9f, 0, c, c + 1).x + gap;
     width -= gap;
-    float x = std::floor(right - margin - width), y = std::floor(bottom - margin - size);
+    // j, 2026-11-17: in the bottom left corner
+    float left = (w - pw) / 2;
+    (void)right;
+    (void)width;
+    float x = std::floor(left + margin), y = std::floor(bottom - margin - size);
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
     const ImU32 col = IM_COL32(196, 30, 38, 150);  // the F1 menu's red (overlay.cpp), faint
     for (const char* c = text.c_str(); *c; c++) {

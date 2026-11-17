@@ -768,17 +768,29 @@ X86_FUNC(sub_0005C610) {
     uint32_t mode = kernel::R32(cam - 0x3A0 + 0x5FB8);
     // breakdown-recomp patch (j, 2026-11-17: "when I press crouch I can't turn with my mouse"): mode 1 is crouching
     // (marks 192608 standing, 192611 crouched at the same spot, and 113553); the ladder is told apart by +0x5094 below
-    if (dp.yaw && mode != 0 && mode != 1) dp.yaw = 0;
+    // j, 2026-11-17 again: prone (no button: certain low passages) is mode 2 (marks 195517 standing, 195521 prone)
+    if (dp.yaw && mode > 2) dp.yaw = 0;
     // breakdown-recomp patch: the ladder keeps mode 0; j's 2026-11-13 hero snapshots (nine walking or standing, three
     // on a ladder) differ in the word at +0x5094: 0x12 on foot, 0x20 on the ladder. No mouse turning there either.
     // j, 2026-11-17: the bar sets that word to 0x20 as well and leaves it there after the drop (walking again with
     // 0x20, mode 0: snapshots 113708, 113711), so the mouse stopped turning for good. A 0x20 that came with the
     // bar's mode (0x0A, snapshot 113639) is the bar's leftover and does not block; one that came on foot is the ladder.
-    static bool bar_leftover = false;
-    uint16_t action = kernel::R16(cam - 0x3A0 + 0x5094);
-    if (action != 0x20) bar_leftover = false;
-    else if (mode == 0x0A) bar_leftover = true;
-    if (dp.yaw && action == 0x20 && !bar_leftover) dp.yaw = 0;
+    // Letting that leftover through let the mouse turn on a ladder climbed after a bar (j's marks 195531 and 195534:
+    // round 360 degrees on the ladder): the ladder writes the 0x20 that is already there, and no field of the hero
+    // tells a ladder apart in j's snapshots from two sessions. So when the bar lets go the word gets back the value it
+    // had on foot before the bar (0x12 in every snapshot), and 0x20 means the ladder again.
+    static uint16_t on_foot = 0;
+    static uint32_t last_mode = 0;
+    const uint32_t action_at = cam - 0x3A0 + 0x5094;
+    uint16_t action = kernel::R16(action_at);
+    if (mode <= 2 && action != 0x20) on_foot = action;
+    if (last_mode == 0x0A && mode != 0x0A && action == 0x20 && on_foot) {
+        kernel::W16(action_at, on_foot);
+        LOGR("mouse: off the bar, action word 0x20 back to %04X", on_foot);
+        action = on_foot;
+    }
+    last_mode = mode;
+    if (dp.yaw && action == 0x20) dp.yaw = 0;
     if (dp.yaw) {
         uint32_t q = cam - 0x3A0 + 0x10;
         float qx = f(q), qy = f(q + 4), qz = f(q + 8), qw = f(q + 12);
