@@ -212,6 +212,7 @@ struct DirectPitch {
     int dir = 0;           // its sign: + down
     float pending = 0;     // degrees asked and not yet turned
     float yaw = 0;         // direct yaw: degrees asked (mouse right positive), turned at the next step
+    uint32_t held = 0;     // the last frame the direct yaw was held back (a ladder, the bar): the stick model turns
     uint32_t cam = 0;      // the player's view controller (nearest the camera last frame)
     uint32_t best = 0;     // this frame's nearest so far
     float best_d = 0;
@@ -481,7 +482,7 @@ void Apply(uint32_t obj) {
     last_pitch = pitch;
 
     // walking, the yaw is set directly (DirectYaw in the 0x5C610 hook): no cap, no backlog, any speed
-    bool walking = g_dp.frames + 1 - g_dp.seen <= 2;
+    bool walking = g_dp.frames + 1 - g_dp.seen <= 2 && g_dp.frames + 1 - g_dp.held > 2;
     if (walking) {
         g_dp.yaw = std::clamp(g_dp.yaw + float(dx) * k, -720.0f, 720.0f);
         yaw_axis = {};
@@ -723,7 +724,27 @@ X86_FUNC(sub_0005C610) {
         LOGR("camlog %ld cam %08X player %08X mode %d acc %d a14 %d -> %d asked %d dir %d pending %.3f", frame, cam, dp.cam,
              int16_t(kernel::R16(cam + 0xC)), acc, before, int32_t(kernel::R32(cam + 0x14)), dp.asked == dp.frames, dp.dir, dp.pending);
 #endif
-    if (cam != dp.cam || kernel::R16(cam + 0xC) != 0) return;
+    if (cam != dp.cam) return;
+    // breakdown-recomp patch (j, 2026-11-17: after the bar the mouse still could not turn): the bar's leftover action
+    // word (below) is watched here, before the view's own mode check, which returns while hanging (so the bar's mode
+    // was never seen and the word never put back)
+    {
+        static uint16_t on_foot = 0;
+        static uint32_t last_mode = 0;
+        const uint32_t action_at = owner + 0x5094;
+        uint32_t mode = kernel::R32(owner + 0x5FB8);
+        uint16_t action = kernel::R16(action_at);
+        if (mode <= 2 && action != 0x20) on_foot = action;
+        if (mode == 0x0A) last_mode = mode;
+        else if (last_mode == 0x0A && mode <= 2) {
+            last_mode = mode;
+            if (action == 0x20 && on_foot) {
+                kernel::W16(action_at, on_foot);
+                LOGR("mouse: off the bar, action word 0x20 back to %04X", on_foot);
+            }
+        }
+    }
+    if (kernel::R16(cam + 0xC) != 0) return;
 
     dp.seen = dp.frames;
     // breakdown-recomp patch: test aid "teleport F:x,y,z,turn[;F:...]": at test frame F the hero is put at that spot
@@ -779,17 +800,13 @@ X86_FUNC(sub_0005C610) {
     // round 360 degrees on the ladder): the ladder writes the 0x20 that is already there, and no field of the hero
     // tells a ladder apart in j's snapshots from two sessions. So when the bar lets go the word gets back the value it
     // had on foot before the bar (0x12 in every snapshot), and 0x20 means the ladder again.
-    static uint16_t on_foot = 0;
-    static uint32_t last_mode = 0;
-    const uint32_t action_at = cam - 0x3A0 + 0x5094;
-    uint16_t action = kernel::R16(action_at);
-    if (mode <= 2 && action != 0x20) on_foot = action;
-    if (last_mode == 0x0A && mode != 0x0A && action == 0x20 && on_foot) {
-        kernel::W16(action_at, on_foot);
-        LOGR("mouse: off the bar, action word 0x20 back to %04X", on_foot);
-        action = on_foot;
+    uint16_t action = kernel::R16(cam - 0x3A0 + 0x5094);
+    // j, 2026-11-17: with a controller the right stick turns the head about 90 degrees each way on a ladder and on the
+    // bar; where the mouse's direct yaw is held back, its yaw goes through the stick model instead (MouseLook), the same
+    if (action == 0x20) {  // the ladder (the bar returns before here, and the stick model has it already)
+        if (dp.held + 2 < dp.frames) LOGR("mouse: direct yaw held back (mode %u, action %04X)", mode, action);
+        dp.held = dp.frames;
     }
-    last_mode = mode;
     if (dp.yaw && action == 0x20) dp.yaw = 0;
     if (dp.yaw) {
         uint32_t q = cam - 0x3A0 + 0x10;
