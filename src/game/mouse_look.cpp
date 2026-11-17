@@ -767,6 +767,16 @@ X86_FUNC(sub_0005C610) {
                         s += b;
                     }
                     LOGR("camdump %llu mode %d: %s", (unsigned long long)now, int16_t(kernel::R16(cam + 0xC)), s.c_str());
+                    // and the whole hero (0x8000 bytes from the player) beside the test's pictures, to compare
+                    std::string out = app::TestOption("out");
+                    if (!out.empty()) {
+                        char name[64];
+                        std::snprintf(name, sizeof(name), "\\pl_%llu.bin", (unsigned long long)now);
+                        if (FILE* fp = std::fopen((out + name).c_str(), "wb")) {
+                            std::fwrite(kernel::HostPtr(cam - 0x3A0), 1, 0x8000, fp);
+                            std::fclose(fp);
+                        }
+                    }
                 }
             }
         }
