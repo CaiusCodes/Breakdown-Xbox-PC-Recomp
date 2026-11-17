@@ -21,6 +21,7 @@
 // Walking, pitch is set exactly instead (DirectPitch below): the mouse still writes the smallest stick value so the
 // scripts decide whether the view may move that way, and the view controller's step is replaced by the angle asked.
 #include <algorithm>
+#include <bit>
 #include <array>
 #include <atomic>
 #include <cmath>
@@ -726,6 +727,32 @@ X86_FUNC(sub_0005C610) {
              int16_t(kernel::R16(cam + 0xC)), acc, before, int32_t(kernel::R32(cam + 0x14)), dp.asked == dp.frames, dp.dir, dp.pending);
 #endif
     if (cam != dp.cam) return;
+#ifdef _WIN32
+    // test aid "camdump F[,F...]": the view controller's first 0x400 bytes at those frames, as floats (TEMP)
+    if (app::Testing()) {
+        static const std::string opt = app::TestOption("camdump");
+        if (!opt.empty()) {
+            uint64_t now = app::TestFrames();
+            static uint64_t last = 0;
+            for (const char* p = opt.c_str(); *p;) {
+                char* e = nullptr;
+                uint64_t fr = std::strtoull(p, &e, 10);
+                if (e == p) break;
+                p = *e ? e + 1 : e;
+                if (fr == now && last != now) {
+                    last = now;
+                    std::string s;
+                    char b[48];
+                    for (uint32_t i = 0; i < 0x400; i += 4) {
+                        std::snprintf(b, sizeof(b), "%X=%g ", i, f(cam + i));
+                        s += b;
+                    }
+                    LOGR("camdump %llu mode %d: %s", (unsigned long long)now, int16_t(kernel::R16(cam + 0xC)), s.c_str());
+                }
+            }
+        }
+    }
+#endif
     // breakdown-recomp patch (j, 2026-11-17: after the bar the mouse still could not turn): the bar's leftover action
     // word (below) is watched here, before the view's own mode check, which returns while hanging (so the bar's mode
     // was never seen and the word never put back)
