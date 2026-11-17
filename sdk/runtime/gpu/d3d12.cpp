@@ -2559,11 +2559,23 @@ D3D12_SAMPLER_DESC StageSampler(const State& s, int i, const DrawTextures& stage
     // their border (shadow lookups off the map are lit).
     // breakdown-recomp patch: not where the draw's coordinates are known to go past 0..1: there the console does show
     // the border. The rehab mirror's glass sheen (u 0 to 4, BORDER, border 0x0FFFFFFF) is drawn once and then nearly
-    // transparent; clamped, its edge texels covered the whole mirror in grey (j: "showing flat gray").
-    if (!stages.info[i].shadow && coords != kCoordsOutside) {
-        if (sd.AddressU == D3D12_TEXTURE_ADDRESS_MODE_BORDER) sd.AddressU = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
-        if (sd.AddressV == D3D12_TEXTURE_ADDRESS_MODE_BORDER) sd.AddressV = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
-        if (sd.AddressW == D3D12_TEXTURE_ADDRESS_MODE_BORDER) sd.AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+    // transparent; clamped, its edge texels covered the whole mirror in grey (j: "showing flat gray"). (Since
+    // 2026-11-17 that leftover border wraps instead, below: the mirror's sheen then repeats across it.)
+    // breakdown-recomp patch (j, 2026-11-17, captures 113541 and 113622): past 0..1 the shadow map's leftover BORDER
+    // (border 0x0FFFFFFF) wraps. In the opening's transparent pass every draw carries it, and their coordinates are
+    // made to tile: the stair railing's metal (draw 244, 128x128, u 0.94 to 2.96) lost all but its first tile to the
+    // nearly transparent border, and the wall grime under the "Hang from the bar" bar (draw 92, blend ZERO SRC_ALPHA,
+    // u 1.43 to 1.94) multiplied the wall by the border's alpha 0x0F into a black panel; the console shows neither.
+    // A BORDER the title chose itself has another border colour and keeps it.
+    const auto inherited = [&](D3D12_TEXTURE_ADDRESS_MODE& m) {
+        if (m != D3D12_TEXTURE_ADDRESS_MODE_BORDER) return;
+        if (coords != kCoordsOutside) m = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
+        else if (t[kTssBorderColor] == 0x0FFFFFFF) m = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
+    };
+    if (!stages.info[i].shadow) {
+        inherited(sd.AddressU);
+        inherited(sd.AddressV);
+        inherited(sd.AddressW);
     }
     sd.MipLODBias = Bits(t[kTssMipLodBias]);
     // breakdown-recomp patch: Texture sharpness, where the title filters across mip levels the texture has

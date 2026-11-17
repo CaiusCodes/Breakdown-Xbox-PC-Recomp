@@ -765,10 +765,18 @@ X86_FUNC(sub_0005C610) {
     // the mouse's direct yaw turned the hero off it and through the wall. j then found the same on a ladder, which
     // modes 0 and 1 still let through (mode 1 is not walking: 0x4E350 moves the hero by its own branch there), so only
     // mode 0 takes it now. F8 bug marks log the mode and the action states, for the next place that needs it.
-    if (dp.yaw && kernel::R32(cam - 0x3A0 + 0x5FB8) != 0) dp.yaw = 0;
+    uint32_t mode = kernel::R32(cam - 0x3A0 + 0x5FB8);
+    if (dp.yaw && mode != 0) dp.yaw = 0;
     // breakdown-recomp patch: the ladder keeps mode 0; j's 2026-11-13 hero snapshots (nine walking or standing, three
     // on a ladder) differ in the word at +0x5094: 0x12 on foot, 0x20 on the ladder. No mouse turning there either.
-    if (dp.yaw && kernel::R16(cam - 0x3A0 + 0x5094) == 0x20) dp.yaw = 0;
+    // j, 2026-11-17: the bar sets that word to 0x20 as well and leaves it there after the drop (walking again with
+    // 0x20, mode 0: snapshots 113708, 113711), so the mouse stopped turning for good. A 0x20 that came with the
+    // bar's mode (0x0A, snapshot 113639) is the bar's leftover and does not block; one that came on foot is the ladder.
+    static bool bar_leftover = false;
+    uint16_t action = kernel::R16(cam - 0x3A0 + 0x5094);
+    if (action != 0x20) bar_leftover = false;
+    else if (mode == 0x0A) bar_leftover = true;
+    if (dp.yaw && action == 0x20 && !bar_leftover) dp.yaw = 0;
     if (dp.yaw) {
         uint32_t q = cam - 0x3A0 + 0x10;
         float qx = f(q), qy = f(q + 4), qz = f(q + 8), qw = f(q + 12);

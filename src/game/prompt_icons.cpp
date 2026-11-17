@@ -355,14 +355,20 @@ struct Cell {
     int x0, y0, x1, y1;  // texels, inclusive
     int control;         // keyboard_pad.cpp's: 0 A, 1 B, 2 X, 3 Y, 4 Black, 5 White, 6 LT, 7 RT, 10 L3, 11 R3
     CellMode mode = kKeyCap;
+    float cap_y = 0, cap_r = 0;  // a cap centred elsewhere in the cell (texels; 0: the cell's middle)
 };
 constexpr Cell kStickTriggerCells[] = {{0, 0, 26, 26, 10}, {28, 0, 54, 26, 11}, {57, 1, 82, 25, 6},  {85, 1, 110, 25, 7},
                                        {0, 29, 25, 54, 0}, {28, 29, 53, 54, 1}, {57, 29, 82, 54, 4}, {84, 29, 109, 54, 3}};
 constexpr Cell kFaceButtonCells[] = {{0, 0, 29, 29, 0},   {31, 0, 60, 29, 3},   {0, 31, 29, 60, 1},
                                      {31, 31, 60, 60, 2}, {23, 81, 63, 111, 0, kClear},
                                      {0, 101, 10, 112, 7, kInkMouse}, {12, 101, 23, 112, 0, kInkMove}};
-constexpr Cell kPieceCells[] = {{0, 0, 33, 18, 0, kClear},     {0, 19, 43, 51, 0, kBlankCap}, {0, 52, 22, 77, 0, kBlankCap},
-                                {48, 16, 57, 27, 0, kClear},   {0, 96, 30, 127, 5},           {32, 96, 63, 127, 4}};
+// breakdown-recomp patch (j, 2026-11-17: "key cap icons don't sit well in the black circle"): the game lays the stick's
+// letter (W, or the mouse) on the base's lower part, measured in j's marks 113553 and 113639 at texel row 44.9 of the
+// base (19..51), centred across it; a cap filling the base left the letter on its bottom rim. The cap is drawn round
+// that point now, as large as the base's bottom edge allows, and the letters are drawn smaller to sit inside it.
+constexpr Cell kPieceCells[] = {{0, 0, 33, 18, 0, kClear},   {0, 19, 43, 51, 0, kBlankCap, 44.9f, 6.8f},
+                                {0, 52, 22, 77, 0, kBlankCap}, {48, 16, 57, 27, 0, kClear},
+                                {0, 96, 30, 127, 5},         {32, 96, 63, 127, 4}};
 
 // the movement label: the forward key alone ("W" for the defaults). breakdown-recomp patch (j's 2026-11-13 play test:
 // "this should just say W not wasd? its tiny"): the letter's piece is 11x12 texels, so four keys came out unreadable;
@@ -399,6 +405,7 @@ bool PatchAtlas(const gpu::texturedumper::Image& base, const Cell* cells, size_t
         const Cell& c = cells[i];
         int cx = (c.x0 + c.x1 + 1) * kScale / 2, cy = (c.y0 + c.y1 + 1) * kScale / 2;
         int rad = std::min(c.x1 - c.x0 + 1, c.y1 - c.y0 + 1) * kScale / 2 - kScale / 2;
+        if (c.cap_r > 0) cy = int(c.cap_y * kScale), rad = int(c.cap_r * kScale);
         switch (c.mode) {
             case kKeyCap: {
                 std::string bound = PromptBinding(c.control);
@@ -412,13 +419,13 @@ bool PatchAtlas(const gpu::texturedumper::Image& base, const Cell* cells, size_t
                 std::string bound = PromptBinding(c.control);
                 Glyph g = GlyphFor(bound.empty() ? std::string("Mouse1") : bound);
                 if (!g.mouse) g = GlyphFor("Mouse1");
-                Ink(colour, mask, g, cx, cy, rad + kScale / 2);
+                Ink(colour, mask, g, cx, cy, (rad + kScale / 2) * 6 / 10);
                 break;
             }
             case kInkMove: {
                 Glyph g;
                 g.label = LabelFor(MoveKeys());
-                Ink(colour, mask, g, cx, cy, rad + kScale / 2);
+                Ink(colour, mask, g, cx, cy, (rad + kScale / 2) * 6 / 10);
                 break;
             }
         }
