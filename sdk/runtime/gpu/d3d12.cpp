@@ -471,6 +471,8 @@ struct Tex {
     uint64_t pack_key = 0;      // its pack image is still loading
     uint32_t pack_gen = 0;      // texturedumper::Generation the key was taken at, 0 after new bytes
     uint64_t bytes_key = 0;     // breakdown-recomp patch: texturedumper::Key of its bytes (LatchPackKey)
+    uint32_t hot = 0;           // breakdown-recomp patch: frames left of checking every byte after a change
+    uint64_t sampled = 0;       // the sampled signature alone, to see such a change
 };
 
 struct PsoKey {
@@ -2146,6 +2148,18 @@ ID3D12Resource* D3D12Backend::BindGuestTexture(const State& s, int stage, const 
         const uint8_t* p = static_cast<const uint8_t*>(kernel::HostPtr(d.data));
         auto perf_t = PerfClock::now();
         uint64_t sig = MemSig(d.data, total) ^ DirtyEpoch(d.data) ^ palette.hash;
+        // breakdown-recomp patch (j, 2026-11-17, mark 192634: the medical chart's next page showed the last page's
+        // graph through its new paragraph): the game writes a big texture over several frames, and the sampled
+        // signature caught the first writes but missed the later ones in the bytes it skips. For a while after a big
+        // texture changes, every byte is checked.
+        if (sig != tx.sampled) {
+            if (same && tx.sampled) tx.hot = 90;
+            tx.sampled = sig;
+        }
+        if (tx.hot && total > kSigWholeMax) {
+            tx.hot--;
+            sig ^= Hash(p, total);
+        }
         g_perf.sig += PerfMs(perf_t);
         if (sig != tx.sig || !same) {
             PerfScope perf_up{g_perf.texup};
