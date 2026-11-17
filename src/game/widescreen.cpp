@@ -60,6 +60,16 @@ void Widen() {
 }
 
 }  // namespace
+
+// Widen, logging (the first few times) when it found the projection still 4:3
+void WidenLogged(const char* where) {
+    float before = std::bit_cast<float>(kernel::R32(kProjection));
+    Widen();
+    float after = std::bit_cast<float>(kernel::R32(kProjection));
+    static int logged = 0;
+    if (after != before && logged++ < 6) LOGR("breakdown: projection widened at the %s (%.4f -> %.4f)", where, before, after);
+}
+
 }  // namespace breakdown
 
 X86_EXTERN_FUNC(__imp__sub_00191D30);
@@ -72,6 +82,23 @@ X86_EXTERN_FUNC(__imp__sub_00191930);
 X86_FUNC(sub_00191930) {
     breakdown::Widen();
     __imp__sub_00191930(ctx, base);
+}
+
+// breakdown-recomp patch (j, 2026-11-17, marks 224221/224223, 224225/224226, 224232/224234: a doorway at the wide
+// edge shows black, the room behind it and its door left out, until it comes into the 4:3 middle). The view
+// setters 0x191B30 and 0x191B90 multiply the view (0x435670) by the projection into the view-projections 0x435370
+// and 0x435410 (0x435630, the projection scaled) that later culling reads; when the projection had just been set
+// again by the game and not yet widened (Widen runs at 0x191D30, 0x191930 and 0x18D730), those products were 4:3.
+// The projection is widened here first too.
+X86_EXTERN_FUNC(__imp__sub_00191B30);
+X86_FUNC(sub_00191B30) {
+    breakdown::WidenLogged("view setter 0x191B30");
+    __imp__sub_00191B30(ctx, base);
+}
+X86_EXTERN_FUNC(__imp__sub_00191B90);
+X86_FUNC(sub_00191B90) {
+    breakdown::WidenLogged("view setter 0x191B90");
+    __imp__sub_00191B90(ctx, base);
 }
 
 X86_EXTERN_FUNC(__imp__sub_0018D730);

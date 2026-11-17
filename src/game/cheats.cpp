@@ -157,7 +157,10 @@ X86_FUNC(sub_0005B190) {
     static bool test_on = app::Testing() && app::TestOption("no_clip") == "1";
     // a test run's "no_clip_until F" switches it off again at frame F
     static const uint64_t test_until = app::Testing() ? std::strtoull(app::TestOption("no_clip_until").c_str(), nullptr, 10) : 0;
-    bool on = g_no_clip || (test_on && !(test_until && app::TestFrames() >= test_until));
+    // and "no_clip_from F" switches it on only from frame F (the opening's start spot holds without it)
+    static const uint64_t test_from = app::Testing() ? std::strtoull(app::TestOption("no_clip_from").c_str(), nullptr, 10) : 0;
+    bool on = g_no_clip || (test_on && !(test_until && app::TestFrames() >= test_until)) ||
+              (test_from && app::TestFrames() >= test_from);
     uint32_t pl = PlayerObject();
     if (!ch || ch != pl) return;
     // breakdown-recomp patch: a test run's "give_items a-b[,list]": once the player walks, those item ids go into the
