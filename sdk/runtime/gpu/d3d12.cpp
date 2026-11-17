@@ -2518,6 +2518,8 @@ constexpr uint32_t kTaddressClamp = 3;
 // breakdown-recomp patch: what a draw's 2D float texture coordinates are known to cover (TexcoordRange)
 constexpr int kCoordsUnknown = 0, kCoordsUnit = 1, kCoordsOutside = 2;
 
+uint32_t SimpleState(const State& s, uint32_t method);
+
 D3D12_SAMPLER_DESC StageSampler(const State& s, int i, const DrawTextures& stages, int coords, uint32_t aniso,
                                 float bias) {
     const bool clamp = coords == kCoordsUnit;
@@ -2576,6 +2578,17 @@ D3D12_SAMPLER_DESC StageSampler(const State& s, int i, const DrawTextures& stage
         inherited(sd.AddressU);
         inherited(sd.AddressV);
         inherited(sd.AddressW);
+    }
+    // breakdown-recomp patch (j, 2026-11-17, captures 183329 and 183332 from one spot): the same holds for CLAMP. The
+    // red room's see-through pass inherits the last opaque draw's addressing, WRAP (11) or CLAMP (33) depending on what
+    // else is in view; with CLAMP the railing's metal (829CDB00, coordinates past 1) lost its posts, with WRAP they
+    // show, and j sees the railing change as the view moves where the console's stays put. Blended draws of ordinary
+    // textures with coordinates past 0..1 wrap; render targets and linear textures keep the edge (full screen passes
+    // read them in texels).
+    if (coords == kCoordsOutside && !stages.info[i].shadow && !stages.rt[i] && !stages.info[i].rect &&
+        SimpleState(s, kMBlendEnable)) {
+        if (t[kTssAddressU] == kTaddressClamp) sd.AddressU = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
+        if (t[kTssAddressV] == kTaddressClamp) sd.AddressV = D3D12_TEXTURE_ADDRESS_MODE_WRAP;
     }
     sd.MipLODBias = Bits(t[kTssMipLodBias]);
     // breakdown-recomp patch: Texture sharpness, where the title filters across mip levels the texture has
