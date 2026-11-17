@@ -828,6 +828,40 @@ X86_FUNC(sub_0005C610) {
     // breakdown-recomp patch (j, 2026-11-17, marks 213350..213404 climbing): the word at +0x5094 (0x12, 0x20 ...) is not
     // a ladder flag: it is 0 on a ladder and stays 0x20 after the bar, where holding the mouse back on it left the
     // mouse at stick speed until the next thing touched. Nothing holds the direct yaw back on it any more.
+    // breakdown-recomp patch (j, 2026-11-17: on a ladder the pad turns about 90 degrees each way, the mouse all the
+    // way round; "90 degrees each way is great for now"). No field of the hero says ladder (j's snapshots on two
+    // ladders against a hundred on foot), so a ladder is told by what climbing does: standing mode, the hero going up
+    // or down steadily with no sideways movement at all for 8 steps. From then on the facing stays within 90 degrees
+    // of where it was when the climb began, until the hero moves sideways (off at the top or bottom) or the mode
+    // changes. The mouse still turns at its own speed inside that.
+    {
+        static float lx = 0, ly = 0, lz = 0, anchor = 0;
+        static int climbing = 0;
+        static bool on_ladder = false;
+        uint32_t pl = cam - 0x3A0;
+        float x = f(pl), y = f(pl + 4), z = f(pl + 8);
+        float side = std::hypot(x - lx, z - lz), up = std::fabs(y - ly);
+        float facing = 2 * std::atan2(f(pl + 0x14), f(pl + 0x1C)) * 57.29578f;
+        bool steady = mode == 0 && side < 0.01f && up > 0.05f && up < 4.0f;
+        climbing = steady ? climbing + 1 : (side < 0.01f && up < 0.05f ? climbing : 0);  // a pause on the rungs keeps it
+        if (!on_ladder && climbing >= 8) {
+            on_ladder = true;
+            anchor = facing;
+            LOGR("mouse: on a ladder at %.1f, %.1f, %.1f facing %.1f: turning held within 90 degrees", x, y, z, facing);
+        } else if (on_ladder && (side > 0.5f || mode != 0)) {
+            on_ladder = false;
+            climbing = 0;
+            LOGR("mouse: off the ladder");
+        }
+        lx = x, ly = y, lz = z;
+        if (on_ladder && dp.yaw) {
+            float now = facing - dp.yaw;  // where the mouse would put it (the facing falls as the mouse goes right)
+            float rel = std::remainder(now - anchor, 360.0f);
+            float limited = std::clamp(rel, -90.0f, 90.0f);
+            dp.yaw -= limited - rel;  // what the limit takes off
+            if (std::fabs(dp.yaw) < 1e-4f) dp.yaw = 0;
+        }
+    }
     if (dp.yaw) {
         uint32_t q = cam - 0x3A0 + 0x10;
         float qx = f(q), qy = f(q + 4), qz = f(q + 8), qw = f(q + 12);

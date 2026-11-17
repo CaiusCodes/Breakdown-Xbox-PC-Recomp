@@ -73,11 +73,6 @@ void GameMenu(app::MenuTab tab) {
             g_hud_edges = hud == 0;
             app::Save();
         }
-        // breakdown-recomp patch (j, 2026-11-16: does the game blur?): the game's glow, which softens bright edges
-        if (Check("Glow", gpu::wide::g_glow,
-                  "The game's glow: bright lights and edges bleed softly into what is around them, as on the Xbox. "
-                  "Off for a sharper picture."))
-            app::Save();
         const char* rates[] = {"30 fps (original)", "60 fps", "120 fps", "144 fps"};
         if (Combo("Frame rate", g_frame_rate, rates, 4,
                   "The game runs at its normal speed at any of these, only smoother. 120 and 144 need a display that "
@@ -85,6 +80,16 @@ void GameMenu(app::MenuTab tab) {
             ApplyFrameRate();
             app::Save();
         }
+        break;
+    }
+    case app::MenuTab::Graphics: {
+        // breakdown-recomp patch (j, 2026-11-16: does the game blur?): the game's glow (bloom), which softens bright
+        // edges; on the Graphics page with the other picture settings (j, 2026-11-17: "did we have a bloom off
+        // setting?")
+        if (Check("Glow (bloom)", gpu::wide::g_glow,
+                  "The game's bloom: bright lights and edges bleed softly into what is around them, as on the Xbox. "
+                  "Off for a sharper picture."))
+            app::Save();
         break;
     }
     case app::MenuTab::Game: {
@@ -119,11 +124,16 @@ void GameMenu(app::MenuTab tab) {
             uint32_t chosen = 0;
             for (int i = 1; i < kCount; i++)
                 if (g_start_area == areas[i]) chosen = uint32_t(i);
-            app::Heading("Testing");
-            // breakdown-recomp patch (j, 2026-11-17): what "Breakdown with detailed captures.bat" did, as a setting
+            app::Heading("Bug reports and testing");
+            // breakdown-recomp patch (j, 2026-11-17): what "Breakdown with detailed captures.bat" did, as a setting;
+            // its description says what to do once it is on (j: "turning it on doesn't say press F8")
             if (Check("Detailed bug captures", diag::g_detailed,
-                      "F8 also saves everything about that moment's picture (about 100 MB each) into the logs folder's "
-                      "captures, so a strange-looking spot can be traced. Leave it off for normal play.")) {
+                      diag::g_detailed
+                          ? "On: press F8 wherever something looks wrong. Each press saves that moment's picture in "
+                            "full detail (about 100 MB) with the bug mark, in the logs folder's captures. Turn it off "
+                            "again when you are done."
+                          : "Off: F8 saves a bug mark (a screenshot and what you were doing). On: F8 also saves that "
+                            "moment's picture in full detail (about 100 MB), so a strange-looking spot can be traced.")) {
                 std::error_code ec;
                 if (diag::g_detailed) std::filesystem::create_directories(diag::g_detailed_dir, ec);
                 LOGR("settings menu: detailed captures %s", diag::g_detailed ? "on" : "off");
