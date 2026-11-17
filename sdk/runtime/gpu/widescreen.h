@@ -14,6 +14,9 @@ namespace gpu::wide {
 
 // breakdown-recomp patch: Breakdown's glow pass drawn (a game setting, F1 > Display > Glow; d3d12.cpp Draw)
 inline bool g_glow = true;
+// breakdown-recomp patch: Breakdown's motion blur (flips, falls): the last frame laid over the new one half see-through
+// (a game setting, F1 > Graphics > Motion blur; d3d12.cpp Draw)
+inline bool g_motion_blur = true;
 
 // once a frame, from the renderer's thread: app::WideView()
 void SetView(float view);

@@ -54,6 +54,7 @@ void TestInit() {
     breakdown::g_start_area = app::TestOption("area");
     breakdown::g_start_spot = app::TestOption("spot");
     gpu::wide::g_glow = app::TestOption("glow") != "0";
+    gpu::wide::g_motion_blur = app::TestOption("motion_blur") != "0";
     diag::g_detailed = app::TestOption("detailed_captures") == "1";
     if (diag::g_detailed) {
         diag::g_detailed_dir = app::TestOption("out").empty() ? diag::g_detailed_dir
@@ -116,6 +117,7 @@ const app::GameInfo app::kGame = {
                 {"crouch_keeps_view", &breakdown::g_crouch_keeps_view, nullptr},  // src/game/mouse_look.cpp
                 {"hud_edges", &breakdown::g_hud_edges, nullptr},
                 {"glow", &gpu::wide::g_glow, nullptr},  // the glow pass (gpu/widescreen.h; F1 > Display > Glow)
+                {"motion_blur", &gpu::wide::g_motion_blur, nullptr},  // F1 > Graphics > Motion blur (d3d12.cpp)
                 {"detailed_captures", &diag::g_detailed, nullptr},  // F8 saves the frame's draws (core/diag.h; F1 > Game)
                 {"completion_100", &breakdown::g_completion_100, nullptr},  // Extras all open (src/game/unlocks.cpp)
                 {"skip_intro", &breakdown::g_skip_intro, nullptr},  // start at the title (src/game/intro_skip.cpp)

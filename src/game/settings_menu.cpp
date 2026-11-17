@@ -90,6 +90,12 @@ void GameMenu(app::MenuTab tab) {
                   "The game's bloom: bright lights and edges bleed softly into what is around them, as on the Xbox. "
                   "Off for a sharper picture."))
             app::Save();
+        // breakdown-recomp patch (j, 2026-11-17: flips look smeared): the game's motion blur, the last frame laid
+        // over the new one while flipping, falling and the like
+        if (Check("Motion blur", gpu::wide::g_motion_blur,
+                  "The game's motion blur: during flips, falls and fast moves the last frame shows through the new "
+                  "one, as on the Xbox. Off for a clear picture all the time."))
+            app::Save();
         break;
     }
     case app::MenuTab::Game: {

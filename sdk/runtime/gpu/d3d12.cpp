@@ -3562,6 +3562,19 @@ void D3D12Backend::Draw(const State& s, uint32_t prim, uint32_t start, uint32_t 
         TextureDesc gd;
         if (s.textures[0] && Describe(s.textures[0], gd) && gd.width == 256 && gd.height == 128) return;
     }
+    // breakdown-recomp patch (j, 2026-11-17: "the bloom didn't fix what I think is motion blur ... a backflip or
+    // sideflip"): during flips and the like the game lays the other frame buffer (the last frame, 640x448) over the new
+    // frame with SRC_ALPHA / INV_SRC_ALPHA in one full screen quad, after its glow (j's captures 223042, 223052,
+    // 223101, 223102: draws 0408, 0341, 0129, 0154; frames on foot have no such draw). Motion blur off leaves it out.
+    if (!gpu::wide::g_motion_blur && k.blend && k.src == 0x302 && k.dst == 0x303 && !k.zen && count == 4 &&
+        stages.rt[0] && bound_rt_ && bound_rt_->gw >= 640) {
+        TextureDesc md;
+        if (s.textures[0] && Describe(s.textures[0], md) && md.width == bound_rt_->gw &&
+            (md.data & 0x0FFFFFFF) != (bound_rt_->data & 0x0FFFFFFF)) {
+            LOG_FIRST(4, "d3d12: motion blur off: the last frame (%08X) not laid over the new one", md.data);
+            return;
+        }
+    }
     ID3D12PipelineState* pso = EnsurePipeline(k, sh.vs_code, sh.ps_code);
     if (!pso) return;
     if (ext_) binds_ = {};  // the extension may set anything
