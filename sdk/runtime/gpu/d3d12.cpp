@@ -3231,8 +3231,7 @@ void D3D12Backend::CaptureDraw(const State& s, uint32_t prim, uint32_t count, co
 // small draws: their inputs and constants; then ends the draw's line
 void D3D12Backend::EndDrawCapture(const State& s, const Assembled& a, uint32_t count, const DrawConstants& c) {
     // breakdown-recomp patch: XBE_CAPTURE_CONSTANTS set, every draw lists its constants (skinned meshes' bones)
-    static const bool all = std::getenv("XBE_CAPTURE_CONSTANTS") != nullptr;
-    if (count <= kQuadVertices || all) CaptureInputs(s, a, c);
+    if (count <= kQuadVertices || diag::CaptureConstants()) CaptureInputs(s, a, c);
     fputc('\n', cap_);
 }
 
@@ -3594,9 +3593,10 @@ void D3D12Backend::Draw(const State& s, uint32_t prim, uint32_t start, uint32_t 
     // breakdown-recomp patch: XBE_CAPTURE_STEPS set, a capture also saves the target after each blended draw, named
     // by the index after the draw's own in frame.txt; XBE_CAPTURE_STEPS=all after every draw (to find which one drew
     // a given spot)
-    static const char* steps_env = std::getenv("XBE_CAPTURE_STEPS");
-    static const bool steps = steps_env != nullptr, every = steps && std::string(steps_env) == "all";
-    if (cap_ && steps && (k.blend || every) && bound_rt_) Capture(*bound_rt_, "blend", bound_rt_->range);
+    if (cap_ && bound_rt_) {
+        int steps = diag::CaptureSteps();
+        if (steps && (k.blend || steps == 2)) Capture(*bound_rt_, "blend", bound_rt_->range);
+    }
 }
 
 // a guest rect scaled to the target and clamped to it

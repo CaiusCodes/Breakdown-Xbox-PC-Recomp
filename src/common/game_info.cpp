@@ -3,6 +3,7 @@
 
 #include "app/app.h"
 #include "breakdown_version.h"  // CMake writes it (src/common/version.h.in)
+#include "core/diag.h"
 #include "core/game_import.h"
 #include "core/input.h"
 #include "gpu/widescreen.h"
@@ -39,6 +40,11 @@ namespace {
 // frame_rate (0 30 fps unless 1 60, 2 120 or 3 144)
 void TestInit() {
     breakdown::MigrateFrameRate();
+    diag::g_detailed_dir = app::Paths().logs / "captures";
+    if (diag::g_detailed) {
+        std::error_code ec;
+        std::filesystem::create_directories(diag::g_detailed_dir, ec);
+    }
 #ifdef _WIN32
     if (!app::Testing()) return;
     breakdown::g_skip_intro = app::TestOption("skip_intro") != "0";
@@ -47,6 +53,13 @@ void TestInit() {
     breakdown::g_start_area = app::TestOption("area");
     breakdown::g_start_spot = app::TestOption("spot");
     gpu::wide::g_glow = app::TestOption("glow") != "0";
+    diag::g_detailed = app::TestOption("detailed_captures") == "1";
+    if (diag::g_detailed) {
+        diag::g_detailed_dir = app::TestOption("out").empty() ? diag::g_detailed_dir
+                                                               : std::filesystem::path(app::TestOption("out")) / "captures";
+        std::error_code ec;
+        std::filesystem::create_directories(diag::g_detailed_dir, ec);
+    }
     std::string rate = app::TestOption("frame_rate");
     breakdown::g_frame_rate = rate.size() == 1 && rate[0] >= '0' && rate[0] <= '3' ? uint32_t(rate[0] - '0') : 0;
 #endif
@@ -100,7 +113,8 @@ const app::GameInfo app::kGame = {
                 {"mouse_sensitivity", nullptr, &breakdown::g_mouse_sensitivity},  // percent, 100 = 0.04 degrees a count
                 {"mouse_invert_y", &breakdown::g_mouse_invert_y, nullptr},
                 {"hud_edges", &breakdown::g_hud_edges, nullptr},
-                {"glow", &gpu::wide::g_glow, nullptr},  // the glow pass (gpu/widescreen.h; F1 > Display > Glow)  // widescreen HUD at the edges (src/game/widescreen.cpp)
+                {"glow", &gpu::wide::g_glow, nullptr},  // the glow pass (gpu/widescreen.h; F1 > Display > Glow)
+                {"detailed_captures", &diag::g_detailed, nullptr},  // F8 saves the frame's draws (core/diag.h; F1 > Game)
                 {"completion_100", &breakdown::g_completion_100, nullptr},  // Extras all open (src/game/unlocks.cpp)
                 {"skip_intro", &breakdown::g_skip_intro, nullptr},  // start at the title (src/game/intro_skip.cpp)
                 {"infinite_health", &breakdown::g_infinite_health, nullptr},  // cheat (src/game/cheats.cpp)

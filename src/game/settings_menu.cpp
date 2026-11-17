@@ -7,7 +7,9 @@
 #include <vector>
 
 #include "app/app.h"
+#include "core/diag.h"
 #include "core/log.h"
+#include <filesystem>
 #include "gpu/widescreen.h"
 #ifdef _WIN32
 #include <imgui.h>
@@ -117,6 +119,15 @@ void GameMenu(app::MenuTab tab) {
             for (int i = 1; i < kCount; i++)
                 if (g_start_area == areas[i]) chosen = uint32_t(i);
             app::Heading("Testing");
+            // breakdown-recomp patch (j, 2026-11-17): what "Breakdown with detailed captures.bat" did, as a setting
+            if (Check("Detailed bug captures", diag::g_detailed,
+                      "F8 also saves everything about that moment's picture (about 100 MB each) into the logs folder's "
+                      "captures, so a strange-looking spot can be traced. Leave it off for normal play.")) {
+                std::error_code ec;
+                if (diag::g_detailed) std::filesystem::create_directories(diag::g_detailed_dir, ec);
+                LOGR("settings menu: detailed captures %s", diag::g_detailed ? "on" : "off");
+                app::Save();
+            }
             if (Combo("Level select", chosen, items, kCount,
                       "For testing: New Game starts in this area, in story order, at its entrance. Quit to the title "
                       "and choose New Game. The story state is a new game's, so an area can look emptier than when "
