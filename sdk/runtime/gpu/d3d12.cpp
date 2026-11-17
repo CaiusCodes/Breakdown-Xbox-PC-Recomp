@@ -2789,8 +2789,13 @@ void KeyRasterizer(const State& s, const Assembled& a, PsoKey& k) {
 void KeyDepthClip(const State& s, PsoKey& k) {
     uint32_t v = SimpleState(s, kMDepthClipControl);
     k.zclamp = (v >> 4 & 0xF) != 0;
-    static const bool force_clamp = std::getenv("XBE_ZCLAMP") != nullptr;  // harness: depth clamped everywhere
-    if (force_clamp) k.zclamp = 1;
+    // breakdown-recomp patch (j, 2026-11-17, marks 183118 and 182600 against the original's video): Breakdown sets 1
+    // (cull, not clamp) throughout, yet on the console what comes nearer than the near plane still draws: the soda
+    // can's lid held to the mouth, the hero's own shoulder while hanging from a bar. Clipped, the can showed its dark
+    // inside through a missing top and the shoulder was see-through. So nothing is clipped at the near or far plane
+    // here, it is clamped (XBE_ZCLIP, the harness's way back to clipping).
+    static const bool clip = std::getenv("XBE_ZCLIP") != nullptr;
+    if (!clip) k.zclamp = 1;
     static uint32_t seen[8], n_seen = 0;  // each value once in the log
     if (std::find(seen, seen + n_seen, v) == seen + n_seen && n_seen < 8) {
         seen[n_seen++] = v;
