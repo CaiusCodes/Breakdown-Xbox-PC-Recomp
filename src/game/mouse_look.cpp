@@ -215,6 +215,12 @@ struct DirectPitch {
     float pending = 0;     // degrees asked and not yet turned
     float yaw = 0;         // direct yaw: degrees asked (mouse right positive), turned at the next step
     uint32_t held = 0;     // the last frame the direct yaw was held back (a ladder, the bar): the stick model turns
+    // breakdown-recomp patch (j, 2026-11-17/20: free mouse speed on the bar, on ladders and in cutscenes): head turns
+    float head = 0;          // on a ladder or the bar: the head's turn from the body (degrees, mouse right +)
+    bool head_on = false;    // the mouse turns the head (cam+0x24) instead of the body
+    bool head_mouse = false; // the mouse has moved since: its angle is written each frame
+    uint32_t pad_yaw = 0;    // the last frame the pad's own right stick turned (it keeps the head then)
+    float look_yaw = 0, look_pitch = 0;  // cutscenes and the bed (view modes 3 to 5): degrees for the look object
     uint32_t cam = 0;      // the player's view controller (nearest the camera last frame)
     uint32_t best = 0;     // this frame's nearest so far
     float best_d = 0;
@@ -491,9 +497,18 @@ void Apply(uint32_t obj) {
     } else if (g_dp.yaw) {
         g_dp.yaw = 0;
     }
+    if (kernel::R32(obj + 0x10) != 0) g_dp.pad_yaw = g_dp.frames + 1;
+    // cutscenes and the bed: view modes 3 to 5 look through their own look object, which 0x5C270 turns from the
+    // sticks; the mouse's degrees go straight into its angles there (LookObject), at the mouse's own speed
+    int16_t view_mode = g_dp.cam ? int16_t(kernel::R16(g_dp.cam + 0xC)) : int16_t(-1);
+    bool look_object = view_mode >= 3 && view_mode <= 5;
     // the pad's own right stick wins; the mouse's backlog is dropped
     if (walking) {
     } else if (kernel::R32(obj + 0x10) != 0) {
+        yaw_axis = {};
+        g_dp.look_yaw = 0;
+    } else if (look_object) {
+        g_dp.look_yaw = std::clamp(g_dp.look_yaw + float(dx) * k, -360.0f, 360.0f);
         yaw_axis = {};
     } else {
         float turned;
@@ -511,6 +526,11 @@ void Apply(uint32_t obj) {
     if (kernel::R32(obj + 0x14) != 0) {
         pitch_axis = {};
         g_dp.pending = 0;
+        g_dp.look_pitch = 0;
+    } else if (look_object) {
+        g_dp.pending = 0;
+        g_dp.look_pitch = std::clamp(g_dp.look_pitch + float(dy) * k * (g_mouse_invert_y ? -1.0f : 1.0f), -360.0f, 360.0f);
+        pitch_axis = {};
     } else if (direct) {
         // walking: the hook in 0x5C610 turns the exact angle when the scripts let the view move that way
         g_dp.pending = std::clamp(g_dp.pending + float(dy) * k * (g_mouse_invert_y ? -1.0f : 1.0f), -kMaxPending, kMaxPending);
@@ -717,6 +737,34 @@ X86_FUNC(sub_00053CA0) {
     breakdown::Apply(obj);
 }
 
+// breakdown-recomp patch (j, 2026-11-17/20: "bed scene mouse feels joystick-locked", "same in cut scenes"). In view
+// modes 3 to 5 (the bed, cutscenes) 0x5C910 looks through a look object (0x2A9EE0's element +0xDC of the view
+// controller): +0 pitch and +4 yaw, whole-number angles kept within +0x0C..+0x08 and +0x14..+0x10, which 0x5C270
+// (the object in esi) turns from the sticks each frame before 0x5C390 builds the look's rotation from them. The
+// mouse's degrees are added after it, at the mouse's own speed, within the same limits.
+X86_EXTERN_FUNC(__imp__sub_0005C270);
+X86_FUNC(sub_0005C270) {
+    using namespace breakdown;
+    uint32_t look = ctx.esi;
+    __imp__sub_0005C270(ctx, base);
+    auto& dp = g_dp;
+    if (!dp.cam || (!dp.look_yaw && !dp.look_pitch)) return;
+    int16_t index = int16_t(kernel::R16(dp.cam + 0xDC));
+    constexpr uint32_t kLooks = 0x2A9EE0;
+    if (index < 0 || int16_t(kernel::R16(kLooks + 2)) <= 0) return;
+    if (kernel::R32(kernel::R32(kLooks + 0x14)) + uint32_t(index) * kernel::R32(kLooks + 8) != look) return;
+    constexpr float kUnits = 65536.0f / 360.0f;
+    auto turn = [](uint32_t at, float deg, uint32_t hi_at, uint32_t lo_at) {
+        int32_t v = int32_t(kernel::R32(at)) + int32_t(std::lround(deg * kUnits));
+        int32_t lo = int32_t(kernel::R32(lo_at)), hi = int32_t(kernel::R32(hi_at));
+        if (lo <= hi) v = std::clamp(v, lo, hi);
+        kernel::W32(at, uint32_t(v));
+    };
+    turn(look + 4, -dp.look_yaw, look + 0x10, look + 0x14);   // mouse right: the angle falls, as the stick's
+    turn(look, dp.look_pitch, look + 8, look + 0xC);           // mouse down: it rises
+    dp.look_yaw = dp.look_pitch = 0;
+}
+
 // the view controller step (see DirectPitch)
 X86_EXTERN_FUNC(__imp__sub_0005C610);
 X86_FUNC(sub_0005C610) {
@@ -825,10 +873,11 @@ X86_FUNC(sub_0005C610) {
     // modes 0 and 1 still let through (mode 1 is not walking: 0x4E350 moves the hero by its own branch there), so only
     // mode 0 takes it now. F8 bug marks log the mode and the action states, for the next place that needs it.
     uint32_t mode = kernel::R32(cam - 0x3A0 + 0x5FB8);
+    bool bar = mode == 0x0A;
     // breakdown-recomp patch (j, 2026-11-17: "when I press crouch I can't turn with my mouse"): mode 1 is crouching
     // (marks 192608 standing, 192611 crouched at the same spot, and 113553)
     // j, 2026-11-17 again: prone (no button: certain low passages) is mode 2 (marks 195517 standing, 195521 prone)
-    if (dp.yaw && mode > 2) dp.yaw = 0;
+    if (dp.yaw && mode > 2 && !bar) dp.yaw = 0;
     // breakdown-recomp patch (j, 2026-11-17, marks 213350..213404 climbing): the word at +0x5094 (0x12, 0x20 ...) is not
     // a ladder flag: it is 0 on a ladder and stays 0x20 after the bar, where holding the mouse back on it left the
     // mouse at stick speed until the next thing touched. Nothing holds the direct yaw back on it any more.
@@ -836,30 +885,57 @@ X86_FUNC(sub_0005C610) {
     // way round; "90 degrees each way is great for now"). The hero's word at +0x5198 is 3 on a ladder: every one of
     // j's snapshots climbing (15, on three ladders, two sessions) against 0 or 2 in a hundred on foot (2 is the bar's,
     // and like the word at +0x5094 it stays after the bar; 3 is gone once off the ladder: snapshot 213441). While it
-    // is 3 the facing stays within 90 degrees of the facing the climb began with; the mouse still turns at its own
-    // speed inside that.
+    // is 3 the mouse turns the head, not the body (below).
     {
-        static float anchor = 0;
         static bool on_ladder = false;
         uint32_t pl = cam - 0x3A0;
-        float facing = 2 * std::atan2(f(pl + 0x14), f(pl + 0x1C)) * 57.29578f;
         bool ladder = kernel::R32(pl + 0x5198) == 3;
         if (ladder && !on_ladder) {
-            anchor = facing;
-            LOGR("mouse: on a ladder at %.1f, %.1f, %.1f facing %.1f: turning held within 90 degrees", f(pl), f(pl + 4),
-                 f(pl + 8), facing);
+            LOGR("mouse: on a ladder at %.1f, %.1f, %.1f facing %.1f", f(pl), f(pl + 4), f(pl + 8),
+                 2 * std::atan2(f(pl + 0x14), f(pl + 0x1C)) * 57.29578f);
         } else if (!ladder && on_ladder) {
             LOGR("mouse: off the ladder");
         }
         on_ladder = ladder;
-        // j, 2026-11-20: "my whole body moves when I look left and right, my body should be on the ladder still": on
-        // a ladder the mouse's yaw goes to the stick model instead (MouseLook), which turns the head as the right
-        // stick does, about 90 degrees each way, and the body stays facing the ladder
-        if (on_ladder) {
-            dp.yaw = 0;
-            dp.held = dp.frames;
+    }
+    // breakdown-recomp patch (j, 2026-11-20: on a ladder "my whole body moves when I look left and right, my body
+    // should be on the ladder still"; on the bar "I'd like to look around 90 degrees while holding"; and the mouse at
+    // stick speed there). The view controller's head turn is a whole-number angle at +0x24 (65536 a turn), which
+    // 0x5C610 moves by a velocity (+0xE0) the scripts accelerate from the right stick and keeps within +0xF0..+0xF4;
+    // 0x5C910 adds it (with +0x28) to the body's facing when it builds the view. On a ladder or the bar the mouse's
+    // yaw turns that instead of the body, at the mouse's own speed, up to 90 degrees each way, and stays where the
+    // mouse leaves it (written after the game's step each frame); the pad's right stick takes it back while it moves.
+    static const bool head_test = app::Testing() && app::TestOption("head_test") == "1";  // test aid: on foot too
+    bool head_only = (kernel::R32(cam - 0x3A0 + 0x5198) == 3) || bar || head_test;
+    constexpr float kHeadUnits = 65536.0f / 360.0f, kHeadSign = -1.0f;  // mouse right: the angle falls
+    if (head_only) {
+        if (!dp.head_on) {
+            dp.head_on = true;
+            dp.head_mouse = false;
+            LOGR("mouse: the mouse turns the head (%s)", bar ? "the bar" : head_test ? "head_test" : "a ladder");
         }
-    }    if (dp.yaw) {
+        if (dp.pad_yaw + 2 >= dp.frames) dp.head_mouse = false;  // the pad's stick has it
+        if (dp.yaw && !dp.head_mouse) {
+            dp.head_mouse = true;
+            dp.head = float(int32_t(kernel::R32(cam + 0x24))) / kHeadUnits * kHeadSign;
+        }
+        if (dp.head_mouse) {
+            dp.head = std::clamp(dp.head + dp.yaw, -90.0f, 90.0f);
+            kernel::W32(cam + 0x24, uint32_t(int32_t(std::lround(dp.head * kHeadUnits * kHeadSign))));
+            kernel::W32(cam + 0xE0, 0);  // no velocity left to carry on
+        }
+        dp.yaw = 0;
+    } else if (dp.head_on) {
+        // the head's turn goes to the body, so the view stays where the mouse left it instead of swinging back
+        if (dp.head_mouse && mode <= 2) {
+            dp.yaw += dp.head;
+            kernel::W32(cam + 0x24, 0);
+        }
+        LOGR("mouse: the mouse turns the body again (head turned %.1f)", dp.head);
+        dp.head_on = dp.head_mouse = false;
+        dp.head = 0;
+    }
+    if (dp.yaw) {
         uint32_t q = cam - 0x3A0 + 0x10;
         float qx = f(q), qy = f(q + 4), qz = f(q + 8), qw = f(q + 12);
         if (std::isfinite(qy) && std::isfinite(qw) && std::fabs(qx) < 0.01f && std::fabs(qz) < 0.01f &&
