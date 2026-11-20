@@ -82,8 +82,17 @@ namespace dispatch {
 #ifdef _WIN32
 // the game code DLL and its tables; data comes by name, as the delay loaded imports carry only functions
 bool Load(const std::filesystem::path& dll) {
+    // breakdown-recomp patch: no Windows box for a DLL that does not fit the executable ("entry point not found");
+    // the caller reports it (or a test run ends with it), and the box waited on whoever was at the PC
+    DWORD was = 0;
+    SetThreadErrorMode(SEM_FAILCRITICALERRORS, &was);
     HMODULE m = LoadLibraryW(dll.c_str());
-    if (!m) return false;
+    DWORD error = m ? 0 : GetLastError();
+    SetThreadErrorMode(was, nullptr);
+    if (!m) {
+        LOGR("dispatch: %ls did not load (error %lu)", dll.c_str(), error);
+        return false;
+    }
     g_mappings = reinterpret_cast<const X86FuncMapping*>(GetProcAddress(m, "X86FuncMappings"));
     g_continuations = reinterpret_cast<const uint32_t*>(GetProcAddress(m, "X86Continuations"));
     auto* lo = reinterpret_cast<const uint32_t*>(GetProcAddress(m, "X86CodeBase"));
