@@ -3232,6 +3232,37 @@ void D3D12Backend::CaptureDraw(const State& s, uint32_t prim, uint32_t count, co
 void D3D12Backend::EndDrawCapture(const State& s, const Assembled& a, uint32_t count, const DrawConstants& c) {
     // breakdown-recomp patch: XBE_CAPTURE_CONSTANTS set, every draw lists its constants (skinned meshes' bones)
     if (count <= kQuadVertices || diag::CaptureConstants()) CaptureInputs(s, a, c);
+    // breakdown-recomp patch (j, 2026-11-20: stealth T'lan torn into shards): detailed captures also save each draw's
+    // vertex buffers whole (vb_<draw>_<buffer>.bin) and its index count, with each register's buffer, offset and
+    // format on the line, so a mesh's bad vertices can be found
+    if (diag::g_detailed) {
+        uint32_t draw = cap_i_ - 1;
+        fprintf(cap_, "\n     layout");
+        for (int r = 0; r < 16; r++)
+            if (a.regs >> r & 1)
+                fprintf(cap_, " v%d:b%u+%u f%u", r, a.elements[size_t(r)].buffer, a.elements[size_t(r)].offset,
+                        a.elements[size_t(r)].format);
+        for (uint32_t i = 0; i < a.buffer_count; i++) {
+            const VertexBuffer& vb = a.buffers[i];
+            fprintf(cap_, " | b%u stride %u bytes %u", i, vb.stride, vb.bytes);
+            char name[48];
+            std::snprintf(name, sizeof(name), "vb_%04u_%u.bin", draw, i);
+            if (FILE* fp = _wfopen((cap_dir_ / name).c_str(), L"wb")) {
+                if (vb.src && vb.bytes) std::fwrite(vb.src, 1, vb.bytes, fp);
+                std::fclose(fp);
+            }
+        }
+        // the index list the draw used (converted draws: into the converted vertices above)
+        fprintf(cap_, " | indices %zu%s", a.indices.size(), a.vertices.empty() ? "" : " (converted vertices)");
+        if (!a.indices.empty()) {
+            char name[48];
+            std::snprintf(name, sizeof(name), "ib_%04u.bin", draw);
+            if (FILE* fp = _wfopen((cap_dir_ / name).c_str(), L"wb")) {
+                std::fwrite(a.indices.data(), sizeof(a.indices[0]), a.indices.size(), fp);
+                std::fclose(fp);
+            }
+        }
+    }
     fputc('\n', cap_);
 }
 

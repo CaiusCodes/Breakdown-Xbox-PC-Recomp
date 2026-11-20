@@ -852,15 +852,14 @@ X86_FUNC(sub_0005C610) {
             LOGR("mouse: off the ladder");
         }
         on_ladder = ladder;
-        if (on_ladder && dp.yaw) {
-            float now = facing - dp.yaw;  // where the mouse would put it (the facing falls as the mouse goes right)
-            float rel = std::remainder(now - anchor, 360.0f);
-            float limited = std::clamp(rel, -90.0f, 90.0f);
-            dp.yaw -= limited - rel;  // what the limit takes off
-            if (std::fabs(dp.yaw) < 1e-4f) dp.yaw = 0;
+        // j, 2026-11-20: "my whole body moves when I look left and right, my body should be on the ladder still": on
+        // a ladder the mouse's yaw goes to the stick model instead (MouseLook), which turns the head as the right
+        // stick does, about 90 degrees each way, and the body stays facing the ladder
+        if (on_ladder) {
+            dp.yaw = 0;
+            dp.held = dp.frames;
         }
-    }
-    if (dp.yaw) {
+    }    if (dp.yaw) {
         uint32_t q = cam - 0x3A0 + 0x10;
         float qx = f(q), qy = f(q + 4), qz = f(q + 8), qw = f(q + 12);
         if (std::isfinite(qy) && std::isfinite(qw) && std::fabs(qx) < 0.01f && std::fabs(qz) < 0.01f &&
