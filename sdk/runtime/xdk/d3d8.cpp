@@ -1993,6 +1993,8 @@ std::vector<uint32_t> g_captured_free;
 uint32_t g_recording = 0, g_rec_thread = 0;
 // breakdown-recomp patch: each push buffer's stream bindings when it began recording (BeginPushBuffer, RunPushBuffer)
 std::unordered_map<uint32_t, std::array<gpu::State::Stream, 16>> g_rec_streams;
+// breakdown-recomp patch: and the input override as the CPU side had it then (none when it was off)
+std::unordered_map<uint32_t, RawArrays> g_rec_input;
 uint32_t g_saved_push = 0, g_saved_threshold = 0;
 bool g_replaying = false;
 }  // namespace
@@ -2265,6 +2267,7 @@ HLE_STDCALL(D3DDevice_BeginPushBuffer, 1) {
     g_recording = pb;
     g_rec_thread = ctx.thread_handle;
     g_rec_streams[pb] = g_state.streams;  // breakdown-recomp patch: the vertex arrays its raw draws read (RunPushBuffer)
+    g_rec_input[pb] = g_cpu_input ? g_input : RawArrays{};
     ::hle::g_recorder = Record;
     LOG_FIRST(8, "d3d: BeginPushBuffer %08X data %08X allocation %u", pb, data, alloc);
     return 0;
@@ -2313,11 +2316,20 @@ HLE_STDCALL(D3DDevice_RunPushBuffer, 2) {
     // j's captures 202513 to 202533, every own draw "the D3D streams, attr0 00000000"). The streams bound when the
     // buffer began recording are put back while it runs, and the current ones after (running a buffer leaves the
     // CPU's state alone).
+    // breakdown-recomp patch: the same holds for the input override. The cloak pass is a buffer that sets it (replayed
+    // SetVertexShaderInput) and never clears it; the next stealth T'lan's own buffer, run right after, fell back to the
+    // cloak's last arrays for its raw draws (j's capture 214336, 2026-11-20: draws 436 to 451, "the input override
+    // (attr0 035A17B0), input 1 cpu 0", stretched orange and black shards). A buffer runs with the override it was
+    // recorded under (none, unless the CPU side had one on then), and the one in effect before it is put back after.
     auto rec = g_rec_streams.find(a[0]);
+    auto rec_input = g_rec_input.find(a[0]);
     const auto saved_streams = g_state.streams;
+    const RawArrays saved_input = g_input;
     if (rec != g_rec_streams.end()) g_state.streams = rec->second;
+    if (rec_input != g_rec_input.end()) g_input = rec_input->second;
     Execute(ctx, data, data + size - 4);
     if (rec != g_rec_streams.end()) g_state.streams = saved_streams;
+    if (rec_input != g_rec_input.end()) g_input = saved_input;
     g_replaying = was;
     return 0;
 }
