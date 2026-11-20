@@ -46,7 +46,7 @@ Done when: the harness binary and `<Title>.exe` + `<Title>.dll` link.
 
 Run the harness on the extracted game. Each stop is one missing or wrong piece: an unimplemented kernel export, an XDK
 function not found by signature, a structure offset, a file path. Fix one at a time and keep a log of each in
-`docs/progress.md`. Useful switches: `XBE_PUSHDUMP`, `XBE_FMTDUMP` (push buffer methods), F3 thread dumps on Windows.
+`docs/progress.md`. Useful switches: `XBE_PUSHDUMP`, `XBE_FMTDUMP` (push buffer methods), `XBE_DRAW_STACK=<texture data address>` (the guest code that drew it), F3 thread dumps on Windows.
 
 Done when: the title runs its main loop without stopping.
 

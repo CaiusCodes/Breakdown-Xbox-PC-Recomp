@@ -29,6 +29,7 @@
 #include "xdk/d3d8.h"
 #include "xdk/hle.h"
 #include "xdk/layout.h"
+#include "kernel/memory.h"  // breakdown-recomp patch
 
 using namespace kernel;
 
@@ -1332,10 +1333,41 @@ bool DrawWithInput(uint32_t prim, uint32_t start, uint32_t count, const uint8_t*
 }  // namespace
 }  // namespace d3d
 
+// breakdown-recomp patch (debug): XBE_DRAW_STACK=<texture data address> logs, the first 60 times a draw samples it
+// on stage 0, the return addresses on the guest stack (what decided to draw it)
+void DrawStack(uint32_t count) {
+    static const uint32_t want = [] {
+        const char* e = std::getenv("XBE_DRAW_STACK");
+        return e ? uint32_t(std::strtoul(e, nullptr, 16)) & 0x0FFFFFFF : 0u;
+    }();
+    if (!want || !g_state.textures[0]) return;
+    gpu::TextureDesc d;
+    static int logged = 0;
+    if (!gpu::Describe(g_state.textures[0], d) || (d.data & 0x0FFFFFFF) != want || logged >= 60) return;
+    kernel::Thread* th = kernel::Current();
+    if (!th || !th->ctx) return;
+    logged++;
+    std::string calls;
+    for (uint32_t i = 0; i < 256; i++) {
+        uint32_t at = th->ctx->esp + i * 4;
+        if ((at & 0xFFF) == 0 || i == 0)
+            if (!mem::IsCommitted(at)) break;
+        uint32_t v = R32(at);
+        if (v < 0x11005 || v >= 0x210000) continue;
+        auto b8 = [](uint32_t va) { return G<uint8_t>(va); };
+        if (b8(v - 5) != 0xE8 && b8(v - 2) != 0xFF && b8(v - 3) != 0xFF && b8(v - 6) != 0xFF) continue;
+        char b[24];
+        std::snprintf(b, sizeof(b), " %X@+%X", v, i * 4);
+        calls += b;
+    }
+    LOGR("d3d: draw of %08X (%u)%s:%s", want, count, InReplay() ? " replayed" : "", calls.c_str());
+}
+
 HLE_STDCALL(D3DDevice_DrawVertices, 3) {
     std::lock_guard<std::recursive_mutex> lock(g_lock);
     Walk(Dev(kDevPush));  // a visibility test begun since the last draw counts this one
     SyncDeferred();
+    DrawStack(a[2]);
     if (DrawWithInput(a[0], a[1], a[2], nullptr)) return 0;
     if (g_backend) g_backend->Draw(g_state, a[0], a[1], a[2], nullptr);
     return 0;
@@ -1346,6 +1378,7 @@ HLE_STDCALL(D3DDevice_DrawIndexedVertices, 3) {
     Walk(Dev(kDevPush));
     SyncDeferred();
     const uint8_t* indices = a[2] ? static_cast<const uint8_t*>(HostPtr(a[2])) : nullptr;
+    DrawStack(a[1]);
     if (DrawWithInput(a[0], 0, a[1], indices)) return 0;
     if (g_backend) g_backend->Draw(g_state, a[0], 0, a[1], indices);
     return 0;
@@ -1381,6 +1414,7 @@ uint32_t UpVertices(const void* src, uint32_t bytes) {
 
 void DrawUp(uint32_t prim, uint32_t count, const void* vertices, uint32_t stride) {
     if (!g_backend || !count || !stride) return;
+    DrawStack(count);
     SyncDeferred();
     auto stream = g_state.streams[0];
     g_state.streams[0] = {UpVertices(vertices, count * stride), stride};
@@ -1847,6 +1881,7 @@ struct ArrayDraws {
         if (prim && !indices.empty())
             LOG_FIRST(8, "d3d: pushed array draw, prim %u, %zu vertices (%u ranges%s), %s", prim, indices.size(), ranges,
                       elements ? " and index runs" : "", raw.valid ? "pushed arrays" : "the D3D streams");
+        if (prim && !indices.empty()) DrawStack(uint32_t(indices.size()));
         if (prim && g_backend && raw.valid && !indices.empty()) {
             raw.DrawIndexed(prim, indices.data(), uint32_t(indices.size()));
         } else if (prim && g_backend && !indices.empty()) {

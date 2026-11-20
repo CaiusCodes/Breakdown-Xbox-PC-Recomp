@@ -1,0 +1,19 @@
+skip_intro 1
+infinite_health 1
+270 START 6
+770 START 6
+900 DOWN 6
+1050 A 6
+1160 RIGHT 6
+1200 RIGHT 6
+1250 A 6
+1350 UP 6
+1450 A 6
+quit 2360
+teleport 2050:2140.6,214,-1878.5,-134.5
+mouse 0,-12,2070,2080;2,0,2100,2400
+bug_mark 2060,2400
+screen 2290,2300,2310,2320,2330,2340,2350
+window 1920x1080
+aspect_ratio 2
+capture 2300,2350

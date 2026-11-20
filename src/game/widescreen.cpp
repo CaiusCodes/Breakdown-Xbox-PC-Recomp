@@ -292,3 +292,30 @@ X86_FUNC(sub_00192A90) {
     __imp__sub_00192A90(ctx, base);
     breakdown::PutBack(mark);
 }
+
+// breakdown-recomp patch (j, 2026-11-17 to 11-20: rooms seen through doorways and windows, and the wall cameras, at
+// the 16:9 edges were left out until they came into the 4:3 middle). The game keeps its own view test apart from
+// the renderer's: 0x24880 (camera matrix, 65 degrees, 4/3, 2000) turns the field of view into the half angles of
+// four planes (0x2A8DB8 across, from the field of view; 0x2A8DBC up and down, from it over the aspect), and
+// 0x24900 / 0x24950 test spheres against them: each room behind a portal (0x24BD0 through 0x24B50), objects, and
+// what the AI counts as on screen. Reproduced with tests/wide_doorway.txt (j's GAME03 save: the room through the
+// glass on the left goes black around frame 2340). The angle across is widened as the projection is
+// (tan(half) times WideView); the aspect is changed with it so the angle up and down stays the game's.
+X86_EXTERN_FUNC(__imp__sub_00024880);
+X86_FUNC(sub_00024880) {
+    float k = app::WideView();
+    uint32_t pf = ctx.esp + 8, pa = ctx.esp + 12;  // after the return address: matrix, field of view, aspect, far
+    uint32_t f0 = kernel::R32(pf), a0 = kernel::R32(pa);
+    float fov = std::bit_cast<float>(f0), aspect = std::bit_cast<float>(a0);
+    if (k > 1.001f && fov > 1 && fov < 170 && aspect > 0.1f) {
+        constexpr float kRad = 3.14159265f / 180;
+        float wide = 2 * std::atan(k * std::tan(fov * 0.5f * kRad)) / kRad;
+        kernel::W32(pf, std::bit_cast<uint32_t>(wide));
+        kernel::W32(pa, std::bit_cast<uint32_t>(aspect * wide / fov));
+        static int logged = 0;
+        if (logged++ < 2) LOGR("breakdown: the game's view test widened from %.1f to %.1f degrees across", fov, wide);
+    }
+    __imp__sub_00024880(ctx, base);
+    kernel::W32(pf, f0);
+    kernel::W32(pa, a0);
+}
