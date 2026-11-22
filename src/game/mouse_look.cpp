@@ -229,6 +229,7 @@ struct DirectPitch {
     uint32_t best_frame = 0;
 };
 DirectPitch g_dp;
+constexpr float kHeadUnits = 65536.0f / 360.0f, kHeadSign = -1.0f;  // the head's turn (+0x24): mouse right, it falls
 // the smallest stored value the scripts turn the view by, each way: walking in hon_under, 100 down accelerates the
 // view (54) but -100 up does not move it at all; -128 up accelerates it (-91), the nearest to the downward response
 int32_t g_probe_down = 100, g_probe_up = 128;
@@ -767,6 +768,22 @@ X86_FUNC(sub_0005C270) {
     dp.look_yaw = dp.look_pitch = 0;
 }
 
+// breakdown-recomp patch (j, 2026-11-22: on the bar "one or two instances where the camera flicked up again" and "when
+// I stop on the bar ... it does jitter a little"): the game also sets the pitch and the head's turn between the view
+// controller's step and the view being built, so the values put back after the step sometimes reached the picture a
+// frame late. They are written again right before 0x5C910 builds the view.
+X86_EXTERN_FUNC(__imp__sub_0005C910);
+X86_FUNC(sub_0005C910) {
+    using namespace breakdown;
+    auto& dp = g_dp;
+    uint32_t cam = kernel::R32(ctx.esp + 4);
+    if (cam && cam == dp.cam && dp.head_on) {
+        if (dp.head_mouse) kernel::W32(cam + 0x24, uint32_t(int32_t(std::lround(dp.head * kHeadUnits * kHeadSign))));
+        if (dp.hold_pitch) kernel::W32(cam + 0x14, uint32_t(dp.pitch_value));
+    }
+    __imp__sub_0005C910(ctx, base);
+}
+
 // the view controller step (see DirectPitch)
 X86_EXTERN_FUNC(__imp__sub_0005C610);
 X86_FUNC(sub_0005C610) {
@@ -882,7 +899,7 @@ X86_FUNC(sub_0005C610) {
     // breakdown-recomp patch (j, 2026-11-22: "while jumping I can't look around with the mouse"): mode 5 is a jump; the
     // mouse turns the head there (below) and the body takes the turn on landing
     bool jump = mode == 5;
-    if (dp.yaw && mode > 2 && !bar && !jump) dp.yaw = 0;
+    if (dp.yaw && mode > 2 && !bar && !jump && !dp.head_on) dp.yaw = 0;
     // breakdown-recomp patch (j, 2026-11-17, marks 213350..213404 climbing): the word at +0x5094 (0x12, 0x20 ...) is not
     // a ladder flag: it is 0 on a ladder and stays 0x20 after the bar, where holding the mouse back on it left the
     // mouse at stick speed until the next thing touched. Nothing holds the direct yaw back on it any more.
@@ -911,8 +928,21 @@ X86_FUNC(sub_0005C610) {
     // yaw turns that instead of the body, at the mouse's own speed, up to 90 degrees each way, and stays where the
     // mouse leaves it (written after the game's step each frame); the pad's right stick takes it back while it moves.
     static const bool head_test = app::Testing() && app::TestOption("head_test") == "1";  // test aid: on foot too
-    bool head_only = (kernel::R32(cam - 0x3A0 + 0x5198) == 3) || bar || jump || head_test;
-    constexpr float kHeadUnits = 65536.0f / 360.0f, kHeadSign = -1.0f;  // mouse right: the angle falls
+    bool ladder_now = kernel::R32(cam - 0x3A0 + 0x5198) == 3;
+    bool head_only = ladder_now || bar || jump || head_test;
+    // breakdown-recomp patch (j, 2026-11-22: "when I go up a ladder, when coming off it flicks my camera in another
+    // direction"): climbing off at the top, the game still moves the hero for a moment and turns the body back to the
+    // ladder, so the head's turn handed to the body at once was lost. The head keeps it while the hero is in a mode
+    // past crouching and for 30 frames after a ladder, then the body takes it.
+    static bool was_ladder = false;
+    static uint32_t grace = 0;
+    if (head_only) {
+        grace = 0;
+        was_ladder = ladder_now;
+    } else if (dp.head_on && dp.head_mouse) {
+        grace++;
+        if ((mode > 2 && grace <= 120) || (was_ladder && grace <= 30)) head_only = true;
+    }
     if (head_only) {
         if (!dp.head_on) {
             dp.head_on = true;
@@ -947,6 +977,7 @@ X86_FUNC(sub_0005C610) {
         dp.head_on = dp.head_mouse = dp.hold_pitch = false;
         dp.head = 0;
     }
+    if (mode > 2) dp.yaw = 0;  // the body is the game's here
     if (dp.yaw) {
         uint32_t q = cam - 0x3A0 + 0x10;
         float qx = f(q), qy = f(q + 4), qz = f(q + 8), qw = f(q + 12);
