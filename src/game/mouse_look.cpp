@@ -930,10 +930,10 @@ X86_FUNC(sub_0005C610) {
     static const bool head_test = app::Testing() && app::TestOption("head_test") == "1";  // test aid: on foot too
     bool ladder_now = kernel::R32(cam - 0x3A0 + 0x5198) == 3;
     bool head_only = ladder_now || bar || jump || head_test;
-    // breakdown-recomp patch (j, 2026-11-22: "when I go up a ladder, when coming off it flicks my camera in another
-    // direction"): climbing off at the top, the game still moves the hero for a moment and turns the body back to the
-    // ladder, so the head's turn handed to the body at once was lost. The head keeps it while the hero is in a mode
-    // past crouching and for 30 frames after a ladder, then the body takes it.
+    // The head keeps its turn while the hero is in a mode past crouching (up to 120 frames), then the body takes it.
+    // breakdown-recomp patch (j, 2026-11-22: off a ladder "I just want to come off the ladder body straight forward
+    // and camera looking forward. This was the way the game was intended"): a ladder's head turn is not handed on;
+    // the view comes off the ladder facing where the body does.
     static bool was_ladder = false;
     static uint32_t grace = 0;
     if (head_only) {
@@ -941,7 +941,7 @@ X86_FUNC(sub_0005C610) {
         was_ladder = ladder_now;
     } else if (dp.head_on && dp.head_mouse) {
         grace++;
-        if ((mode > 2 && grace <= 120) || (was_ladder && grace <= 30)) head_only = true;
+        if (mode > 2 && grace <= 120 && !was_ladder) head_only = true;
     }
     if (head_only) {
         if (!dp.head_on) {
@@ -972,11 +972,16 @@ X86_FUNC(sub_0005C610) {
             kernel::W32(cam + 0xF8, 0);
         }
     } else if (dp.head_on) {
-        // the head's turn goes to the body, so the view stays where the mouse left it instead of swinging back
-        if (dp.head_mouse && mode <= 2) {
+        // the head's turn goes to the body, so the view stays where the mouse left it instead of swinging back (the
+        // bar, a jump); off a ladder the view faces forward with the body
+        if (was_ladder) {
+            kernel::W32(cam + 0x24, 0);
+            kernel::W32(cam + 0xE0, 0);
+        } else if (dp.head_mouse && mode <= 2) {
             dp.yaw += dp.head;
             kernel::W32(cam + 0x24, 0);
         }
+        was_ladder = false;
         LOGR("mouse: the mouse turns the body again (head turned %.1f)", dp.head);
         dp.head_on = dp.head_mouse = dp.hold_pitch = false;
         dp.head = 0;
@@ -1004,13 +1009,17 @@ X86_FUNC(sub_0005C610) {
                 poke_at = -1;
             }
         }
+        // j, 2026-11-22 again: "after I get off the ladder the camera seems to move on its own ... slow ... I just want
+        // ... camera looking forward": with the mouse the view on foot is the body's, so the head is kept straight
+        // (the game's own look-around after a ladder included)
+        (void)moving;
         int32_t h = int32_t(kernel::R32(cam + 0x24));
-        if (!head_only && !dp.head_on && mode <= 2 && h != 0 && moving && dp.pad_yaw + 2 < dp.frames) {
-            dp.yaw += float(h) / kHeadUnits * kHeadSign;
+        if (!head_only && !dp.head_on && mode <= 2 && dp.pad_yaw + 2 < dp.frames && g_mouse_look &&
+            (h != 0 || kernel::R32(cam + 0xE0) != 0)) {
             kernel::W32(cam + 0x24, 0);
             kernel::W32(cam + 0xE0, 0);
             static int logged = 0;
-            if (logged++ < 8) LOGR("mouse: walking with the head turned %.1f: the body takes it", float(h) / kHeadUnits * kHeadSign);
+            if (logged++ < 8) LOGR("mouse: on foot the head is kept straight (it was turned %.1f)", float(h) / kHeadUnits * kHeadSign);
         }
     }
     if (dp.yaw) {
@@ -1044,12 +1053,16 @@ X86_FUNC(sub_0005C610) {
         return;
     }
     int32_t lo = (std::max)(int32_t(kernel::R32(cam + 0x108)), -0x471C), hi = (std::min)(int32_t(kernel::R32(cam + 0x10C)), 0x471C);
-    int32_t want = before + int32_t(std::lround(dp.pending * (65536.0f / 360.0f)));
+    // breakdown-recomp patch (j, 2026-11-22: on the bar, moving the mouse up while stopping a move "snaps up"): the
+    // move's end sets the hanging pitch again before this step, and the mouse's angle was added to that; while the
+    // pitch is held it is added to the held pitch instead
+    int32_t base_pitch = dp.hold_pitch && dp.head_on ? dp.pitch_value : before;
+    int32_t want = base_pitch + int32_t(std::lround(dp.pending * (65536.0f / 360.0f)));
     int32_t got = std::clamp(want, lo, hi);
     kernel::W32(cam + 0x14, uint32_t(got));
     kernel::W32(cam + 0xF8, 0);  // no velocity left to carry on
     if (dp.head_on && !jump) dp.hold_pitch = true, dp.pitch_value = got;
-    dp.pending = got == want ? dp.pending - float(got - before) * (360.0f / 65536.0f) : 0;
+    dp.pending = got == want ? dp.pending - float(got - base_pitch) * (360.0f / 65536.0f) : 0;
 }
 
 #ifdef MOUSE_TEST_AID
