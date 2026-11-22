@@ -1,6 +1,6 @@
 @echo off
 rem Saves a problem report zip on your Desktop: the logs, the newest crash dumps, settings.toml and info.txt.
-rem For when the game crashed or froze and F1 > Report a problem cannot be reached.
+rem Run it after a bug (F8 marks it in game), a crash or a freeze.
 cd /d "%~dp0"
 echo Saving a problem report, this takes a few seconds ...
 start "" /wait "%~dp0Breakdown.exe" --save-report

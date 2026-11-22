@@ -111,6 +111,24 @@ void GameMenu(app::MenuTab tab) {
                   "Every gallery picture, sound room track and the bonus movie, as after finishing the story. Your "
                   "saves are not changed."))
             app::Save();
+        // j, 2026-11-22: Cheats above Bug reports and testing
+        app::Heading("Cheats");
+        if (Check("Infinite health", g_infinite_health, "Hits never lower your health. Takes effect at once."))
+            app::Save();
+        // breakdown-recomp patch: no-clip, for looking around levels; not saved
+        if (Check("No clipping", g_no_clip,
+                  "For testing: walk through walls and doors. Space rises, C sinks, Shift is faster; you never fall "
+                  "while it is on (floors going up still lift you). Off again at the next start."))
+            LOGR("settings menu: no clipping %s", g_no_clip ? "on" : "off");
+        // breakdown-recomp patch: every key item (keycards and the like) and every weapon; not saved
+        if (Check("All items and weapons", g_all_key_items,
+                  "For testing: carry every keycard and key item, so locked doors open, and every weapon, loaded. "
+                  "Off again at the next start; what was given stays until the game takes it."))
+            LOGR("settings menu: all items and weapons %s", g_all_key_items ? "on" : "off");
+        // breakdown-recomp patch: weapons never run out; not saved
+        if (Check("Unlimited ammo", g_unlimited_ammo,
+                  "Your weapons' magazines and spare rounds stay full. Off again at the next start."))
+            LOGR("settings menu: unlimited ammo %s", g_unlimited_ammo ? "on" : "off");
         {
             // the areas in story order (the game's table at 0x2439D8); New Game then starts at the chosen one's
             // entrance (src/game/level_select.cpp). Not saved: every start begins with the normal story.
@@ -154,23 +172,6 @@ void GameMenu(app::MenuTab tab) {
                 LOGR("settings menu: level select %s", chosen ? areas[chosen] : "off");
             }
         }
-        app::Heading("Cheats");
-        if (Check("Infinite health", g_infinite_health, "Hits never lower your health. Takes effect at once."))
-            app::Save();
-        // breakdown-recomp patch: no-clip, for looking around levels; not saved
-        if (Check("No clipping", g_no_clip,
-                  "For testing: walk through walls and doors. Space rises, C sinks, Shift is faster; you never fall "
-                  "while it is on (floors going up still lift you). Off again at the next start."))
-            LOGR("settings menu: no clipping %s", g_no_clip ? "on" : "off");
-        // breakdown-recomp patch: every key item (keycards and the like) and every weapon; not saved
-        if (Check("All items and weapons", g_all_key_items,
-                  "For testing: carry every keycard and key item, so locked doors open, and every weapon, loaded. "
-                  "Off again at the next start; what was given stays until the game takes it."))
-            LOGR("settings menu: all items and weapons %s", g_all_key_items ? "on" : "off");
-        // breakdown-recomp patch: weapons never run out; not saved
-        if (Check("Unlimited ammo", g_unlimited_ammo,
-                  "Your weapons' magazines and spare rounds stay full. Off again at the next start."))
-            LOGR("settings menu: unlimited ammo %s", g_unlimited_ammo ? "on" : "off");
         break;
     }
     case app::MenuTab::Controls: {

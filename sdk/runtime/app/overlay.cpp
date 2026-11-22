@@ -566,19 +566,17 @@ std::string UpdateLine(const UpdateState& u) {
     return {};
 }
 
-// breakdown-recomp patch: the foot of the page list, bottom up: Close, Reset (Display and Graphics), Report a problem
-// and Check for updates. A task's state is a line of muted text under its button while it has one.
+// breakdown-recomp patch: the foot of the page list, bottom up: Close, Reset (Display and Graphics) and Check for
+// updates. A task's state is a line of muted text under its button while it has one.
 void NavFoot(Settings& s, bool video, float w, float body_h, bool& open) {
     const ImGuiStyle& st = ImGui::GetStyle();
     const float button = ImGui::GetFrameHeight(), gap = st.ItemSpacing.y;
     UpdateState u = Update();
-    ReportState report = Report();
     std::string update_line = UpdateLine(u);
     const bool offer = u.stage == UpdateStage::Available;
     auto lines = [&](const std::string& t) { return t.empty() ? 0.0f : ImGui::CalcTextSize(t.c_str(), nullptr, false, w).y + gap; };
-    const float note_h = ImGui::GetTextLineHeight() * 3 + st.FramePadding.y * 2;  // the "What happened?" box
-    float h = button * (3 + (video ? 1 : 0) + (offer ? 1 : 0)) + gap * (2 + (video ? 1 : 0) + (offer ? 1 : 0)) +
-              lines(update_line) + lines(report.message) + ImGui::GetTextLineHeight() + note_h + gap * 2;
+    float h = button * (2 + (video ? 1 : 0) + (offer ? 1 : 0)) + gap * (1 + (video ? 1 : 0) + (offer ? 1 : 0)) +
+              lines(update_line);
     ImGui::SetCursorPosY(std::max(ImGui::GetCursorPosY(), body_h - h));
     auto status = [&](const std::string& t) {
         if (t.empty()) return;
@@ -601,15 +599,8 @@ void NavFoot(Settings& s, bool video, float w, float body_h, bool& open) {
             Hint("This is a build folder, not a release: update it with git pull and build.bat.");
         }
     }
-    // breakdown-recomp patch: what happened, in the player's words, goes into the report as note.txt
-    ImGui::TextDisabled("What happened?");
-    BugNoteBox(w, note_h);
-    Hint("Describe the problem: what you did, what went wrong, and where. F8 during play marks the moment with a "
-         "picture; the report includes those too.");
-    if (QuietButton("Report a problem")) SaveReport();
-    Hint("Saves a zip with your logs, settings, crash reports, F8 bug marks and the text above to the Desktop and "
-         "opens the page to report it on. Attach the zip there.");
-    status(report.message);
+    // breakdown-recomp patch (j, 2026-11-22): no "What happened?" box or Report a problem in the menu; "Make a
+    // problem report.bat" still makes the zip
     if (video) {
         if (QuietButton("Reset")) ResetVideo(s);
         Hint("Puts every Display and Graphics setting back to its default.");

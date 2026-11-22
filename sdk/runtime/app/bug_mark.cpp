@@ -95,7 +95,7 @@ void MarkBug() {
     Prune(dir);
     {
         std::lock_guard l(g_lock);
-        g_toast = "Bug " + std::to_string(n) + " marked. Describe it later in F1 > Report a problem.";
+        g_toast = "Bug " + std::to_string(n) + " marked.";
     }
     g_toast_until = NowMs() + 3500;
 }

@@ -79,7 +79,7 @@ Press **F1** at any time for the settings, in a panel down the side of the scree
 ### Quality of Life
 
 - Built-in **update checker** (F1 > Check for updates). Updates keep your imported game, saves and settings
-- **F8 bug marks** and **Report a problem**, so a bug report carries a picture of the moment, where you were and what you pressed
+- **F8 bug marks** and **Make a problem report.bat**, so a bug report carries a picture of the moment, where you were and what you pressed
 - Portable installation with local saves and settings
 
 ## Screenshots
@@ -149,9 +149,8 @@ You can also download the latest release zip and extract it over your existing B
 
 ## Reporting Issues
 
-Found a bug? Press **F8** the moment it happens: it saves a picture, the area, your position and the last few seconds of buttons. Then open **F1**, type what happened in **What happened?**, and press **Report a problem**. It saves a zip on your Desktop and opens the [issues page](https://github.com/CaiusCodes/breakdown-xbox-pc-recomp/issues): describe what happened and attach the zip. Nothing is sent by itself.
+Found a bug? Press **F8** the moment it happens: it saves a picture, the area, your position and the last few seconds of buttons. Then close the game and run **Make a problem report.bat** in the Breakdown folder. It saves a zip with your logs and bug marks: open a [new issue](https://github.com/CaiusCodes/breakdown-xbox-pc-recomp/issues), describe what happened and attach the zip. Nothing is sent by itself.
 
-If the game crashed or froze, run `Make a problem report.bat` in the Breakdown folder instead. It saves the same zip.
 
 The logs are in `resources\logs\`.
 
