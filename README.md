@@ -107,6 +107,23 @@ Press **F1** at any time for the settings, in a panel down the side of the scree
 |---|---|
 | ![Solus](docs/screenshots/solus-1.jpg) | ![Solus](docs/screenshots/solus-3.jpg) |
 | ![Solus](docs/screenshots/gameplay-3.jpg) | ![Solus](docs/screenshots/solus-2.jpg) |
+| ![Solus up close](docs/screenshots/solus-4.jpg) | ![Solus: "Investigation required."](docs/screenshots/solus-5.jpg) |
+
+### T'lan
+
+![A T'lan up close](docs/screenshots/tlan-closeup.jpg)
+
+### Artwork
+
+The Extras gallery's artwork, which unlocks as you play (or with F1 > Game > Unlock all extras).
+
+<p align="center"><img src="docs/screenshots/art-poster.jpg" alt="Breakdown poster artwork" width="480"></p>
+
+| | |
+|---|---|
+| ![Derrick](docs/screenshots/art-derrick.jpg) | ![Alex](docs/screenshots/art-alex.jpg) |
+| ![Solus](docs/screenshots/art-solus.jpg) | ![The T'lan](docs/screenshots/art-tlan.jpg) |
+| ![Derrick and Alex](docs/screenshots/art-derrick-alex.jpg) | |
 
 ## Keyboard & Mouse Controls
 
