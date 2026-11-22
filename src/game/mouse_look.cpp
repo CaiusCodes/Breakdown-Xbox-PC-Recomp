@@ -221,6 +221,8 @@ struct DirectPitch {
     bool head_mouse = false; // the mouse has moved since: its angle is written each frame
     uint32_t pad_yaw = 0;    // the last frame the pad's own right stick turned (it keeps the head then)
     float look_yaw = 0, look_pitch = 0;  // cutscenes and the bed (view modes 3 to 5): degrees for the look object
+    bool hold_pitch = false;  // on a ladder or the bar the mouse has set the pitch: kept against the game's moves
+    int32_t pitch_value = 0;  // that pitch (+0x14)
     uint32_t cam = 0;      // the player's view controller (nearest the camera last frame)
     uint32_t best = 0;     // this frame's nearest so far
     float best_d = 0;
@@ -877,7 +879,10 @@ X86_FUNC(sub_0005C610) {
     // breakdown-recomp patch (j, 2026-11-17: "when I press crouch I can't turn with my mouse"): mode 1 is crouching
     // (marks 192608 standing, 192611 crouched at the same spot, and 113553)
     // j, 2026-11-17 again: prone (no button: certain low passages) is mode 2 (marks 195517 standing, 195521 prone)
-    if (dp.yaw && mode > 2 && !bar) dp.yaw = 0;
+    // breakdown-recomp patch (j, 2026-11-22: "while jumping I can't look around with the mouse"): mode 5 is a jump; the
+    // mouse turns the head there (below) and the body takes the turn on landing
+    bool jump = mode == 5;
+    if (dp.yaw && mode > 2 && !bar && !jump) dp.yaw = 0;
     // breakdown-recomp patch (j, 2026-11-17, marks 213350..213404 climbing): the word at +0x5094 (0x12, 0x20 ...) is not
     // a ladder flag: it is 0 on a ladder and stays 0x20 after the bar, where holding the mouse back on it left the
     // mouse at stick speed until the next thing touched. Nothing holds the direct yaw back on it any more.
@@ -906,13 +911,13 @@ X86_FUNC(sub_0005C610) {
     // yaw turns that instead of the body, at the mouse's own speed, up to 90 degrees each way, and stays where the
     // mouse leaves it (written after the game's step each frame); the pad's right stick takes it back while it moves.
     static const bool head_test = app::Testing() && app::TestOption("head_test") == "1";  // test aid: on foot too
-    bool head_only = (kernel::R32(cam - 0x3A0 + 0x5198) == 3) || bar || head_test;
+    bool head_only = (kernel::R32(cam - 0x3A0 + 0x5198) == 3) || bar || jump || head_test;
     constexpr float kHeadUnits = 65536.0f / 360.0f, kHeadSign = -1.0f;  // mouse right: the angle falls
     if (head_only) {
         if (!dp.head_on) {
             dp.head_on = true;
             dp.head_mouse = false;
-            LOGR("mouse: the mouse turns the head (%s)", bar ? "the bar" : head_test ? "head_test" : "a ladder");
+            LOGR("mouse: the mouse turns the head (%s)", bar ? "the bar" : jump ? "a jump" : head_test ? "head_test" : "a ladder");
         }
         if (dp.pad_yaw + 2 >= dp.frames) dp.head_mouse = false;  // the pad's stick has it
         if (dp.yaw && !dp.head_mouse) {
@@ -925,6 +930,13 @@ X86_FUNC(sub_0005C610) {
             kernel::W32(cam + 0xE0, 0);  // no velocity left to carry on
         }
         dp.yaw = 0;
+        // breakdown-recomp patch (j, 2026-11-22: moving along the bar and letting go, "the camera just points up"):
+        // a move along the bar sets the hanging pitch again (+0x14 = -8192, 45 degrees up) and swings the head along
+        // the bar. Once the mouse has set the pitch here it is kept: the game's changes to it are put back.
+        if (dp.hold_pitch && dp.asked != dp.frames && int32_t(kernel::R32(cam + 0x14)) != dp.pitch_value) {
+            kernel::W32(cam + 0x14, uint32_t(dp.pitch_value));
+            kernel::W32(cam + 0xF8, 0);
+        }
     } else if (dp.head_on) {
         // the head's turn goes to the body, so the view stays where the mouse left it instead of swinging back
         if (dp.head_mouse && mode <= 2) {
@@ -932,7 +944,7 @@ X86_FUNC(sub_0005C610) {
             kernel::W32(cam + 0x24, 0);
         }
         LOGR("mouse: the mouse turns the body again (head turned %.1f)", dp.head);
-        dp.head_on = dp.head_mouse = false;
+        dp.head_on = dp.head_mouse = dp.hold_pitch = false;
         dp.head = 0;
     }
     if (dp.yaw) {
@@ -970,6 +982,7 @@ X86_FUNC(sub_0005C610) {
     int32_t got = std::clamp(want, lo, hi);
     kernel::W32(cam + 0x14, uint32_t(got));
     kernel::W32(cam + 0xF8, 0);  // no velocity left to carry on
+    if (dp.head_on && !jump) dp.hold_pitch = true, dp.pitch_value = got;
     dp.pending = got == want ? dp.pending - float(got - before) * (360.0f / 65536.0f) : 0;
 }
 

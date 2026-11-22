@@ -1620,6 +1620,20 @@ struct RawArrays {
 // the declaration and stream sources instead, their vertices landed anywhere: stray grey triangles and lines across
 // rooms, shadow maps never drawn, receiver passes that changed no pixels.
 RawArrays g_input;
+// breakdown-recomp patch (j's captures 144623 to 144642, 2026-11-22: stealth T'lan shards again): raw array draws that
+// push no arrays of their own fall back to the input override, but the stealth T'lan's cloak pass leaves it on and the
+// next T'lan's own meshes (raw draws after their own recorded SetVertexShader, programs B016D0C1 and B016CF31, from
+// small buffers entered without RunPushBuffer) read the cloak's last arrays. The override serves the vertex program
+// its first draw used (the cloak's 001D08E9); a raw draw under another program reads its streams instead.
+uint32_t g_input_vs = 0;
+bool InputFallback() {
+    if (!g_input.valid) return false;
+    if (!g_input_vs) g_input_vs = g_state.vs_handle;
+    if (g_input_vs == g_state.vs_handle) return true;
+    LOG_FIRST(4, "d3d: a raw draw under vertex program %08X does not take the input override set for %08X",
+              g_state.vs_handle, g_input_vs);
+    return false;
+}
 // breakdown-recomp patch: around an F3 capture (gpu::g_capture), the SetVertexShaderInput calls and the draws that
 // read them go to the log (the stealth T'lan cloak pass investigation)
 int g_input_log = 0;
@@ -1774,6 +1788,7 @@ HLE_STDCALL(D3DDevice_SetVertexShaderInput, 3) {
     if (!d3d::InReplay()) d3d::g_cpu_input = handle != 0;
     RawArrays& in = g_input;
     in = {};
+    g_input_vs = 0;  // breakdown-recomp patch: the next draw names the program it serves
     if (!handle) return 0;
     auto it = g_vs.find(handle);
     for (uint32_t s = 0; s < 16; s++) {
@@ -1935,7 +1950,7 @@ static void RunCommands(uint32_t begin, uint32_t end) {
                 if (prim) vertices.push_back(v);
             } else if (m == kBeginEnd) {
                 if (!v && prim && !(raw.valid && raw.DrawInline(prim, vertices))) DrawInline(prim, vertices);
-                if (!v) arrays.Flush(prim, raw.valid || !g_input.valid ? raw : g_input);
+                if (!v) arrays.Flush(prim, raw.valid || !InputFallback() ? raw : g_input);
                 prim = v;
                 vertices.clear();
                 ApplyImmediate(m, v);
@@ -2216,7 +2231,7 @@ void Execute(X86Context& ctx, uint32_t begin, uint32_t stop) {
                 if (prim) vertices.push_back(v);
             } else if (m == kBeginEnd) {
                 if (!v && prim && !(raw.valid && raw.DrawInline(prim, vertices))) DrawInline(prim, vertices);
-                if (!v) arrays.Flush(prim, raw.valid || !g_input.valid ? raw : g_input);
+                if (!v) arrays.Flush(prim, raw.valid || !InputFallback() ? raw : g_input);
                 prim = v;
                 vertices.clear();
                 ApplyImmediate(m, v);
@@ -2325,11 +2340,12 @@ HLE_STDCALL(D3DDevice_RunPushBuffer, 2) {
     auto rec_input = g_rec_input.find(a[0]);
     const auto saved_streams = g_state.streams;
     const RawArrays saved_input = g_input;
+    const uint32_t saved_input_vs = g_input_vs;
     if (rec != g_rec_streams.end()) g_state.streams = rec->second;
-    if (rec_input != g_rec_input.end()) g_input = rec_input->second;
+    if (rec_input != g_rec_input.end()) g_input = rec_input->second, g_input_vs = 0;
     Execute(ctx, data, data + size - 4);
     if (rec != g_rec_streams.end()) g_state.streams = saved_streams;
-    if (rec_input != g_rec_input.end()) g_input = saved_input;
+    if (rec_input != g_rec_input.end()) g_input = saved_input, g_input_vs = saved_input_vs;
     g_replaying = was;
     return 0;
 }
