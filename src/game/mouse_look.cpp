@@ -953,6 +953,10 @@ X86_FUNC(sub_0005C610) {
         if (dp.yaw && !dp.head_mouse) {
             dp.head_mouse = true;
             dp.head = float(int32_t(kernel::R32(cam + 0x24))) / kHeadUnits * kHeadSign;
+            // breakdown-recomp patch (j, 2026-11-22: on the bar, looking to the side and moving with A or D "auto flicks
+            // the camera"; marks 152006 to 152019: a move accelerates the pitch, +0xFC, and sets its return timer,
+            // +0x11C): once the mouse turns the head the pitch is the mouse's too, held where it is
+            if (!dp.hold_pitch && !jump) dp.hold_pitch = true, dp.pitch_value = int32_t(kernel::R32(cam + 0x14));
         }
         if (dp.head_mouse) {
             dp.head = std::clamp(dp.head + dp.yaw, -90.0f, 90.0f);
@@ -978,6 +982,37 @@ X86_FUNC(sub_0005C610) {
         dp.head = 0;
     }
     if (mode > 2) dp.yaw = 0;  // the body is the game's here
+    // breakdown-recomp patch (j, 2026-11-22: after climbing off a ladder "my body and my head aren't aligned ... I press
+    // W to move forward and I just end up going right or left"; marks 151920/151921: on foot, the head at -17.8 then
+    // -62 degrees, +0xE4 accelerating it with no stick, limits +-62, body unchanged). Off a ladder the hero looks
+    // around by itself for a while, and walking then went where the body faces, not the view. On foot (no ladder, bar
+    // or jump) a head turn the game left is given to the body once the hero walks, so the view and W agree.
+    {
+        static float last_x = 0, last_z = 0;
+        uint32_t pl = cam - 0x3A0;
+        float px = f(pl), pz = f(pl + 8);
+        bool moving = (px - last_x) * (px - last_x) + (pz - last_z) * (pz - last_z) > 0.0004f;
+        last_x = px, last_z = pz;
+        // test aid "head_poke F:angle": the head's turn set to that whole-number angle at test frame F
+        if (app::Testing()) {
+            static int64_t poke_at = -1;
+            static int32_t poke_value = 0;
+            static bool parsed = std::sscanf(app::TestOption("head_poke").c_str(), "%lld:%d", &poke_at, &poke_value) == 2;
+            if (parsed && poke_at >= 0 && app::TestFrames() >= uint64_t(poke_at)) {
+                kernel::W32(cam + 0x24, uint32_t(poke_value));
+                LOGR("test: head turn set to %d", poke_value);
+                poke_at = -1;
+            }
+        }
+        int32_t h = int32_t(kernel::R32(cam + 0x24));
+        if (!head_only && !dp.head_on && mode <= 2 && h != 0 && moving && dp.pad_yaw + 2 < dp.frames) {
+            dp.yaw += float(h) / kHeadUnits * kHeadSign;
+            kernel::W32(cam + 0x24, 0);
+            kernel::W32(cam + 0xE0, 0);
+            static int logged = 0;
+            if (logged++ < 8) LOGR("mouse: walking with the head turned %.1f: the body takes it", float(h) / kHeadUnits * kHeadSign);
+        }
+    }
     if (dp.yaw) {
         uint32_t q = cam - 0x3A0 + 0x10;
         float qx = f(q), qy = f(q + 4), qz = f(q + 8), qw = f(q + 12);
