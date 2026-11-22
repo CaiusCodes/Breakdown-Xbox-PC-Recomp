@@ -237,6 +237,13 @@ struct LadderExit {
     uint32_t frames = 0, stable = 0;
 };
 LadderExit g_exit;
+// the built view's turn about the vertical (radians, atan2 of its forward row's x and z) held through a climb-off
+struct ViewLock {
+    bool on = false, climbing = false, have_last = false;
+    float target = 0, last = 0;  // held turn; last frame's built turn
+    uint32_t frames = 0, settle = 0;
+};
+ViewLock g_lock;
 // the smallest stored value the scripts turn the view by, each way: walking in hon_under, 100 down accelerates the
 // view (54) but -100 up does not move it at all; -128 up accelerates it (-91), the nearest to the downward response
 int32_t g_probe_down = 100, g_probe_up = 128;
@@ -520,6 +527,9 @@ void Apply(uint32_t obj) {
     } else if (look_object) {
         g_dp.look_yaw = std::clamp(g_dp.look_yaw + float(dx) * k, -360.0f, 360.0f);
         yaw_axis = {};
+    } else if (g_lock.on) {
+        g_lock.target -= float(dx) * k / 57.29578f;  // climbing off: the held view turns with the mouse
+        yaw_axis = {};
     } else {
         float turned;
         float rate = fscale * (yaw_axis.turning ? (yaw_axis.pending < 0 ? kLeftRate : kRightRate) : kFirstFrame);
@@ -789,6 +799,53 @@ X86_FUNC(sub_0005C910) {
         if (dp.hold_pitch) kernel::W32(cam + 0x14, uint32_t(dp.pitch_value));
     }
     __imp__sub_0005C910(ctx, base);
+    // breakdown-recomp patch (j, 2026-11-22: off a ladder the view still swung, "it happens after the climbing off
+    // the top of the ladder animation"; tested on hon_under's ladder: X then A at its foot, then up). The view the
+    // controller builds at +0x30 is its turn from the body. Climbing off, the controller is in mode 2, whose view is
+    // the animation's (0x5CE87: head bone, no turn added): from near the head's turn it swings to the ladder's way
+    // out (22.8 degrees to 10 in the test), and after it comes back to straight ahead over a few dozen frames. While
+    // the head is turned the view's turn is held where it was when the climb-off began, the mouse still turning it;
+    // at the end the body takes it (LadderExit) and the view is held straight ahead until the game's has caught up.
+    if (cam && cam == dp.cam) {
+        auto rf = [](uint32_t at) { return std::bit_cast<float>(kernel::R32(at)); };
+        auto wf = [](uint32_t at, float v) { kernel::W32(at, std::bit_cast<uint32_t>(v)); };
+        int16_t view_mode = int16_t(kernel::R16(cam + 0xC));
+        float built = std::atan2(rf(cam + 0x50), rf(cam + 0x58));
+        if (!g_lock.on && view_mode == 2 && dp.head_on && dp.head_mouse && std::fabs(dp.head) > 1 && g_lock.have_last) {
+            g_lock.on = true;
+            g_lock.target = g_lock.last;
+            g_lock.frames = g_lock.settle = 0;
+            LOGR("mouse: climbing off with the head turned %.1f: the view is held at %.1f", dp.head, g_lock.target * 57.29578f);
+        }
+        if (g_lock.on) {
+            float corr = std::remainder(g_lock.target - built, 6.2831853f);
+            float c = std::cos(corr), sn = std::sin(corr);
+            for (uint32_t r = 0; r < 3; r++) {
+                uint32_t row = cam + 0x30 + r * 16;
+                float x = rf(row), z = rf(row + 8);
+                wf(row, x * c + z * sn);
+                wf(row + 8, -x * sn + z * c);
+            }
+            g_lock.settle = view_mode == 0 && !dp.head_on && std::fabs(corr) < 0.005f ? g_lock.settle + 1 : 0;
+            if (++g_lock.frames >= 600 || g_lock.settle >= 10 || (dp.head_on && view_mode == 0 && !g_lock.climbing)) {
+                LOGR("mouse: the view is the body's again (%u frames)", g_lock.frames);
+                g_lock.on = false;
+            }
+            if (view_mode == 2) g_lock.climbing = true;
+            built = g_lock.target;
+        } else {
+            g_lock.climbing = false;
+        }
+        g_lock.last = built;
+        g_lock.have_last = true;
+    }
+#ifdef _WIN32
+    if (cam && cam == dp.cam && Test().log) {
+        auto rf = [](uint32_t at) { return std::bit_cast<float>(kernel::R32(at)); };
+        LOGR("view: frame %llu mode %d yaw %.1f head %.1f", (unsigned long long)app::TestFrames(), int16_t(kernel::R16(cam + 0xC)),
+             std::atan2(rf(cam + 0x50), rf(cam + 0x58)) * 57.29578f, dp.head);
+    }
+#endif
 }
 
 // the view controller step (see DirectPitch)
@@ -990,7 +1047,12 @@ X86_FUNC(sub_0005C610) {
             // the body is turned to where the view looks and held there (below) while the climb-off still turns it
             uint32_t q = cam - 0x3A0 + 0x10;
             if (dp.head_mouse && dp.head != 0 && std::isfinite(f(q + 4)) && std::isfinite(f(q + 12))) {
-                g_exit.th = 2 * std::atan2(f(q + 4), f(q + 12)) - dp.head / 57.29578f;
+                // where the view looks: held through the climb-off (ViewLock), else the body and the head's turn
+                // the view's turn from the body is the head's, or through a climb-off the held one (ViewLock, which
+                // then holds the view straight ahead while the game's view comes back from the climb-off's)
+                float turn = g_lock.on ? g_lock.target : -dp.head / 57.29578f;
+                g_exit.th = 2 * std::atan2(f(q + 4), f(q + 12)) + turn;
+                g_lock.target = 0;
                 g_exit.on = true;
                 g_exit.frames = g_exit.stable = 0;
             }
