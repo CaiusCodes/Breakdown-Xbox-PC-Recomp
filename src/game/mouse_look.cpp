@@ -230,20 +230,6 @@ struct DirectPitch {
 };
 DirectPitch g_dp;
 constexpr float kHeadUnits = 65536.0f / 360.0f, kHeadSign = -1.0f;  // the head's turn (+0x24): mouse right, it falls
-// off a ladder: the body's facing (radians, as 2 atan2(y, w) of its quaternion) held where the view looked
-struct LadderExit {
-    bool on = false;
-    float th = 0;
-    uint32_t frames = 0, stable = 0;
-};
-LadderExit g_exit;
-// the built view's turn about the vertical (radians, atan2 of its forward row's x and z) held through a climb-off
-struct ViewLock {
-    bool on = false, climbing = false, have_last = false;
-    float target = 0, last = 0;  // held turn; last frame's built turn
-    uint32_t frames = 0, settle = 0;
-};
-ViewLock g_lock;
 bool g_on_ladder = false;  // +0x5198 is 3 and the hero is where it took hold (the 0x5C610 hook)
 // the smallest stored value the scripts turn the view by, each way: walking in hon_under, 100 down accelerates the
 // view (54) but -100 up does not move it at all; -128 up accelerates it (-91), the nearest to the downward response
@@ -528,9 +514,8 @@ void Apply(uint32_t obj) {
     } else if (look_object) {
         g_dp.look_yaw = std::clamp(g_dp.look_yaw + float(dx) * k, -360.0f, 360.0f);
         yaw_axis = {};
-    } else if (g_lock.on) {
-        g_lock.target -= float(dx) * k / 57.29578f;  // climbing off: the held view turns with the mouse
-        yaw_axis = {};
+    } else if (view_mode == 2) {
+        yaw_axis = {};  // an animation's view (climbing off a ladder): the mouse waits for it to end
     } else {
         float turned;
         float rate = fscale * (yaw_axis.turning ? (yaw_axis.pending < 0 ? kLeftRate : kRightRate) : kFirstFrame);
@@ -548,6 +533,9 @@ void Apply(uint32_t obj) {
         pitch_axis = {};
         g_dp.pending = 0;
         g_dp.look_pitch = 0;
+    } else if (view_mode == 2) {
+        g_dp.pending = 0;
+        pitch_axis = {};
     } else if (look_object) {
         g_dp.pending = 0;
         g_dp.look_pitch = std::clamp(g_dp.look_pitch + float(dy) * k * (g_mouse_invert_y ? -1.0f : 1.0f), -360.0f, 360.0f);
@@ -795,51 +783,23 @@ X86_FUNC(sub_0005C910) {
     using namespace breakdown;
     auto& dp = g_dp;
     uint32_t cam = kernel::R32(ctx.esp + 4);
+    // breakdown-recomp patch (j, 2026-11-24: "When reaching the top of the ladder the game puts me into a climbing up
+    // animation ... during this animation I'd expect to be looking forward and body facing forward ... not be able to
+    // move the camera or my body until I am out of the animation"). Climbing off, the controller is in view mode 2,
+    // whose view is the animation's (0x5CE87: the head bone, no turn added); the head's turn is dropped there, the
+    // mouse does nothing until it ends (MouseLook), and the hero comes out facing where the animation leaves it.
+    if (cam && cam == dp.cam && dp.head_on && kernel::R16(cam + 0xC) == 2 && (dp.head_mouse || dp.hold_pitch)) {
+        LOGR("mouse: climbing off: the head's turn (%.1f) dropped, the animation's view", dp.head);
+        dp.head = 0;
+        dp.head_mouse = dp.hold_pitch = false;
+        kernel::W32(cam + 0x24, 0);
+        kernel::W32(cam + 0xE0, 0);
+    }
     if (cam && cam == dp.cam && dp.head_on) {
         if (dp.head_mouse) kernel::W32(cam + 0x24, uint32_t(int32_t(std::lround(dp.head * kHeadUnits * kHeadSign))));
         if (dp.hold_pitch) kernel::W32(cam + 0x14, uint32_t(dp.pitch_value));
     }
     __imp__sub_0005C910(ctx, base);
-    // breakdown-recomp patch (j, 2026-11-22: off a ladder the view still swung, "it happens after the climbing off
-    // the top of the ladder animation"; tested on hon_under's ladder: X then A at its foot, then up). The view the
-    // controller builds at +0x30 is its turn from the body. Climbing off, the controller is in mode 2, whose view is
-    // the animation's (0x5CE87: head bone, no turn added): from near the head's turn it swings to the ladder's way
-    // out (22.8 degrees to 10 in the test), and after it comes back to straight ahead over a few dozen frames. While
-    // the head is turned the view's turn is held where it was when the climb-off began, the mouse still turning it;
-    // at the end the body takes it (LadderExit) and the view is held straight ahead until the game's has caught up.
-    if (cam && cam == dp.cam) {
-        auto rf = [](uint32_t at) { return std::bit_cast<float>(kernel::R32(at)); };
-        auto wf = [](uint32_t at, float v) { kernel::W32(at, std::bit_cast<uint32_t>(v)); };
-        int16_t view_mode = int16_t(kernel::R16(cam + 0xC));
-        float built = std::atan2(rf(cam + 0x50), rf(cam + 0x58));
-        if (!g_lock.on && view_mode == 2 && dp.head_on && dp.head_mouse && std::fabs(dp.head) > 1 && g_lock.have_last) {
-            g_lock.on = true;
-            g_lock.target = g_lock.last;
-            g_lock.frames = g_lock.settle = 0;
-            LOGR("mouse: climbing off with the head turned %.1f: the view is held at %.1f", dp.head, g_lock.target * 57.29578f);
-        }
-        if (g_lock.on) {
-            float corr = std::remainder(g_lock.target - built, 6.2831853f);
-            float c = std::cos(corr), sn = std::sin(corr);
-            for (uint32_t r = 0; r < 3; r++) {
-                uint32_t row = cam + 0x30 + r * 16;
-                float x = rf(row), z = rf(row + 8);
-                wf(row, x * c + z * sn);
-                wf(row + 8, -x * sn + z * c);
-            }
-            g_lock.settle = view_mode == 0 && !dp.head_on && std::fabs(corr) < 0.005f ? g_lock.settle + 1 : 0;
-            if (++g_lock.frames >= 600 || g_lock.settle >= 10 || (dp.head_on && view_mode == 0 && !g_lock.climbing)) {
-                LOGR("mouse: the view is the body's again (%u frames)", g_lock.frames);
-                g_lock.on = false;
-            }
-            if (view_mode == 2) g_lock.climbing = true;
-            built = g_lock.target;
-        } else {
-            g_lock.climbing = false;
-        }
-        g_lock.last = built;
-        g_lock.have_last = true;
-    }
 #ifdef _WIN32
     if (cam && cam == dp.cam && Test().log) {
         auto rf = [](uint32_t at) { return std::bit_cast<float>(kernel::R32(at)); };
@@ -1054,20 +1014,7 @@ X86_FUNC(sub_0005C610) {
         // the head's turn goes to the body, so the view stays where the mouse left it instead of swinging back (the
         // bar, a jump); off a ladder the view faces forward with the body
         if (was_ladder) {
-            // j, 2026-11-22 again: "if I come off the ladder and I am facing a direction my body can just be in that
-            // direction before I regain controls ... I don't like ... my camera is being moved while I am walking":
-            // the body is turned to where the view looks and held there (below) while the climb-off still turns it
-            uint32_t q = cam - 0x3A0 + 0x10;
-            if (dp.head_mouse && dp.head != 0 && std::isfinite(f(q + 4)) && std::isfinite(f(q + 12))) {
-                // where the view looks: held through the climb-off (ViewLock), else the body and the head's turn
-                // the view's turn from the body is the head's, or through a climb-off the held one (ViewLock, which
-                // then holds the view straight ahead while the game's view comes back from the climb-off's)
-                float turn = g_lock.on ? g_lock.target : -dp.head / 57.29578f;
-                g_exit.th = 2 * std::atan2(f(q + 4), f(q + 12)) + turn;
-                g_lock.target = 0;
-                g_exit.on = true;
-                g_exit.frames = g_exit.stable = 0;
-            }
+            // off a ladder the hero faces where the climb-off left it, the head straight (j, 2026-11-24)
             kernel::W32(cam + 0x24, 0);
             kernel::W32(cam + 0xE0, 0);
         } else if (dp.head_mouse && mode <= 2) {
@@ -1078,31 +1025,6 @@ X86_FUNC(sub_0005C610) {
         LOGR("mouse: the mouse turns the body again (head turned %.1f)", dp.head);
         dp.head_on = dp.head_mouse = dp.hold_pitch = false;
         dp.head = 0;
-    }
-    // off a ladder: the body faces where the view looked, every frame until the game stops turning it back (15
-    // frames in a row where it stayed), at most 240 frames; the mouse keeps turning it meanwhile
-    if (g_exit.on) {
-        uint32_t q = cam - 0x3A0 + 0x10;
-        float qx = f(q), qy = f(q + 4), qz = f(q + 8), qw = f(q + 12);
-        g_exit.th -= dp.yaw / 57.29578f;
-        dp.yaw = 0;
-        if (std::isfinite(qy) && std::isfinite(qw) && std::fabs(qx) < 0.01f && std::fabs(qz) < 0.01f &&
-            std::fabs(qy * qy + qw * qw - 1) < 0.05f) {
-            float diff = std::remainder(g_exit.th - 2 * std::atan2(qy, qw), 6.2831853f);
-            if (std::fabs(diff) < 0.003f) {
-                g_exit.stable++;
-            } else {
-                auto w = [](uint32_t a, float x) { uint32_t u; std::memcpy(&u, &x, 4); kernel::W32(a, u); };
-                w(q + 4, std::sin(g_exit.th / 2));
-                w(q + 12, std::cos(g_exit.th / 2));
-                g_exit.stable = 0;
-            }
-        }
-        kernel::W32(cam + 0x24, 0);
-        if (++g_exit.frames >= 240 || g_exit.stable >= 15 || head_only) {
-            LOGR("mouse: off the ladder facing the view (%u frames)", g_exit.frames);
-            g_exit.on = false;
-        }
     }
     if (mode > 2) dp.yaw = 0;  // the body is the game's here
     // breakdown-recomp patch (j, 2026-11-22: after climbing off a ladder "my body and my head aren't aligned ... I press
