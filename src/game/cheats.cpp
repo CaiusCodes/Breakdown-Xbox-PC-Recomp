@@ -49,6 +49,13 @@ constexpr uint32_t kStatus = 0x5AAC;          // a character's status block
 constexpr uint32_t kHealth = kStatus + 4;     // float
 constexpr uint32_t kMost = kStatus + 8;       // float
 
+float F32cheat(uint32_t va) {
+    uint32_t u = kernel::R32(va);
+    float f;
+    std::memcpy(&f, &u, 4);
+    return f;
+}
+
 // the player's character, as 0x3AE70 finds it for the player's entity; 0 when there is none
 uint32_t PlayerCharacter() {
     uint32_t ent = kernel::R32(kPlayerEntity);
@@ -228,6 +235,20 @@ X86_FUNC(sub_0005B190) {
                 if (int16_t(kernel::R16(ammo)) > 0) kernel::W16(ammo + 2, kernel::R16(ammo));
                 if (int16_t(kernel::R16(ammo + 8)) > 0) kernel::W16(ammo + 0xA, kernel::R16(ammo + 8));
             }
+            added++;
+        }
+        // breakdown-recomp patch (j, 2026-11-24: "all guns and ammo doesn't include max health bars and any kind of
+        // energy arm, or acceleration ... I was unable to energy jump high ... when selecting later levels"): the
+        // hero's powers are one level, the status block's +0x22 (the pause menu's SKILLS page lists level - 1 of
+        // them, 0x3C170 / 0x123C90), which the story raises through 0x48E10(status, level); 0x48B40(status) then sets
+        // the health and arm energy maxima from it (250 at level 0 up to 600 and 600) and fills both. The cheat
+        // raises it to 8, the last, once.
+        int16_t level = int16_t(kernel::R16(ch + kStatus + 0x22));
+        if (level < 8) {
+            kernel::CallGuest(ctx, 0x48E10, {ch + kStatus, 8u});
+            kernel::CallGuest(ctx, 0x48B40, {ch + kStatus});
+            LOGR("breakdown: all key items: powers raised from level %d to 8 (health %.0f, energy %.0f)", level,
+                 F32cheat(ch + kMost), F32cheat(ch + kStatus + 0x10));
             added++;
         }
         if (added) LOGR("breakdown: all key items: %d added (key items %d, weapons %d)", added,
