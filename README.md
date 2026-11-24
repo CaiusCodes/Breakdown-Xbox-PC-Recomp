@@ -53,8 +53,6 @@ The installation is portable: the imported game, saves, settings and logs all li
 
 ![Two T'lans](docs/screenshots/tlan-pair.jpg)
 
-![A T'lan by a burning door](docs/screenshots/tlan-burning-door.jpg)
-
 ### Controls
 
 - Full **keyboard and mouse** support, with every key and mouse button rebindable
@@ -66,8 +64,6 @@ The installation is portable: the imported game, saves, settings and logs all li
 
 Press **F1** at any time for the settings, in a panel down the side of the screen: Display, Graphics, Game and Controls. On a controller, hold **Back** and press **Start**.
 
-![F1 settings menu](docs/screenshots/settings-menu.jpg)
-
 ### Extras & Cheats
 
 - **Unlock all extras:** every gallery picture, sound room track and the bonus movie, without touching your saves
@@ -76,25 +72,11 @@ Press **F1** at any time for the settings, in a panel down the side of the scree
 - **Cheats:** infinite health, no clipping, all items and weapons, unlimited ammo
 - **Level select:** start a new game in any of the 22 areas, in story order
 
-![F1 Game page: extras and cheats](docs/screenshots/settings-game.jpg)
-
 ### Quality of Life
 
 - Built-in **update checker** (F1 > Check for updates). Updates keep your imported game, saves and settings
 - **F8 bug marks** and **Make a problem report.bat**, so a bug report carries a picture of the moment, where you were and what you pressed
 - Portable installation with local saves and settings
-
-### Artwork
-
-The Extras gallery's artwork, which unlocks as you play (or with F1 > Game > Unlock all extras).
-
-<p align="center"><img src="docs/screenshots/art-poster.jpg" alt="Breakdown poster artwork" width="480"></p>
-
-| | |
-|---|---|
-| ![Derrick](docs/screenshots/art-derrick.jpg) | ![Alex](docs/screenshots/art-alex.jpg) |
-| ![Solus](docs/screenshots/art-solus.jpg) | ![The T'lan](docs/screenshots/art-tlan.jpg) |
-| ![Derrick and Alex](docs/screenshots/art-derrick-alex.jpg) | |
 
 ## Keyboard & Mouse Controls
 
