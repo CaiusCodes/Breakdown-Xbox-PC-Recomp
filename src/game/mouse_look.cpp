@@ -32,6 +32,7 @@
 #include <string>
 #include <vector>
 
+#include "core/input.h"
 #include "core/log.h"
 #include "kernel/kernel.h"
 #include "xdk/hle.h"
@@ -223,6 +224,7 @@ struct DirectPitch {
     float look_yaw = 0, look_pitch = 0;  // cutscenes and the bed (view modes 3 to 5): degrees for the look object
     bool hold_pitch = false;  // on a ladder or the bar the mouse has set the pitch: kept against the game's moves
     int32_t pitch_value = 0;  // that pitch (+0x14)
+    bool pitch_stopped = false;  // the scripts stopped the player's pitch (0x5D790) and have not moved it since (0x5D760)
     uint32_t cam = 0;      // the player's view controller (nearest the camera last frame)
     uint32_t best = 0;     // this frame's nearest so far
     float best_d = 0;
@@ -726,7 +728,25 @@ bool MouseMessage(void* hwnd_, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t
 // 200 of 20 crouched, nothing else). While crouched, its 20 becomes 0, so the view never tilts.
 namespace breakdown {
 extern bool g_crouch_keeps_view;
+input::Pad LastPad();  // bug_state.cpp: the pad as the game last read it (keyboard and mouse included)
 }
+
+// the scripts' "stop the pitch" (native 0x89D30 through 0x99470: the view controller's pitch velocity and acceleration
+// 0) and "accelerate the pitch" (native 0x99670, from the stick: 0x5D760 sets +0xFC): noted for the player, so the
+// view step's hook knows the scripts hold the pitch (an attack held: stopped once as it starts, then never moved)
+X86_EXTERN_FUNC(__imp__sub_0005D790);
+X86_FUNC(sub_0005D790) {
+    uint32_t cam = kernel::R32(ctx.esp + 4);
+    if (cam && cam == breakdown::g_dp.cam) breakdown::g_dp.pitch_stopped = true;
+    __imp__sub_0005D790(ctx, base);
+}
+X86_EXTERN_FUNC(__imp__sub_0005D760);
+X86_FUNC(sub_0005D760) {
+    uint32_t cam = kernel::R32(ctx.esp + 4);
+    if (cam && cam == breakdown::g_dp.cam) breakdown::g_dp.pitch_stopped = false;
+    __imp__sub_0005D760(ctx, base);
+}
+
 X86_EXTERN_FUNC(__imp__sub_00099500);
 X86_FUNC(sub_00099500) {
     uint32_t pl = breakdown::g_dp.cam ? breakdown::g_dp.cam - 0x3A0 : 0;
@@ -1088,7 +1108,22 @@ X86_FUNC(sub_0005C610) {
              int32_t(kernel::R32(cam + 0x14)), int32_t(kernel::R32(cam + 0x108)), int32_t(kernel::R32(cam + 0x10C)), dp.dir);
 #endif
     if (dp.asked != dp.frames || !dp.dir) return;
-    if (acc == 0 || (acc > 0) != (dp.dir > 0)) {
+    // breakdown-recomp patch (j, 2026-11-24: "While charging the energy ball I'd like to also aim it up and down not
+    // just left and right"): as an attack starts (the energy ball charging, RT held) the hero's script stops the pitch
+    // through native 0x89D30 (0x5D790: velocity and acceleration 0) and then no longer accelerates it from the stick,
+    // while the body still turns. On foot with an attack button held, that stop no longer holds the mouse back.
+    bool attack_aim = false;
+#ifdef _WIN32
+    if (acc == 0 && dp.pitch_stopped && mode <= 1 && !dp.head_on) {
+        input::Pad pad = LastPad();
+        if (app::Testing()) app::TestPad(0, pad);  // a test run's pad file (it never reaches the keyboard pad)
+        attack_aim = pad.analog[6] > 30 || pad.analog[7] > 30;
+    }
+#endif
+    if (attack_aim) {
+        static int logged = 0;
+        if (logged++ < 4) LOGR("mouse: an attack held: the mouse aims up and down (the scripts stop the pitch)");
+    } else if (acc == 0 || (acc > 0) != (dp.dir > 0)) {
         dp.pending = 0;  // the scripts do not turn the view that way here
         return;
     }
@@ -1105,20 +1140,28 @@ X86_FUNC(sub_0005C610) {
     dp.pending = got == want ? dp.pending - float(got - base_pitch) * (360.0f / 65536.0f) : 0;
 }
 
-#ifdef MOUSE_TEST_AID
+#if defined(MOUSE_TEST_AID) || defined(_WIN32)
 // harness diagnostic: NATIVELOG=f1,f2,... logs every script native call in those frames with the arguments it reads
 // and the value it returns (int 0xAB8C0, float 0xAB8E0, pointer 0xAB900 read argument i from the script stack;
-// 0xAB920 and 0xAB930 set the int or float result), to find the natives the scripts turn the view with
+// 0xAB920 and 0xAB930 set the int or float result), to find the natives the scripts turn the view with. Windows test
+// runs: "native_log from,to" (test frames), each call with its native's address (the table at 0x24B478)
 namespace {
 bool g_native_log = false;
 long g_native_frame = 0;
 bool NativeLogFrame(long frame) {
+#ifdef _WIN32
+    if (!app::Testing()) return false;
+    static long from = -1, to = -1;
+    static bool parsed = std::sscanf(app::TestOption("native_log").c_str(), "%ld,%ld", &from, &to) == 2;
+    return parsed && frame >= from && frame < to;
+#else
     static const char* frames = std::getenv("NATIVELOG");
     if (!frames) return false;
     static std::string list = std::string(",") + frames + ",";
     char key[24];
     std::snprintf(key, sizeof key, ",%ld,", frame);
     return list.find(key) != std::string::npos;
+#endif
 }
 uint32_t ScriptArg(uint32_t i) {
     uint32_t vm = kernel::R32(0x382788);
@@ -1133,10 +1176,20 @@ float AsFloat(uint32_t u) {
 X86_EXTERN_FUNC(__imp__sub_00096CE0);
 X86_FUNC(sub_00096CE0) {
     uint32_t index = kernel::R32(ctx.esp + 4);
+#ifdef _WIN32
+    // thousands of calls a frame: nothing more than this check unless a test run asked for the log
+    static const bool enabled = app::Testing() && !app::TestOption("native_log").empty();
+    if (!enabled) {
+        __imp__sub_00096CE0(ctx, base);
+        return;
+    }
+    g_native_frame = long(app::TestFrames());
+#else
     g_native_frame = long(harness::g_frames.load());
+#endif
     bool was = g_native_log;
     g_native_log = NativeLogFrame(g_native_frame);
-    if (g_native_log) LOGR("native %ld %u vm %08X", g_native_frame, index, kernel::R32(0x382788));
+    if (g_native_log) LOGR("native %ld %u at %08X", g_native_frame, index, kernel::R32(0x24B478 + index * 4));
     __imp__sub_00096CE0(ctx, base);
     g_native_log = was;
 }

@@ -11,6 +11,7 @@
 // as before. The player's character is the one of the entity the player controls: 0x3A160 keeps the entity without
 // the AI flag (+0x154 bit 1) at 0x2A92D0, and 0x3AE70 maps a human entity (type 0x3E8 at +0x3C) to its character
 // (index +0x142 into the pool at 0x2A97A0, 0x4FF20).
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -154,6 +155,19 @@ bool PlayerPose(float pos[3], float& yaw, float& pitch);  // mouse_look.cpp
 }  // namespace breakdown
 
 #ifndef BD_CHEATS_HARNESS
+namespace {
+// a weapon's ammunition block: magazine size +0, magazine +2, chamber size +4, chambered +6, spare size +8, spare +0xA.
+// Moves magazine rounds into an empty chamber as the game's 0x52570 does; true if it moved any.
+bool Chamber(uint32_t ammo) {
+    int16_t size = int16_t(kernel::R16(ammo + 4)), in = int16_t(kernel::R16(ammo + 6)), mag = int16_t(kernel::R16(ammo + 2));
+    if (size <= 0 || in >= size || mag <= 0) return false;
+    int16_t take = int16_t((std::min)(int(size - in), int(mag)));
+    kernel::W16(ammo + 6, uint16_t(in + take));
+    kernel::W16(ammo + 2, uint16_t(mag - take));
+    return true;
+}
+}  // namespace
+
 X86_EXTERN_FUNC(__imp__sub_0005B190);
 X86_FUNC(sub_0005B190) {
     using namespace breakdown;
@@ -194,7 +208,7 @@ X86_FUNC(sub_0005B190) {
     static bool weapons_given = false;
     if (!weapons_given && app::Testing() && app::TestOption("give_weapons") == "1") {
         weapons_given = true;
-        static const int kWeapons[][2] = {{1, 0x68}, {2, 0x5E}, {4, 0x191}, {6, 0x1BD}};
+        static const int kWeapons[][2] = {{1, 0x68}, {2, 0x5E}, {4, 0x1BD}, {6, 0x191}};
         for (auto& w : kWeapons) {
             kernel::CallGuest(ctx, 0x520F0, {ch + 0x5550, uint32_t(w[0]), uint32_t(w[1]), kernel::R32(ch + 0x168)});
             uint32_t rec = ch + 0x5650 + 0x14 * uint32_t(w[0]), ammo = kernel::R32(rec + 0x10);
@@ -223,19 +237,39 @@ X86_FUNC(sub_0005B190) {
         for (int id : {0x2A7, 0x86, 0x229, 0x1A9, 0x1D4, 0x252, 0x149})
             if (!has(0x5550, id)) kernel::CallGuest(ctx, 0x51E30, {ch + 0x5550, uint32_t(id), kernel::R32(ch + 0x168)}), added++;
         // every weapon at its own slot through the scripts' give-weapon route 0x520F0(inventory, slot, id,
-        // player+0x168) (native 0x9B5F0), which sets the slot's magazine and reserve sizes (handgun 12 and 48,
-        // sub-machine gun 30 and 120, rocket launcher 10 and 10, anti-T'lan laser 10); a weapon given here starts full
-        static const int kWeapons[][2] = {{1, 0x68}, {2, 0x5E}, {4, 0x191}, {6, 0x1BD}};
+        // player+0x168) (native 0x9B5F0); each slot has its own ammunition (handgun 12 and 48, sub-machine gun 30 and
+        // 120, rocket launcher 10 and 10, anti-T'lan laser a chamber of 10); a weapon given here starts full.
+        // breakdown-recomp patch (j, 2026-11-24: "I only had 3 weapons"): the hero's change-weapon script (Y) steps to
+        // the next slot, then selects the weapon it expects there by id (natives 0x9B720, then 0x9B6A0): 0x1BD for slot
+        // 4 (the rocket launcher), so with 0x191 at slot 4 it jumped to slot 6 and the weapon in 4 never came up. 0x1BD
+        // now goes to slot 4 and 0x191 (the anti-T'lan laser) to slot 6, where the script expects them.
+        // breakdown-recomp patch (j, 2026-11-24: "I couldn't fire them"): a weapon fires from its chamber, the ammunition
+        // block's +6 (the shot 0x50C30 takes from it and tops it up from the magazine +2, up to +4 rounds, 1 for the
+        // guns, 10 for the laser, none for the launcher); the give route leaves it empty and the game chambers a round
+        // only through 0x52570 (the weapon in hand), so the given guns never fired (a story-given gun had +6 = 1). Each
+        // given weapon is chambered as 0x52570 does it, then filled; checked every time, so guns given by an older
+        // build or kept in a save fire too.
+        static const int kWeapons[][2] = {{1, 0x68}, {2, 0x5E}, {4, 0x1BD}, {6, 0x191}};
         for (auto& w : kWeapons) {
             uint32_t rec = ch + 0x5650 + 0x14 * uint32_t(w[0]);
-            if (int16_t(kernel::R16(rec)) == w[1] && int16_t(kernel::R16(rec + 2)) > 0) continue;
-            kernel::CallGuest(ctx, 0x520F0, {ch + 0x5550, uint32_t(w[0]), uint32_t(w[1]), kernel::R32(ch + 0x168)});
+            bool held = int16_t(kernel::R16(rec)) == w[1] && int16_t(kernel::R16(rec + 2)) > 0;
+            if (!held) kernel::CallGuest(ctx, 0x520F0, {ch + 0x5550, uint32_t(w[0]), uint32_t(w[1]), kernel::R32(ch + 0x168)});
             uint32_t ammo = kernel::R32(rec + 0x10);
             if (ammo >= ch && ammo < ch + 0x8000) {
-                if (int16_t(kernel::R16(ammo)) > 0) kernel::W16(ammo + 2, kernel::R16(ammo));
-                if (int16_t(kernel::R16(ammo + 8)) > 0) kernel::W16(ammo + 0xA, kernel::R16(ammo + 8));
+                if (!held) {
+                    if (int16_t(kernel::R16(ammo)) > 0) kernel::W16(ammo + 2, kernel::R16(ammo));
+                    if (int16_t(kernel::R16(ammo + 8)) > 0) kernel::W16(ammo + 0xA, kernel::R16(ammo + 8));
+                }
+                // after chambering, a new weapon's magazine is topped up from its spares as the reload 0x52520 does
+                // (and the spares filled again): full is a full magazine and a full chamber, as after a reload
+                if (Chamber(ammo) && !held) {
+                    int16_t size = int16_t(kernel::R16(ammo)), mag = int16_t(kernel::R16(ammo + 2));
+                    int16_t spare = int16_t(kernel::R16(ammo + 0xA)), take = int16_t((std::max)(0, (std::min)(int(size - mag), int(spare))));
+                    kernel::W16(ammo + 2, uint16_t(mag + take));
+                    if (int16_t(kernel::R16(ammo + 8)) > 0) kernel::W16(ammo + 0xA, kernel::R16(ammo + 8));
+                }
             }
-            added++;
+            if (!held) added++;
         }
         // breakdown-recomp patch (j, 2026-11-24: "all guns and ammo doesn't include max health bars and any kind of
         // energy arm, or acceleration ... I was unable to energy jump high ... when selecting later levels"): the
@@ -267,6 +301,7 @@ X86_FUNC(sub_0005B190) {
             if (int16_t(kernel::R16(rec)) < 0 || int16_t(kernel::R16(rec + 2)) <= 0) continue;  // no weapon here
             uint32_t ammo = kernel::R32(rec + 0x10);
             if (ammo < ch || ammo >= ch + 0x8000) continue;
+            Chamber(ammo);
             if (int16_t(kernel::R16(ammo)) > 0) kernel::W16(ammo + 2, kernel::R16(ammo));
             if (int16_t(kernel::R16(ammo + 8)) > 0) kernel::W16(ammo + 0xA, kernel::R16(ammo + 8));
         }
