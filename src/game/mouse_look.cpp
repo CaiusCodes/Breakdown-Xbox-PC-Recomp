@@ -244,6 +244,7 @@ struct ViewLock {
     uint32_t frames = 0, settle = 0;
 };
 ViewLock g_lock;
+bool g_on_ladder = false;  // +0x5198 is 3 and the hero is where it took hold (the 0x5C610 hook)
 // the smallest stored value the scripts turn the view by, each way: walking in hon_under, 100 down accelerates the
 // view (54) but -100 up does not move it at all; -128 up accelerates it (-91), the nearest to the downward response
 int32_t g_probe_down = 100, g_probe_up = 128;
@@ -975,7 +976,18 @@ X86_FUNC(sub_0005C610) {
     {
         static bool on_ladder = false;
         uint32_t pl = cam - 0x3A0;
-        bool ladder = kernel::R32(pl + 0x5198) == 3;
+        // breakdown-recomp patch (j, 2026-11-24, marks 194435 to 194449 in future2: after climbing up a ledge "my body
+        // was facing another direction again"): +0x5198 is 3 while pulling up onto a ledge too, and stays 3 after it
+        // while the hero stands on top, so the mouse kept turning only the head. A ladder holds the hero where it took
+        // hold (climbing moves up and down only): 3 counts as a ladder while the hero is within 2 units of that spot.
+        static bool held = false;
+        static float hold_x = 0, hold_z = 0;
+        bool raw = kernel::R32(pl + 0x5198) == 3;
+        if (raw && !held) hold_x = f(pl), hold_z = f(pl + 8);
+        held = raw;
+        float hdx = f(pl) - hold_x, hdz = f(pl + 8) - hold_z;
+        bool ladder = raw && hdx * hdx + hdz * hdz < 4.0f;
+        g_on_ladder = ladder;
         if (ladder && !on_ladder) {
             LOGR("mouse: on a ladder at %.1f, %.1f, %.1f facing %.1f", f(pl), f(pl + 4), f(pl + 8),
                  2 * std::atan2(f(pl + 0x14), f(pl + 0x1C)) * 57.29578f);
@@ -995,7 +1007,7 @@ X86_FUNC(sub_0005C610) {
     static const bool head_test_on = app::Testing() && app::TestOption("head_test") == "1";
     static const uint64_t head_test_end = std::strtoull(app::TestOption("head_test_end").c_str(), nullptr, 10);
     bool head_test = head_test_on && (!head_test_end || app::TestFrames() < head_test_end);
-    bool ladder_now = kernel::R32(cam - 0x3A0 + 0x5198) == 3 || head_test;
+    bool ladder_now = g_on_ladder || head_test;
     bool head_only = ladder_now || bar || jump || head_test;
     // The head keeps its turn while the hero is in a mode past crouching (up to 120 frames), then the body takes it.
     // breakdown-recomp patch (j, 2026-11-22: off a ladder "I just want to come off the ladder body straight forward

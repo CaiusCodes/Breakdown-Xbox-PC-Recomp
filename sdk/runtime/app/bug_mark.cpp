@@ -33,7 +33,7 @@ namespace app {
 
 namespace {
 
-constexpr size_t kKeepMarks = 30;  // the newest bug marks kept, each a .txt and a .png
+constexpr size_t kKeepMarks = 200;  // the newest bug marks kept, each a .txt and a .png (j takes screenshots with F8: 30 lost some)
 
 std::mutex g_lock;
 fs::path g_shot;                 // the picture the next frame is saved to, empty when none is due
