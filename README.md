@@ -36,6 +36,8 @@ The installation is portable: the imported game, saves, settings and logs all li
 - A DirectX 12 graphics card
 - Your own copy of **Breakdown (USA)** for the original Xbox. Copies with a patched header (region-free, HDD-ready) are accepted as long as the game code matches. `Check my Breakdown copy.bat`, in the release, tells you what your copy is if the setup turns it down.
 
+![Opening: the doctor](docs/screenshots/opening-2.jpg)
+
 ## Features
 
 ### Graphics & Performance
@@ -49,9 +51,9 @@ The installation is portable: the imported game, saves, settings and logs all li
 - Fullscreen, borderless and windowed, V-Sync, FPS limit and an optional FPS counter
 - Starts as the Xbox showed it: 4:3, original resolution, no filtering. Everything else is one press of F1 away
 
-![Breakdown gameplay in 16:9](docs/screenshots/gameplay-1.jpg)
+![Two T'lans](docs/screenshots/tlan-pair.jpg)
 
-![A fight with a T'lan](docs/screenshots/fight-1.jpg)
+![A T'lan by a burning door](docs/screenshots/tlan-burning-door.jpg)
 
 ### Controls
 
@@ -81,41 +83,6 @@ Press **F1** at any time for the settings, in a panel down the side of the scree
 - Built-in **update checker** (F1 > Check for updates). Updates keep your imported game, saves and settings
 - **F8 bug marks** and **Make a problem report.bat**, so a bug report carries a picture of the moment, where you were and what you pressed
 - Portable installation with local saves and settings
-
-## Screenshots
-
-| | |
-|---|---|
-| ![Title screen, original 4:3](docs/screenshots/title-4x3.jpg) | ![Title screen, 16:9](docs/screenshots/title-16x9.jpg) |
-| *Title screen, original 4:3* | *Title screen, 16:9* |
-| ![Main menu](docs/screenshots/main-menu.jpg) | ![Pause menu](docs/screenshots/pause-menu.jpg) |
-| *Main menu* | *Pause menu* |
-| ![Gameplay](docs/screenshots/gameplay-2.jpg) | ![Gameplay](docs/screenshots/gameplay-4.jpg) |
-| ![Gameplay](docs/screenshots/gameplay-5.jpg) | ![Fight](docs/screenshots/fight-2.jpg) |
-| ![Later level](docs/screenshots/fight-1.jpg) | ![Later level](docs/screenshots/gameplay-6.jpg) |
-
-### The opening
-
-| | |
-|---|---|
-| ![Opening: the operating table](docs/screenshots/opening-1.jpg) | ![Opening: the doctor](docs/screenshots/opening-2.jpg) |
-| ![Opening: Alex](docs/screenshots/opening-3.jpg) | ![Opening: Alex in the hospital room](docs/screenshots/opening-4.jpg) |
-
-### Solus
-
-| | |
-|---|---|
-| ![Solus](docs/screenshots/solus-1.jpg) | ![Solus](docs/screenshots/solus-3.jpg) |
-| ![Solus](docs/screenshots/gameplay-3.jpg) | ![Solus](docs/screenshots/solus-2.jpg) |
-| ![Solus up close](docs/screenshots/solus-4.jpg) | ![Solus: "Investigation required."](docs/screenshots/solus-5.jpg) |
-
-### T'lan
-
-![A T'lan up close](docs/screenshots/tlan-closeup.jpg)
-
-| | |
-|---|---|
-| ![Two T'lans](docs/screenshots/tlan-pair.jpg) | ![A T'lan by a burning door](docs/screenshots/tlan-burning-door.jpg) |
 
 ### Artwork
 
