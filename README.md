@@ -113,6 +113,10 @@ Press **F1** at any time for the settings, in a panel down the side of the scree
 
 ![A T'lan up close](docs/screenshots/tlan-closeup.jpg)
 
+| | |
+|---|---|
+| ![Two T'lans](docs/screenshots/tlan-pair.jpg) | ![A T'lan by a burning door](docs/screenshots/tlan-burning-door.jpg) |
+
 ### Artwork
 
 The Extras gallery's artwork, which unlocks as you play (or with F1 > Game > Unlock all extras).
