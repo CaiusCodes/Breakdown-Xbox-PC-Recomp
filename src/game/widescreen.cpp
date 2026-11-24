@@ -190,12 +190,22 @@ void SpriteExtent(uint32_t s, float& lo, float& hi) {
 }
 
 // -1 left, 1 right, 0 middle
+// breakdown-recomp patch (j, 2026-11-24, marks 203926 to 203933: the health bar "looks off"): with the hero's powers
+// raised (the cheat's level 8) the life and arm energy gauges grow past the left third (the life bar is a 2 texel
+// sprite stretched 320 times from x 44, its right texel clear, so it spans 44..684 though it shows to 364), so their
+// group was squeezed into the middle while the tick marks in the left third stayed at the edge, and the bars came
+// apart from their frame. A group that starts near the frame's edge (8 to 80 frame pixels in) and is not centred
+// (full-width overlays start at 0, centred lines sit as far from both sides) keeps to that edge too.
 int Side(float lo, float hi) {
     if (!(lo <= hi)) return 0;
     if (hi <= kFrame / 3) return -1;
     if (lo >= kFrame * 2 / 3) return 1;
+    bool centred = std::abs(lo - (kFrame - hi)) <= 24;
+    if (!centred && lo > 8 && lo <= kFrame / 8) return -1;
+    if (!centred && hi < kFrame - 8 && hi >= kFrame * 7 / 8) return 1;
     return 0;
 }
+int g_gauge_side = 2;  // inside a gauge's draw: the side its first tick mark took (2: none yet)
 
 template <typename F>
 void ForEachEntry(uint32_t group, F f) {
@@ -242,8 +252,10 @@ void MoveGroups(uint32_t display) {
         ForEachEntry(g, [&](uint32_t tag, uint32_t p) {
             if (tag == kTagText || tag == kTagGtex || tag == kTagBrdr) Move(p, side);
         });
-        static int logged = 0;
+        static int logged = 0, by_edge = 0;
         if (logged++ < 8) LOGR("breakdown: HUD group %08X x %.0f..%.0f kept to the %s edge", g, lo, hi, side < 0 ? "left" : "right");
+        if (hi > kFrame / 3 && lo < kFrame * 2 / 3 && by_edge++ < 8)
+            LOGR("breakdown: HUD group %08X x %.0f..%.0f kept to the %s edge (it starts there)", g, lo, hi, side < 0 ? "left" : "right");
     }
 }
 
@@ -268,12 +280,18 @@ X86_FUNC(sub_00128FD0) {
 }
 
 // (task): the gauges' own draws of their tick marks
+// The ticks are copies of the gauge's first sprite stepped to the right (0x129FC0: [task+0x58] through 0x128C60), so
+// the first one drawn is at the gauge's left end: the side it takes holds for the rest of that gauge's draw (a long
+// gauge's far ticks would otherwise land in the middle third and be squeezed away from the rest).
 #define BREAKDOWN_GAUGE_DRAW(addr)                         \
     X86_EXTERN_FUNC(__imp__sub_##addr);                    \
     X86_FUNC(sub_##addr) {                                 \
+        int side = breakdown::g_gauge_side;                \
+        breakdown::g_gauge_side = 2;                       \
         breakdown::g_task_depth++;                         \
         __imp__sub_##addr(ctx, base);                      \
         breakdown::g_task_depth--;                         \
+        breakdown::g_gauge_side = side;                    \
     }
 BREAKDOWN_GAUGE_DRAW(00129FC0)
 BREAKDOWN_GAUGE_DRAW(0012A7C0)
@@ -286,7 +304,7 @@ X86_FUNC(sub_00192A90) {
     uint32_t s = kernel::R32(ctx.esp + 4);
     float lo = 1e9f, hi = -1e9f;
     breakdown::SpriteExtent(s, lo, hi);
-    int side = breakdown::Side(lo, hi);
+    int side = breakdown::g_gauge_side != 2 ? breakdown::g_gauge_side : (breakdown::g_gauge_side = breakdown::Side(lo, hi));
     size_t mark = breakdown::g_moved.size();
     if (side) breakdown::Move(s, side);
     __imp__sub_00192A90(ctx, base);
