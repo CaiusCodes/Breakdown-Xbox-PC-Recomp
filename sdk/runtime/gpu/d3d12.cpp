@@ -3301,7 +3301,12 @@ D3D12_SRV_DIMENSION NullViewDimension(uint8_t kind) {
 // Clamped, it takes the edge texel instead, which a wrapped texture used once over 0..1 has there anyway.
 // breakdown-recomp patch: kCoordsUnit when every 2D float coordinate of a small draw lies in 0..1, kCoordsOutside
 // when one does not, kCoordsUnknown when they cannot be read (pushed vertices, big draws, no such element)
-int TexcoordRange(const Assembled& a) {
+// breakdown-recomp patch (j, 2026-11-24: the red energy doors show "the square texture going up the door way" where the
+// original swirls): Breakdown's vertex programs make the first texture coordinate v9 * c109.x + c101 (silo2's door
+// layers, program B016C421, scroll c101 a little every frame with v9 in 0..1). The coordinates the program makes are
+// what decide whether a draw passes 0..1: by v9 alone the doors stayed inside, so their leftover BORDER clamped and
+// the scrolled fire smeared its edge texels up the doorway; past 0..1 it wraps and swirls as on the Xbox.
+int TexcoordRange(const Assembled& a, const State& s) {
     constexpr float kLo = -1e-4f;
     constexpr float kHi = 1.0001f;
     constexpr uint32_t kSmallDrawVertices = 4096;  // most vertices a small draw has
@@ -3312,9 +3317,13 @@ int TexcoordRange(const Assembled& a) {
         if (!(a.regs >> r & 1) || e.format != DXGI_FORMAT_R32G32_FLOAT) continue;
         const VertexBuffer& vb = a.buffers[e.buffer];
         if (!vb.src || !vb.stride || uint64_t(a.vertex_count) * vb.stride > vb.bytes) return kCoordsUnknown;
+        const bool program = (s.vs_handle & 1) && s.vsc[109][0] != 0;
+        const float scale = program ? s.vsc[109][0] : 1, du = program ? s.vsc[101][0] : 0, dv = program ? s.vsc[101][1] : 0;
         for (uint32_t v = 0; v < a.vertex_count; v++) {
             float uv[2];
             std::memcpy(uv, vb.src + size_t(v) * vb.stride + e.offset, sizeof(uv));
+            uv[0] = uv[0] * scale + du;
+            uv[1] = uv[1] * scale + dv;
             if (!(uv[0] >= kLo && uv[0] <= kHi && uv[1] >= kLo && uv[1] <= kHi)) return kCoordsOutside;
         }
         any = true;
@@ -3358,7 +3367,7 @@ void D3D12Backend::SetTextureViewsAndSamplers(const State& s, const Assembled& a
     uint32_t views = EnsureViewSet(stages);
     if (views != binds_.views) cl_->SetGraphicsRootDescriptorTable(2, Gpu(srv_heap_.Get(), views, srv_inc_));
     binds_.views = views;
-    uint32_t samplers = EnsureStageSamplers(s, stages, AnyStageWrapsOrBorders(s) ? TexcoordRange(a) : kCoordsUnknown);
+    uint32_t samplers = EnsureStageSamplers(s, stages, AnyStageWrapsOrBorders(s) ? TexcoordRange(a, s) : kCoordsUnknown);
     if (samplers != binds_.samplers) cl_->SetGraphicsRootDescriptorTable(3, Gpu(smp_heap_.Get(), samplers, smp_inc_));
     binds_.samplers = samplers;
 }
