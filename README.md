@@ -118,6 +118,8 @@ Check for new versions through **F1 > Check for updates**. An update downloads, 
 
 You can also download the latest release zip and extract it over your existing Breakdown folder.
 
+![A T'lan in a burning corridor](docs/screenshots/tlan-fire-corridor.jpg)
+
 ## Known Limitations
 
 - Windows only.
@@ -126,6 +128,8 @@ You can also download the latest release zip and extract it over your existing B
 - Level select starts an area with a new game's story state, so an area can look emptier than when you reach it by playing.
 - Some sound effects may lack a slight wobble the Xbox added (DirectSound LFO is not reproduced).
 - Windows SmartScreen may warn about the unsigned executable.
+
+![The desert outside](docs/screenshots/desert.jpg)
 
 ## Reporting Issues
 
