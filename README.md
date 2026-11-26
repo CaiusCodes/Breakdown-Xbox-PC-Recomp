@@ -60,9 +60,13 @@ The installation is portable: the imported game, saves, settings and logs all li
 - **Mouse in the menus**, including the pause menu, inventory and options pages, with keyboard button icons in the prompts
 - Any **XInput or SDL controller**, with the original console controls
 
+![A T'lan brute](docs/screenshots/tlan-brute.jpg)
+
 ### Settings Menu
 
 Press **F1** at any time for the settings, in a panel down the side of the screen: Display, Graphics, Game and Controls. On a controller, hold **Back** and press **Start**.
+
+![Two T'lans in the hall](docs/screenshots/tlan-hall.jpg)
 
 ### Extras & Cheats
 
@@ -72,11 +76,15 @@ Press **F1** at any time for the settings, in a panel down the side of the scree
 - **Cheats:** infinite health, no clipping, all items and weapons, unlimited ammo
 - **Level select:** start a new game in any of the 22 areas, in story order
 
+![Solus](docs/screenshots/solus-6.jpg)
+
 ### Quality of Life
 
 - Built-in **update checker** (F1 > Check for updates). Updates keep your imported game, saves and settings
 - **F8 bug marks** and **Make a problem report.bat**, so a bug report carries a picture of the moment, where you were and what you pressed
 - Portable installation with local saves and settings
+
+![Solus up close](docs/screenshots/solus-7.jpg)
 
 ## Keyboard & Mouse Controls
 
@@ -101,6 +109,8 @@ Press **F1** at any time for the settings, in a panel down the side of the scree
 | F8 | Mark a bug |
 
 Keys and mouse buttons can be changed under **F1 > Controls**.
+
+![The accelerator: "Leave the female. Baggage."](docs/screenshots/accelerator-baggage.jpg)
 
 ## Updates
 
