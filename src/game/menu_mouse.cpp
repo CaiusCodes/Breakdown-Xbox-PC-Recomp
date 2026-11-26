@@ -359,10 +359,12 @@ bool MenuPointerMessage(void* hwnd_, uint32_t msg, intptr_t lp) {
     float aspect = app::PictureAspect();
     float pw = aspect > 0 ? std::min(w, h * aspect) : w, ph = aspect > 0 ? pw / aspect : h;
     float px = (w - pw) / 2, py = (h - ph) / 2;
-    float mw = app::Get().aspect_ratio == app::kAspectWide ? ph * 4 / 3 : pw;  // the menus' width
+    // with the black bars hidden the shown part of the frame fills the picture: the whole 480 lines are taller
+    float crop = app::FrameCrop(), fh = ph / (1 - 2 * crop), fy = py - crop * fh;
+    float mw = app::Get().aspect_ratio == app::kAspectWide ? fh * 4 / 3 : pw;  // the menus' width
     float mx = px + (pw - mw) / 2;
     float cx = float(short(LOWORD(lp))), cy = float(short(HIWORD(lp)));
-    float gx = (cx - mx) / mw * 640, gy = (cy - py) / ph * 480;
+    float gx = (cx - mx) / mw * 640, gy = (cy - fy) / fh * 480;
     bool inside = gx >= 0 && gx < 640 && gy >= 0 && gy < 480;
     std::lock_guard l(g_lock);
     if (msg == WM_MOUSEMOVE) {

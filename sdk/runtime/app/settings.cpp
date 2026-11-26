@@ -48,6 +48,9 @@ void Load() {
             else t.insert(key, int64_t(std::strtoll(v.c_str(), nullptr, 10)));
         }
         if (TestOption("dump_textures") == "1") t.insert("dump_textures", true);  // to look at the game's own textures
+        // and the title's own on/off settings a test file names (e.g. hide_black_bars 1)
+        for (const Option& o : kGame.options)
+            if (o.flag && !TestOption(o.key).empty()) t.insert(o.key, TestOption(o.key) == "1");
     } else {
         try {
             t = toml::parse_file(File().string());
@@ -168,12 +171,20 @@ bool Widescreen() {
     return wide;
 }
 
+float FrameCrop() {
+    float c = kGame.frame_crop ? kGame.frame_crop() : 0;
+    return std::clamp(c, 0.0f, 0.25f);
+}
+
+// how many times taller the frame's shown part is drawn than the whole frame would be: 1 without a crop
+static float CropGrow() { return 1.0f / (1.0f - 2 * FrameCrop()); }
+
 float PictureAspect() {
     switch (Get().aspect_ratio) {
-        case kAspectWide: return 4.0f / 3.0f * WideView();
+        case kAspectWide: return 4.0f / 3.0f * CropGrow() * WideView();
         case kAspect169: return 16.0f / 9.0f;
         case kAspectFill: return 0;
-        default: return 4.0f / 3.0f;
+        default: return 4.0f / 3.0f * CropGrow();
     }
 }
 
@@ -201,12 +212,14 @@ Mode CachedOutput() {
 
 float WideView() {
     // breakdown-recomp patch: 16:9 is the same true widescreen at a fixed shape (bars on a display of another shape)
-    if (Get().aspect_ratio == kAspect169) return (16.0f / 9.0f) / (4.0f / 3.0f);
+    // with part of the frame's height left off (FrameCrop) the rest fills the picture's height, so the 4:3 frame is
+    // that much wider on screen and the view needs that much less widening
+    if (Get().aspect_ratio == kAspect169) return std::max(1.0f, (16.0f / 9.0f) / (4.0f / 3.0f) / CropGrow());
     if (Get().aspect_ratio != kAspectWide) return 1;
     Mode m = CachedOutput();
     if (!m.width || !m.height) return 1;
     // up to 32:9; a display narrower than 4:3 (5:4) keeps the 4:3 view
-    return std::clamp(float(m.width) / float(m.height) / (4.0f / 3.0f), 1.0f, 8.0f / 3.0f);
+    return std::clamp(float(m.width) / float(m.height) / (4.0f / 3.0f) / CropGrow(), 1.0f, 8.0f / 3.0f);
 }
 
 float RenderScale(uint32_t guest_height) {

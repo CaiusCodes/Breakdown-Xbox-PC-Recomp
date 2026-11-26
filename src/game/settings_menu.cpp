@@ -22,6 +22,7 @@ void ApplyFrameRate();
 extern bool g_completion_100;   // src/game/unlocks.cpp
 extern bool g_skip_intro;       // src/game/intro_skip.cpp
 extern bool g_hud_edges;        // src/game/widescreen.cpp
+extern bool g_hide_black_bars;  // src/game/widescreen.cpp
 extern bool g_infinite_health;  // src/game/cheats.cpp
 extern bool g_no_clip;          // src/game/cheats.cpp
 extern bool g_all_key_items;    // src/game/cheats.cpp
@@ -72,6 +73,16 @@ void GameMenu(app::MenuTab tab) {
                   "With a wide aspect ratio: the health bar and gauges at the screen's edges, or in the 4:3 middle as "
                   "on the Xbox.")) {
             g_hud_edges = hud == 0;
+            app::Save();
+        }
+        // breakdown-recomp patch (j, 2026-11-26): the game's black lines above and below its picture
+        uint32_t bars = g_hide_black_bars ? 1 : 0;
+        const char* bar_modes[] = {"Shown (as on the Xbox)", "Hidden"};
+        if (Combo("Black bars", bars, bar_modes, 2,
+                  "The thin black bars the game draws above and below its picture. Hidden: the picture fills the "
+                  "screen's height; with a wide aspect ratio the view is a little less wide, so nothing is stretched.")) {
+            g_hide_black_bars = bars == 1;
+            LOGR("settings menu: black bars %s", g_hide_black_bars ? "hidden" : "shown");
             app::Save();
         }
         const char* rates[] = {"30 fps (original)", "60 fps", "120 fps", "144 fps"};

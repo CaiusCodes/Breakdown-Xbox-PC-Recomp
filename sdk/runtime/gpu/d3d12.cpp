@@ -4016,7 +4016,9 @@ void D3D12Backend::BlitFrame(ID3D12Resource* res, DXGI_FORMAT fmt, uint32_t h_sr
     if (aspect <= 0) aspect = w / std::max(h, 1.0f);
     float vw = std::min(w, h * aspect);
     float vh = vw / aspect;
-    float uv[4] = {0, 0, 1, 1};
+    // breakdown-recomp patch: a title's black lines at the top and bottom left off (app::FrameCrop)
+    float crop = app::FrameCrop();
+    float uv[4] = {0, crop, 1, 1 - 2 * crop};  // x, y, width, height
     D3D12_VIEWPORT vp{(w - vw) / 2, (h - vh) / 2, vw, vh, 0, 1};
     D3D12_RECT scissor{0, 0, LONG(bb_w_), LONG(bb_h_)};
     cl_->RSSetViewports(1, &vp);
@@ -4024,7 +4026,7 @@ void D3D12Backend::BlitFrame(ID3D12Resource* res, DXGI_FORMAT fmt, uint32_t h_sr
     binds_ = {};
     // breakdown-recomp patch: a frame rendered taller than the window is averaged down (n x n samples a pixel), so a
     // render scale above the display's resolution is supersampling, not skipped pixels
-    uint32_t taps = std::clamp<uint32_t>(uint32_t(std::ceil(float(h_src) / std::max(vh, 1.0f) - 0.05f)), 1, 4);
+    uint32_t taps = std::clamp<uint32_t>(uint32_t(std::ceil(float(h_src) * uv[3] / std::max(vh, 1.0f) - 0.05f)), 1, 4);
     Blit(res, fmt, uv, {.gamma = gamma_, .taps = taps});
 }
 

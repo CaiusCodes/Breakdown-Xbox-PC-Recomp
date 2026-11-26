@@ -694,8 +694,10 @@ void DrawPromptCaps() {
     ImGuiIO& io = ImGui::GetIO();
     float w = io.DisplaySize.x, h = io.DisplaySize.y, aspect = app::PictureAspect();
     float pw = aspect > 0 ? std::min(w, h * aspect) : w, ph = aspect > 0 ? pw / aspect : h;
-    float mid = std::min(pw, ph * 4 / 3);  // flat draws sit in the 4:3 middle of a wide picture
-    float left = (w - mid) / 2, top = (h - ph) / 2, sx = mid / 640, sy = ph / 480;
+    // with the black bars hidden the shown part of the frame fills the picture: the whole 480 lines are taller
+    float crop = app::FrameCrop(), fh = ph / (1 - 2 * crop);
+    float mid = std::min(pw, fh * 4 / 3);  // flat draws sit in the 4:3 middle of a wide picture
+    float left = (w - mid) / 2, top = (h - ph) / 2 - crop * fh, sx = mid / 640, sy = fh / 480;
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
     ImFont* font = ImGui::GetFont();
     for (const Cap& c : caps) {

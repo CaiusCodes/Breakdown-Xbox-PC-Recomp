@@ -91,6 +91,9 @@ float PictureAspect();
 // wider than 4:3 the display is, 1 when off. The title's camera is widened by that much (its hooks), the frame is
 // shown in the display's shape and flat draws (HUD, menus) are squeezed back to 4:3 (gpu/widescreen.h).
 float WideView();
+// breakdown-recomp patch: the share of the frame's height left off at the top and at the bottom each (GameInfo::
+// frame_crop), 0 normally. The rest of the frame fills the picture's height, and WideView narrows to match.
+float FrameCrop();
 
 std::filesystem::path ExeDir();
 // breakdown-recomp patch: where things go. A release with a resources folder beside the exe keeps everything under
@@ -221,6 +224,9 @@ struct GameInfo {
     const wchar_t* controls = nullptr;
     const wchar_t* platform_line = nullptr;  // under the installer's buttons, e.g. the title ID
     const wchar_t* version = nullptr;        // breakdown-recomp patch: the installer's header, e.g. v0.4
+    // breakdown-recomp patch: how much of the frame's height is left off at the top and at the bottom each (a title
+    // that draws a shorter picture between black lines, the rest filling the screen); null or 0 shows it all
+    float (*frame_crop)() = nullptr;
     // breakdown-recomp patch: the F1 menu's Report a problem opens issues_url; Check for updates reads the latest release
     // of the GitHub repository update_repo ("owner/name"). Null leaves either out.
     const char* issues_url = nullptr;

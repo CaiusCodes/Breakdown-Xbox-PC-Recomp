@@ -27,6 +27,8 @@ extern bool g_crouch_keeps_view;
 extern bool g_completion_100;
 extern bool g_skip_intro;
 extern bool g_hud_edges;
+extern bool g_hide_black_bars;
+float FrameCrop();
 extern bool g_infinite_health;
 extern uint32_t g_language;
 extern std::string g_start_area;
@@ -116,6 +118,7 @@ const app::GameInfo app::kGame = {
                 {"mouse_invert_y", &breakdown::g_mouse_invert_y, nullptr},
                 {"crouch_keeps_view", &breakdown::g_crouch_keeps_view, nullptr},  // src/game/mouse_look.cpp
                 {"hud_edges", &breakdown::g_hud_edges, nullptr},
+                {"hide_black_bars", &breakdown::g_hide_black_bars, nullptr},  // F1 > Display > Black bars
                 {"glow", &gpu::wide::g_glow, nullptr},  // the glow pass (gpu/widescreen.h; F1 > Display > Glow)
                 {"motion_blur", &gpu::wide::g_motion_blur, nullptr},  // F1 > Graphics > Motion blur (d3d12.cpp)
                 {"detailed_captures", &diag::g_detailed, nullptr},  // F8 saves the frame's draws (core/diag.h; F1 > Game)
@@ -148,6 +151,7 @@ const app::GameInfo app::kGame = {
                 L"Middle click lock-on \u00b7 Esc pause",
     .platform_line = L"Original Xbox \u00b7 Title ID 4E4D0009",
     .version = BREAKDOWN_VERSION[0] ? BREAKDOWN_VERSION : nullptr,  // the installer's header
+    .frame_crop = breakdown::FrameCrop,   // F1 > Display > Black bars: the 16 black lines left off (src/game/widescreen.cpp)
     .issues_url = "https://github.com/CaiusCodes/breakdown-xbox-pc-recomp/issues",  // F1 > Report a problem
     .update_repo = "CaiusCodes/breakdown-xbox-pc-recomp",  // F1 > Check for updates: its latest release's Breakdown.zip
     .bug_state = breakdown::BugState,     // F8's bug mark: area, position, recent input (src/game/bug_state.cpp)

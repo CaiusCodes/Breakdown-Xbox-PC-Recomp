@@ -160,6 +160,14 @@ namespace breakdown {
 
 // settings.toml: hud_edges; on by default, only acts in true widescreen
 bool g_hud_edges = true;
+
+// breakdown-recomp patch (j, 2026-11-26: "Is there a way to remove the black bars on top and bottom of the screen?
+// ... make it an option"): the game draws a 640 x 448 picture into its 640 x 480 frame from line 16 (its 2D camera
+// and viewport), leaving 16 black lines above and below, as the Xbox showed them. F1 > Display > Black bars "Hidden"
+// leaves those lines off and lets the picture fill the screen's height; the renderer and the true widescreen view
+// adjust with it (app::FrameCrop), so nothing is stretched. settings.toml: hide_black_bars, off by default.
+bool g_hide_black_bars = false;
+float FrameCrop() { return g_hide_black_bars ? 16.0f / 480.0f : 0.0f; }
 void PromptGroupsBegin(uint32_t display);  // src/game/prompt_icons.cpp
 void PromptGroupsEnd();
 
