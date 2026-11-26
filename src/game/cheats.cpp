@@ -41,6 +41,8 @@ bool g_no_clip = false;
 bool g_all_key_items = false;
 // breakdown-recomp patch: F1 > Cheats > Unlimited ammo; not saved (see the 0x5B190 hook)
 bool g_unlimited_ammo = false;
+// breakdown-recomp patch: F1 > Cheats > Infinite energy; not saved (see the 0x5B190 hook)
+bool g_infinite_energy = false;
 
 namespace {
 
@@ -293,6 +295,15 @@ X86_FUNC(sub_0005B190) {
     // at the slot's ammunition (0x51A60 sets them up, 0x48 bytes apart from player+0x5718): magazine size +0, rounds in
     // the magazine +2, reserve size +8, reserve +0xA (0x52520, the reload, moves the reserve into the magazine). With
     // the cheat on, every weapon the hero holds has both kept full each frame. Test runs: "unlimited_ammo 1".
+    // breakdown-recomp patch (j, 2026-11-26: "I am running out of energy when I hold left click ... Can you give me
+    // infinite energy?"): F1 > Cheats > Infinite energy. The arm energy is the status block's +0xC, its most +0x10
+    // (0x48B40 sets the most from the power level and fills it: 0 below level 2, up to 600); each frame it is put back
+    // to the most. Test runs: "infinite_energy 1".
+    static const bool test_energy = app::Testing() && app::TestOption("infinite_energy") == "1";
+    if (g_infinite_energy || test_energy) {
+        uint32_t most = kernel::R32(ch + kStatus + 0x10);
+        if (F32cheat(ch + kStatus + 0x10) > 0 && kernel::R32(ch + kStatus + 0xC) != most) kernel::W32(ch + kStatus + 0xC, most);
+    }
     static const bool test_ammo = app::Testing() && app::TestOption("unlimited_ammo") == "1";
     if (g_unlimited_ammo || test_ammo) {
         int slots = int16_t(kernel::R16(ch + 0x5636));

@@ -26,6 +26,7 @@ extern bool g_infinite_health;  // src/game/cheats.cpp
 extern bool g_no_clip;          // src/game/cheats.cpp
 extern bool g_all_key_items;    // src/game/cheats.cpp
 extern bool g_unlimited_ammo;   // src/game/cheats.cpp
+extern bool g_infinite_energy;  // src/game/cheats.cpp
 extern uint32_t g_language;     // src/game/language.cpp
 extern bool g_mouse_look;       // src/game/mouse_look.cpp
 extern uint32_t g_mouse_sensitivity;
@@ -129,6 +130,11 @@ void GameMenu(app::MenuTab tab) {
         if (Check("Unlimited ammo", g_unlimited_ammo,
                   "Your weapons' magazines and spare rounds stay full. Off again at the next start."))
             LOGR("settings menu: unlimited ammo %s", g_unlimited_ammo ? "on" : "off");
+        // breakdown-recomp patch (j, 2026-11-26): the arm energy bar never runs down; not saved
+        if (Check("Infinite energy", g_infinite_energy,
+                  "The energy bar under the health bar stays full, for the energy ball, jumps and other powers. "
+                  "Off again at the next start."))
+            LOGR("settings menu: infinite energy %s", g_infinite_energy ? "on" : "off");
         {
             // the areas in story order (the game's table at 0x2439D8); New Game then starts at the chosen one's
             // entrance (src/game/level_select.cpp). Not saved: every start begins with the normal story.
