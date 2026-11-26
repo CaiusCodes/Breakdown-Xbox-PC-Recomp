@@ -28,6 +28,7 @@ extern bool g_completion_100;
 extern bool g_skip_intro;
 extern bool g_hud_edges;
 extern bool g_hide_black_bars;
+extern bool g_matching_punches;
 float FrameCrop();
 extern bool g_infinite_health;
 extern uint32_t g_language;
@@ -119,6 +120,7 @@ const app::GameInfo app::kGame = {
                 {"crouch_keeps_view", &breakdown::g_crouch_keeps_view, nullptr},  // src/game/mouse_look.cpp
                 {"hud_edges", &breakdown::g_hud_edges, nullptr},
                 {"hide_black_bars", &breakdown::g_hide_black_bars, nullptr},  // F1 > Display > Black bars
+                {"matching_punches", &breakdown::g_matching_punches, nullptr},  // F1 > Controls (keyboard_pad.cpp)
                 {"glow", &gpu::wide::g_glow, nullptr},  // the glow pass (gpu/widescreen.h; F1 > Display > Glow)
                 {"motion_blur", &gpu::wide::g_motion_blur, nullptr},  // F1 > Graphics > Motion blur (d3d12.cpp)
                 {"detailed_captures", &diag::g_detailed, nullptr},  // F8 saves the frame's draws (core/diag.h; F1 > Game)

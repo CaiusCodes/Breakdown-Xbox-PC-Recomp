@@ -15,6 +15,7 @@
 #include <string>
 
 #include "core/input.h"
+#include "kernel/kernel.h"  // before windows.h (its min and max macros)
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -28,6 +29,9 @@ namespace breakdown {
 
 bool MenuPointer();                                // src/game/menu_mouse.cpp: the mouse points in the game's menus
 void MenuPointerPad(int port, input::Pad& pad);    // and its START on the title screen
+uint32_t PlayerObject();                           // src/game/mouse_look.cpp: the player while walking, else 0
+// settings.toml: matching_punches; on by default (F1 > Controls > Punch with the matching hand)
+bool g_matching_punches = true;
 
 namespace {
 
@@ -265,8 +269,22 @@ void KeyboardPad(int port, input::Pad& pad) {
     for (int i = 0; i < 8; i++)
         if (Held(kButtons[i])) pad.buttons |= uint16_t(1u << i);
     // analog: A B X Y black white left trigger right trigger
-    for (int i = 0; i < 8; i++)
+    // breakdown-recomp patch (j, 2026-11-26: "While using hand to hand combat or holding no weapon I want right click to
+    // right punch and left click to left punch"): bare-handed, RT (left click) throws the right fist and LT (right
+    // click) the left; with F1 > Controls > Punch with the matching hand the two triggers' keys trade places while the
+    // hero holds no weapon (on foot, the fire state's slot player+0x5A44 is 0, the hands). Decided when neither is
+    // held, so a press keeps its trigger until let go; guns keep left click to fire and right click to aim.
+    static bool swap = false;
+    bool lt = Held(kLT), rt = Held(kRT);
+    if (!lt && !rt) {
+        uint32_t pl = g_matching_punches ? PlayerObject() : 0;
+        swap = pl && int16_t(kernel::R16(pl + 0x5A44)) == 0;
+    }
+    if (swap) std::swap(lt, rt);
+    for (int i = 0; i < 6; i++)
         if (Held(kA + i)) pad.analog[i] = 0xFF;
+    if (lt) pad.analog[6] = 0xFF;
+    if (rt) pad.analog[7] = 0xFF;
     // sticks: full deflection, only where the real pad is centred
     auto axis = [](int minus, int plus) { return int16_t((Held(plus) ? 32767 : 0) - (Held(minus) ? 32767 : 0)); };
     if (int16_t v = axis(kMoveLeft, kMoveRight)) pad.lx = v;

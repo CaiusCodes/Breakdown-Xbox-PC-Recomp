@@ -33,6 +33,7 @@ extern bool g_mouse_look;       // src/game/mouse_look.cpp
 extern uint32_t g_mouse_sensitivity;
 extern bool g_mouse_invert_y;
 extern bool g_crouch_keeps_view;
+extern bool g_matching_punches;  // src/common/keyboard_pad.cpp
 void BindingsMenu();            // src/common/keyboard_pad.cpp
 extern std::string g_start_area;  // src/game/level_select.cpp
 extern std::string g_start_spot;
@@ -201,6 +202,9 @@ void GameMenu(app::MenuTab tab) {
         changed |= Check("Keep view when crouching", g_crouch_keeps_view,
                          "Crouching and standing up leave the view where you were looking. Off: the original's 20 "
                          "degree tilt down while crouched.");
+        changed |= Check("Punch with the matching hand", g_matching_punches,
+                         "With no weapon in hand, Attack 1 and Attack 2 trade places, so left click throws the left "
+                         "fist and right click the right. Weapons keep their own buttons.");
         if (changed) app::Save();
         BindingsMenu();
         break;
