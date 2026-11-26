@@ -136,7 +136,9 @@ void GameMenu(app::MenuTab tab) {
         // breakdown-recomp patch: every key item (keycards and the like) and every weapon; not saved
         if (Check("All items and weapons", g_all_key_items,
                   "For testing: carry every keycard and key item, so locked doors open, and every weapon, loaded. "
-                  "Off again at the next start; what was given stays until the game takes it."))
+                  "Off again at the next start; what was given stays until the game takes it. Before the weapons "
+                  "training (the first floors) it can leave the training's pick up and switch weapon prompts on "
+                  "screen, as you already carry every gun."))
             LOGR("settings menu: all items and weapons %s", g_all_key_items ? "on" : "off");
         // breakdown-recomp patch: weapons never run out; not saved
         if (Check("Unlimited ammo", g_unlimited_ammo,
