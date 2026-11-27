@@ -1,40 +1,43 @@
 # Breakdown Xbox PC Recomp
 
-A native Windows PC port of **Breakdown**, Namco's 2004 first-person action game for the original Xbox, built by static recompilation with [XboxXBE-Recomp](https://github.com/TGP482/XboxXBE-Recomp).
+A native Windows PC port of **Breakdown**, Namco's 2004 first-person action game for the original Xbox.
 
-The game's own code runs natively on your PC, so it plays as it did on the Xbox: the same fights, the same story, the same timing. On top of that you get widescreen up to 32:9, higher render resolutions, anti-aliasing, 60 to 144 fps, and full keyboard and mouse controls. No emulator required.
+It plays just as it did on the Xbox, now with **widescreen up to 32:9**, higher render resolutions, anti-aliasing, **up to 144 FPS** and full keyboard and mouse controls. No emulator required.
 
 **Free and open-source.**
 
-Like the recomp and want to support future projects? You can tip me on [Ko-fi](https://ko-fi.com/caiuscodes).
+Like the recomp and want to support future projects? You can
+tip me on [Ko-fi](https://ko-fi.com/caiuscodes).
 
 [![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/caiuscodes)
 
 ![Breakdown title screen in 16:9](docs/screenshots/title-16x9.jpg)
 
-> **You must provide your own copy of Breakdown for the original Xbox.** No game files, game code or game assets are distributed with this project. On first start the setup reads your own disc image or game folder and builds the game for your PC from it.
+> **You must provide your own copy of Breakdown for the original Xbox.** No original game files, code or assets are distributed with this project. The setup imports everything it needs from your own copy the first time you play.
 
 ## Download & Installation
 
-**[Download the latest release](https://github.com/CaiusCodes/breakdown-xbox-pc-recomp/releases/latest)**
+**[Download the latest release](https://github.com/CaiusCodes/Breakdown-Xbox-PC-Recomp/releases/latest)**
 
-1. Download `Breakdown.zip` and extract the **Breakdown** folder anywhere you can write to (not Program Files). No installation and no admin rights needed.
-2. Run `Breakdown.exe`. The setup window opens.
-3. Choose your game, or drop it on the window: a disc image of your original disc (`.iso`, full dump or xiso) or the folder of extracted game files (with `default.xbe`). A copy placed beside the Breakdown folder is found by itself.
-4. Tick the extras you want: fullscreen, a desktop shortcut, 100% completion, skip the intro, the game's language, and where to keep your saves.
-5. Click **Play**. The first start copies your game into the Breakdown folder and builds the game code for your PC, which takes about a minute and happens once.
+1. Download `Breakdown.zip` and extract the **Breakdown** folder anywhere you can write to (not Program Files).
+2. Run `Breakdown.exe`.
+3. Select your copy of the game, or drag it onto the setup window. A disc image (`.iso`) or a folder of game files both work, and a copy placed next to the Breakdown folder is found automatically.
+4. Choose your preferred options, including fullscreen, desktop shortcut, optional 100% completion, skip intro, language and where to keep your saves.
+5. Click **Play**. The first start takes about a minute while the game is prepared for your PC. This only happens once.
 
-After setup, just run `Breakdown.exe` to play. Your original disc image or folder is only read, never changed, and is no longer needed.
+After setup, simply run `Breakdown.exe` to play. Your original copy is never changed and is no longer needed.
 
-**To reopen setup:** hold **Shift** while starting `Breakdown.exe`.
+**To reopen setup:** Hold **Shift** while launching `Breakdown.exe`.
 
-The installation is portable: the imported game, saves, settings and logs all live inside the Breakdown folder. Saves can be kept in another folder instead (another drive or a synced folder) from the setup's **Game saves** row.
+Everything lives inside the Breakdown folder, so you can move it anywhere. If you'd rather keep your saves somewhere else, such as another drive or a synced folder, pick a folder under **Game saves** in setup.
 
 ### System Requirements
 
 - Windows 10 or 11 (64-bit)
-- A DirectX 12 graphics card
-- Your own copy of **Breakdown (USA)** for the original Xbox. Copies with a patched header (region-free, HDD-ready) are accepted as long as the game code matches. `Check my Breakdown copy.bat`, in the release, tells you what your copy is if the setup turns it down.
+- A DirectX 12 compatible graphics card
+- Your own copy of **Breakdown (USA)** for the original Xbox
+
+Region-free and HDD-ready copies work too. If setup doesn't accept your copy, run `Check my Breakdown copy.bat` to find out why.
 
 ![Opening: the doctor](docs/screenshots/opening-2.jpg)
 
@@ -42,29 +45,26 @@ The installation is portable: the imported game, saves, settings and logs all li
 
 ### Graphics & Performance
 
-- **Native PC rendering** through DirectX 12
-- **Widescreen** that shows more of the scene: 16:9, 16:10, 21:9 and 32:9, nothing stretched, with the HUD at the screen's edges or in the middle
-- **Render resolution** 1x (the Xbox's own 640 x 480), 1.5x, 2x, 3x or **Auto**, which draws as many pixels as your screen shows
-- **Anti-aliasing:** FXAA or SMAA
-- **Sharpening** and **texture filtering** for sharper floors and walls
-- **30 fps** as on the Xbox, or **60, 120 or 144 fps** at the same game speed, with cutscenes kept in time
-- Fullscreen, borderless and windowed, V-Sync, FPS limit and an optional FPS counter
-- Starts as the Xbox showed it: 4:3, original resolution, no filtering. Everything else is one press of F1 away
+- **Widescreen:** 16:9, 16:10, 21:9 and 32:9. You see more of the world, nothing is stretched
+- **Higher resolutions:** up to 3x the original, or Auto to match your screen
+- **Smoother, sharper image** with anti-aliasing, sharpening and texture filtering
+- **30 FPS** as on the Xbox, or **60, 120 or 144 FPS** with the game running at its normal speed
+- Fullscreen, borderless or windowed, with V-Sync and an optional FPS counter
+- Starts out looking exactly like the Xbox version. Everything else is one press of **F1** away
 
 ![Two T'lans](docs/screenshots/tlan-pair.jpg)
 
-### Controls
+### Controls & Quality of Life
 
-- Full **keyboard and mouse** support, with every key and mouse button rebindable
-- **Direct mouse look:** the view turns exactly as far and as fast as the mouse moves, with adjustable sensitivity and invert Y
-- **Mouse in the menus**, including the pause menu, inventory and options pages, with keyboard button icons in the prompts
+- Full **keyboard and mouse** support with rebindable keys and mouse buttons
+- **Precise mouse aiming** with adjustable sensitivity and invert Y
+- **Mouse in the menus**, including the pause menu, inventory and options, with keyboard prompts
 - Any **XInput or SDL controller**, with the original console controls
+- A PC settings menu: press **F1** at any time (on a controller, hold **Back** and press **Start**)
+- Built-in update checker
+- Portable, with saves and settings kept in the game folder
 
 ![A T'lan brute](docs/screenshots/tlan-brute.jpg)
-
-### Settings Menu
-
-Press **F1** at any time for the settings, in a panel down the side of the screen: Display, Graphics, Game and Controls. On a controller, hold **Back** and press **Start**.
 
 ### Extras & Cheats
 
@@ -72,15 +72,9 @@ Press **F1** at any time for the settings, in a panel down the side of the scree
 - **Skip intro** straight to the title screen
 - **Language:** English (US), English (UK), Deutsch, Français, Español or Italiano subtitles and menus
 - **Cheats:** infinite health, no clipping, all items and weapons, unlimited ammo
-- **Level select:** start a new game in any of the 22 areas, in story order
+- **Level select:** start a new game in any of the 22 areas
 
 ![Solus](docs/screenshots/solus-6.jpg)
-
-### Quality of Life
-
-- Built-in **update checker** (F1 > Check for updates). Updates keep your imported game, saves and settings
-- **F8 bug marks** and **Make a problem report.bat**, so a bug report carries a picture of the moment, where you were and what you pressed
-- Portable installation with local saves and settings
 
 ## Keyboard & Mouse Controls
 
@@ -104,49 +98,50 @@ Press **F1** at any time for the settings, in a panel down the side of the scree
 | F1 | Settings |
 | F8 | Mark a bug |
 
-Keys and mouse buttons can be changed under **F1 > Controls**.
+Keys and mouse buttons can be customised under **F1 → Controls**.
+
+Controllers use the original console controls.
 
 ## Updates
 
-Check for new versions through **F1 > Check for updates**. An update downloads, closes the game and opens the setup, which rebuilds the game code for the new version. Your imported game, saves, settings and logs are left alone.
+Check for new versions through **F1 → Check for Updates**.
 
-You can also download the latest release zip and extract it over your existing Breakdown folder.
+Updates install in a click and keep your game, saves and settings.
+
+Alternatively, download the latest release ZIP and extract it over your existing Breakdown folder.
 
 ## Known Limitations
 
 - Windows only.
-- Only **Breakdown (USA)** is supported. PAL and Japanese releases are not accepted yet.
-- The first start takes about a minute to build the game code, and again after each update.
-- Level select starts an area with a new game's story state, so an area can look emptier than when you reach it by playing.
-- Some sound effects may lack a slight wobble the Xbox added (DirectSound LFO is not reproduced).
+- Only **Breakdown (USA)** is supported. The Japanese release is not accepted yet.
+- The first start, and the first start after each update, takes about a minute.
+- Areas started from level select can look emptier than when you reach them by playing.
+- A few sound effects sound slightly different from the Xbox.
 - Windows SmartScreen may warn about the unsigned executable.
 
 ![The desert outside](docs/screenshots/desert.jpg)
 
 ## Reporting Issues
 
-Found a bug? Press **F8** the moment it happens: it saves a picture, the area, your position and the last few seconds of buttons. Then close the game and run **Make a problem report.bat** in the Breakdown folder. It saves a zip with your logs and bug marks: open a [new issue](https://github.com/CaiusCodes/breakdown-xbox-pc-recomp/issues), describe what happened and attach the zip. Nothing is sent by itself.
+Found a bug? Press **F8** the moment it happens. This saves a snapshot of where you were and what you were doing.
 
+1. Close the game.
+2. Run **Make a problem report.bat** in the Breakdown folder. It saves a ZIP with your logs and bug marks.
+3. [Open a GitHub Issue](https://github.com/CaiusCodes/Breakdown-Xbox-PC-Recomp/issues), describe what happened and attach the ZIP.
 
-The logs are in `resources\logs\`.
+Nothing is ever sent automatically.
 
 ## Building from Source
 
-This repository holds the port's source only. Building it needs your own copy of the game, from which the game code is generated locally (into `generated/`, which is never committed).
-
-Requirements: Visual Studio 2022 with "Desktop development with C++", plus its "C++ Clang tools" and "C++ CMake tools" components (`build.bat` offers to add them), and git.
-
-1. Put your extracted game files (`default.xbe` with the game's folders beside it) in `assets\`.
-2. Run `build.bat`. The first build recompiles the game code and takes a while.
-3. Run `release.bat` for the portable package in `out\build\release\package\Breakdown`. The `docs` folder covers the technical side: [progress](docs/progress.md), [known issues](docs/known-issues.md), [testing](docs/testing.md) and [distribution](docs/distribution.md).
+Developers who want to build the port themselves will need Visual Studio 2022 and their own copy of the game. Put the game files in `assets\`, run `build.bat`, then `release.bat`. More detail is in the [docs](docs/) folder.
 
 ## Development & Credits
 
 This project builds upon the work of:
 
-- [XboxXBE-Recomp](https://github.com/TGP482/XboxXBE-Recomp) by TGP482 – original Xbox static recompilation framework (MIT), vendored in `sdk/` with Breakdown-driven fixes.
-- [XbSymbolDatabase](https://github.com/Cxbx-Reloaded/XbSymbolDatabase) by the Cxbx-Reloaded team – XDK library symbol data (MIT).
-- [LLVM](https://llvm.org) clang and lld – build the game code on your PC.
+- [XboxXBE-Recomp](https://github.com/TGP482/XboxXBE-Recomp) by TGP482 – Original Xbox static recompilation framework.
+- [XbSymbolDatabase](https://github.com/Cxbx-Reloaded/XbSymbolDatabase) by the Cxbx-Reloaded team – Xbox library symbol data.
+- [LLVM](https://llvm.org) – Builds the game on your PC.
 - [SDL3](https://www.libsdl.org), [Dear ImGui](https://github.com/ocornut/imgui), [toml++](https://github.com/marzer/tomlplusplus), [Zydis](https://github.com/zyantific/zydis) and [SMAA](https://github.com/iryoku/smaa).
 
 Third-party components keep their own licences; see the `licenses` folder in the release.
