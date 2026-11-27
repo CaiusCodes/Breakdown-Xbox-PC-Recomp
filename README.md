@@ -66,8 +66,6 @@ The installation is portable: the imported game, saves, settings and logs all li
 
 Press **F1** at any time for the settings, in a panel down the side of the screen: Display, Graphics, Game and Controls. On a controller, hold **Back** and press **Start**.
 
-![Two T'lans in the hall](docs/screenshots/tlan-hall.jpg)
-
 ### Extras & Cheats
 
 - **Unlock all extras:** every gallery picture, sound room track and the bonus movie, without touching your saves
@@ -83,8 +81,6 @@ Press **F1** at any time for the settings, in a panel down the side of the scree
 - Built-in **update checker** (F1 > Check for updates). Updates keep your imported game, saves and settings
 - **F8 bug marks** and **Make a problem report.bat**, so a bug report carries a picture of the moment, where you were and what you pressed
 - Portable installation with local saves and settings
-
-![Solus up close](docs/screenshots/solus-7.jpg)
 
 ## Keyboard & Mouse Controls
 
@@ -110,15 +106,11 @@ Press **F1** at any time for the settings, in a panel down the side of the scree
 
 Keys and mouse buttons can be changed under **F1 > Controls**.
 
-![The accelerator: "Leave the female. Baggage."](docs/screenshots/accelerator-baggage.jpg)
-
 ## Updates
 
 Check for new versions through **F1 > Check for updates**. An update downloads, closes the game and opens the setup, which rebuilds the game code for the new version. Your imported game, saves, settings and logs are left alone.
 
 You can also download the latest release zip and extract it over your existing Breakdown folder.
-
-![A T'lan in a burning corridor](docs/screenshots/tlan-fire-corridor.jpg)
 
 ## Known Limitations
 
