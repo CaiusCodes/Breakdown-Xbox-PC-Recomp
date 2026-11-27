@@ -2,7 +2,7 @@
 
 A native Windows PC port of **Breakdown**, Namco's 2004 first-person action game for the original Xbox.
 
-It plays just as it did on the Xbox, now with **widescreen up to 32:9**, higher render resolutions, anti-aliasing, **up to 144 FPS** and full keyboard and mouse controls. No emulator required.
+It plays just as it did on the Xbox, now with **16:9 widescreen**, higher render resolutions, anti-aliasing, **up to 144 FPS** and full keyboard and mouse controls. No emulator required.
 
 **Free and open-source.**
 
@@ -45,7 +45,7 @@ Region-free and HDD-ready copies work too. If setup doesn't accept your copy, ru
 
 ### Graphics & Performance
 
-- **Widescreen:** 16:9, 16:10, 21:9 and 32:9. You see more of the world, nothing is stretched
+- **Widescreen:** 16:9, showing more of the world with nothing stretched. Ultrawide (21:9 and wider) also works but is less tested
 - **Higher resolutions:** up to 3x the original, or Auto to match your screen
 - **Smoother, sharper image** with anti-aliasing, sharpening and texture filtering
 - **30 FPS** as on the Xbox, or **60, 120 or 144 FPS** with the game running at its normal speed
