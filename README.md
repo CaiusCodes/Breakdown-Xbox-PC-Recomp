@@ -39,7 +39,7 @@ Everything lives inside the Breakdown folder, so you can move it anywhere. If yo
 
 Region-free and HDD-ready copies work too. If setup doesn't accept your copy, run `Check my Breakdown copy.bat` to find out why.
 
-![Opening: the doctor](docs/screenshots/opening-2.jpg)
+![Locked on in the office](docs/screenshots/office-soldiers.jpg)
 
 ## Features
 
@@ -102,8 +102,6 @@ Keys and mouse buttons can be customised under **F1 → Controls**.
 
 Controllers use the original console controls.
 
-![Locked on in the office](docs/screenshots/office-soldiers.jpg)
-
 ## Updates
 
 Check for new versions through **F1 → Check for Updates**.
@@ -134,8 +132,6 @@ Found a bug? Press **F8** the moment it happens. This saves a snapshot of where 
 3. [Open a GitHub Issue](https://github.com/CaiusCodes/Breakdown-Xbox-PC-Recomp/issues), describe what happened and attach the ZIP.
 
 Nothing is ever sent automatically.
-
-![Alex](docs/screenshots/office-alex.jpg)
 
 ## Building from Source
 
