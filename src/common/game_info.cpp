@@ -2,7 +2,11 @@
 #include <vector>
 
 #include "app/app.h"
+#if __has_include("breakdown_version.h")
 #include "breakdown_version.h"  // CMake writes it (src/common/version.h.in)
+#else
+#define BREAKDOWN_VERSION L""  // the Linux harness (sdk/harness/build.sh) builds without CMake
+#endif
 #include "core/diag.h"
 #include "core/game_import.h"
 #include "core/input.h"

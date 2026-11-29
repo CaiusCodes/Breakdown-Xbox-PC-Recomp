@@ -77,6 +77,8 @@ void DrawBuildTag(double) {
         x += font->CalcTextSizeA(size, 1e9f, 0, c, c + 1).x + gap;
     }
 }
+#else
+void DrawBuildTag(double) {}  // the Linux harness has no ImGui frame
 #endif
 
 }  // namespace breakdown

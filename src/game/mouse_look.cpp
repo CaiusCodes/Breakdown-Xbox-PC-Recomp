@@ -50,8 +50,8 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
-#include "app/app.h"
 #endif
+#include "app/app.h"
 
 namespace breakdown {
 
