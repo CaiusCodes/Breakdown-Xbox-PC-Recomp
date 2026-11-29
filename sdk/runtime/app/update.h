@@ -47,7 +47,8 @@ struct UpdateState {
 void CheckForUpdates();  // starts the worker; Available when a newer release has a Breakdown.zip
 void InstallUpdate();    // Available only, portable releases only: downloads, swaps the exe, starts the setup, exits
 UpdateState Update();
-bool CanInstallUpdates();  // a portable release; a build folder updates through git
+bool CanInstallUpdates();  // a portable release, not under Wine; a build folder updates through git
+void OpenUpdatePage();     // breakdown-recomp patch: the latest release's page in the browser (under Wine)
 
 // tag and version numbers compared: v0.5 and v0.5.1 against kGame.version up to '+' or ' ' (v0.4+21 counts as v0.4)
 bool NewerVersion(const std::string& tag, const std::string& current);

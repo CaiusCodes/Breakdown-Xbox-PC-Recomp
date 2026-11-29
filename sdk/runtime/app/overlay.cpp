@@ -594,6 +594,11 @@ void NavFoot(Settings& s, bool video, float w, float body_h, bool& open) {
             if (QuietButton(label.c_str())) InstallUpdate();
             Hint("Downloads the new version, closes the game and opens the setup, which gets it ready for your PC. Your "
                  "saves, settings and game stay as they are.");
+        } else if (OnWine() && Paths().portable) {  // breakdown-recomp patch: Proton, no tar.exe to unpack with
+            std::string label = "Download " + latest;
+            if (QuietButton(label.c_str())) OpenUpdatePage();
+            Hint("Opens the release page in your browser. Unpack its Breakdown.zip over this folder; your saves, "
+                 "settings and game stay as they are.");
         } else {
             QuietButton("Updates through git");
             Hint("This is a build folder, not a release: update it with git pull and build.bat.");

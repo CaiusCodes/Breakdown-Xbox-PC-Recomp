@@ -21,6 +21,7 @@
 #endif
 #include <windows.h>
 #include <winhttp.h>
+#include <shellapi.h>  // breakdown-recomp patch: OpenUpdatePage
 
 #include <algorithm>
 #include <cstdio>
@@ -50,6 +51,7 @@ constexpr const char* kAsset = "Breakdown.zip";
 std::mutex g_mutex;
 UpdateState g_state;
 std::string g_asset_url;  // the latest release's Breakdown.zip, once Available
+std::string g_page_url;   // breakdown-recomp patch: its page (html_url), for OpenUpdatePage
 bool g_busy = false;
 
 void SetState(UpdateStage stage, const std::string& message = {}, float progress = 0) {
@@ -242,6 +244,9 @@ UpdateStage Check() {
         std::lock_guard lock(g_mutex);
         g_state.latest = tag;
         g_asset_url = asset;
+        // the release's own html_url comes before the author's in GitHub's answer
+        std::string page = JsonString(r.body, "html_url");
+        g_page_url = page.rfind("https://github.com/", 0) == 0 && page.find("/releases/") != std::string::npos ? page : "";
     }
     if (tag.empty() || !NewerVersion(tag, CurrentVersion()) || asset.empty()) {
         LOGR("update: up to date");
@@ -373,7 +378,23 @@ bool NewerVersion(const std::string& tag, const std::string& current) {
     return a > b;
 }
 
-bool CanInstallUpdates() { return Paths().portable; }
+// breakdown-recomp patch: not under Wine: a Proton prefix has no tar.exe to unpack the zip (OpenUpdatePage instead)
+bool CanInstallUpdates() { return Paths().portable && !OnWine(); }
+
+// breakdown-recomp patch: the latest release's page in the browser (under Wine: xdg-open on the Linux side)
+void OpenUpdatePage() {
+    std::string page;
+    {
+        std::lock_guard lock(g_mutex);
+        page = g_page_url;
+    }
+    if (page.empty() && kGame.update_repo && *kGame.update_repo)
+        page = std::string("https://github.com/") + kGame.update_repo + "/releases/latest";
+    if (page.empty()) return;
+    LOGR("update: opening %s", page.c_str());
+    std::wstring w(page.begin(), page.end());
+    ShellExecuteW(nullptr, L"open", w.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+}
 
 void CheckForUpdates() {
     Start(UpdateStage::Checking, [] { Check(); });

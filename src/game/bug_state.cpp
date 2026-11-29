@@ -20,6 +20,7 @@
 #include "app/app.h"
 #include "core/input.h"
 #include "core/log.h"
+#include "gpu/backend.h"  // SetPipelineStage
 #include "kernel/kernel.h"
 #include "kernel/memory.h"
 #include "xdk/hle.h"
@@ -177,6 +178,7 @@ X86_FUNC(sub_0002DF10) {
             if (n != breakdown::g_area || b != breakdown::g_block) {
                 breakdown::g_area = n, breakdown::g_block = b;
                 LOGR("breakdown: area %s %s", n.c_str(), b.c_str());
+                gpu::SetPipelineStage(n);  // the area's recorded pipelines are built while it loads
             }
         }
     }

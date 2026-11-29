@@ -429,8 +429,13 @@ void PaintGame(HDC dc, int x, int y, int right) {
     const int cgap = S(24), mid = in + (inr - in - cgap) / 2;
     Check(dc, kExtraFullscreen, in, cy, mid, g->fullscreen, L"Start in fullscreen",
           L"Borderless, on your main display.", can_extras);
-    Check(dc, kExtraShortcut, mid + cgap, cy, inr, g->shortcut, L"Create a desktop shortcut",
-          L"An icon that starts this copy.", can_extras);
+    // breakdown-recomp patch: under Wine the shortcut would be a Windows .lnk inside the Proton prefix
+    if (OnWine())
+        Check(dc, kExtraShortcut, mid + cgap, cy, inr, false, L"Create a desktop shortcut",
+              L"Windows only. On Linux, add Breakdown.exe to Steam.", false);
+    else
+        Check(dc, kExtraShortcut, mid + cgap, cy, inr, g->shortcut, L"Create a desktop shortcut",
+              L"An icon that starts this copy.", can_extras);
     cy += row;
     for (size_t i = 0; i < kGame.extras.size(); i++) {
         bool left = kGame.extras[i].half && i + 1 < kGame.extras.size();
@@ -820,7 +825,7 @@ void Toggle(int id) {
     if (id == kExtraDelete) g->delete_compiler = !g->delete_compiler;
     // once ready they can still change: Play applies them again
     if (id == kExtraFullscreen) g->fullscreen = !g->fullscreen;
-    else if (id == kExtraShortcut) g->shortcut = !g->shortcut;
+    else if (id == kExtraShortcut && !OnWine()) g->shortcut = !g->shortcut;
     else if (id >= kExtraGame && size_t(id - kExtraGame) < g->game_extras.size()) {
         size_t i = size_t(id - kExtraGame);
         const auto& e = kGame.extras[i];
@@ -997,6 +1002,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 bool RunSetup(const gameimport::Profile& profile, GameFiles& game, bool have_game, bool ready) {
     State state;
     g = &state;
+    if (OnWine()) state.shortcut = false;  // breakdown-recomp patch
     state.profile = &profile;
     state.game = &game;
     state.have_game = have_game;
