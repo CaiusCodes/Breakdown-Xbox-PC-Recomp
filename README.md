@@ -52,7 +52,7 @@ Region-free and HDD-ready copies work too. If setup doesn't accept your copy, ru
 - Fullscreen, borderless or windowed, with V-Sync and an optional FPS counter
 - Starts out looking exactly like the Xbox version. Everything else is one press of **F1** away
 
-![Two T'lans](docs/screenshots/tlan-pair.jpg)
+![The desert outside](docs/screenshots/desert.jpg)
 
 ### Controls & Quality of Life
 
@@ -119,7 +119,7 @@ Alternatively, download the latest release ZIP and extract it over your existing
 - A few sound effects sound slightly different from the Xbox.
 - Windows SmartScreen may warn about the unsigned executable.
 
-![The desert outside](docs/screenshots/desert.jpg)
+![Two T'lans](docs/screenshots/tlan-pair.jpg)
 
 ## Reporting Issues
 
