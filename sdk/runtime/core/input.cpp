@@ -194,7 +194,19 @@ Pad Poll(int port) {
 
 MenuPad ReadMenuPad() {
     MenuPad m;
-    if (app::Testing()) return m;  // breakdown-recomp patch: no menu in a test run
+    // breakdown-recomp patch: in a test run the file's pad 1 presses drive the menu too (the menu only opens there with
+    // the test option "menu"), so the menu's controller navigation can be tested; no real controller reaches it
+    if (app::Testing()) {
+        Pad p;
+        app::TestPad(0, p);
+        constexpr uint32_t kDpad[] = {kMenuUp, kMenuDown, kMenuLeft, kMenuRight};
+        for (int i = 0; i < 4; i++)
+            if (p.buttons >> i & 1) m.buttons |= kDpad[i];
+        constexpr uint32_t kFaces[] = {kMenuA, kMenuB, kMenuX, kMenuY, kMenuRB, kMenuLB};  // A B X Y black white
+        for (int i = 0; i < 6; i++)
+            if (p.analog[i]) m.buttons |= kFaces[i];
+        return m;
+    }
     std::lock_guard lock(g_lock);
     UpdatePads();
     UpdateCombo();

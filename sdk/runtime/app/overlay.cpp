@@ -39,6 +39,11 @@ namespace {
 std::atomic<bool> g_menu{false};
 std::atomic<int> g_open_page{-1};  // breakdown-recomp patch: OpenMenuPage's page, taken by the next Menu()
 bool g_menu_drawn = false;  // the menu window was up last frame (render thread)
+// breakdown-recomp patch (j, 2026-11-29, Steam Deck: "the f1 menu works up and down but not once I select a submenu to
+// enable or disable things"): on a controller, Right or A on a page in the list moves into that page's settings (the
+// list and the page are side by side, and the pad's Right never left the list)
+bool g_focus_page = false;
+uint32_t g_pad_pressed = 0;  // MenuPad buttons that went down this frame (ImGui's navigation keeps the d-pad to itself)
 
 struct Resolution {
     uint32_t w, h;
@@ -388,6 +393,10 @@ void FeedControllers(const input::MenuPad& m) {
         {ImGuiKey_GamepadDpadLeft, input::kMenuLeft}, {ImGuiKey_GamepadDpadRight, input::kMenuRight},
         {ImGuiKey_GamepadL1, input::kMenuLB},       {ImGuiKey_GamepadR1, input::kMenuRB}};
     for (auto [key, bit] : kKeys) io.AddKeyEvent(key, (m.buttons & bit) != 0);
+    static uint32_t held = 0;  // breakdown-recomp patch: g_pad_pressed, the stick pushed right counting as Right
+    uint32_t now = m.buttons | (m.lx > 0.5f ? input::kMenuRight : 0u);
+    g_pad_pressed = now & ~held;
+    held = now;
     auto stick = [&](ImGuiKey key, float v) { io.AddKeyAnalogEvent(key, v > 0.3f, std::clamp(v, 0.0f, 1.0f)); };
     stick(ImGuiKey_GamepadLStickLeft, -m.lx);
     stick(ImGuiKey_GamepadLStickRight, m.lx);
@@ -705,7 +714,15 @@ void Menu() {
                 ImVec2 p = ImGui::GetCursorScreenPos();
                 char id[16];
                 std::snprintf(id, sizeof(id), "##page%d", i);
-                if (ImGui::Selectable(id, tab == i, 0, ImVec2(nav_w, item_h))) tab = i;
+                if (ImGui::Selectable(id, tab == i, 0, ImVec2(nav_w, item_h))) {
+                    tab = i;
+                    if (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false)) g_focus_page = true;
+                }
+                if (tab == i) ImGui::SetItemDefaultFocus();  // the controller starts on the page shown
+                if (ImGui::IsItemFocused() && (g_pad_pressed & input::kMenuRight)) {
+                    tab = i;
+                    g_focus_page = true;
+                }
                 bool sel = tab == i, hov = ImGui::IsItemHovered();
                 float cy = p.y + item_h * 0.5f;
                 if (sel) {  // the band runs in from the panel's edge, as the game's menu highlight does
@@ -730,6 +747,10 @@ void Menu() {
             ImGui::BeginChild("##body", ImVec2(0, body_h), ImGuiChildFlags_NavFlattened,
                               ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
             ImGui::BeginChild("##page", ImVec2(0, -foot_h), ImGuiChildFlags_NavFlattened);
+            if (g_focus_page) {  // the page's first setting takes the controller's focus
+                ImGui::SetKeyboardFocusHere();
+                g_focus_page = false;
+            }
             Page(s, tab);
             ImGui::EndChild();
             ImGui::Separator();

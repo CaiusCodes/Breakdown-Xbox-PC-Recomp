@@ -108,6 +108,7 @@ constexpr uint32_t kMainLoopReturn = 0x18EAAF;
 
 // waits until 1/fps after the last frame's end (a late frame starts the next period from now)
 void PaceFrame(uint32_t fps) {
+    d3d::BlankWaitTimer timer;  // the title frame log counts this as waiting, not work
     using clock = std::chrono::steady_clock;
     static clock::time_point next{};
     auto period = std::chrono::nanoseconds(1000000000ull / std::max<uint32_t>(fps, 1));
