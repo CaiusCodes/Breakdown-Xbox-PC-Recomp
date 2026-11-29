@@ -264,13 +264,13 @@ void SyncDeferred() {
 // console's library writes them into the push buffer when a draw records, so a replay keeps them; read at replay,
 // a buffer's draws took whatever the last draws had left (Breakdown's blob shadows under bodies and stools got the
 // shadow receivers' BORDER addressing, and their edges filtered in the shadow maps' border: a dark square outline)
-std::vector<uint32_t> DeferredSnapshot() {
-    std::vector<uint32_t> v;
+// breakdown-recomp patch: into v, whose capacity a captured slot keeps from one recording to the next
+void DeferredSnapshot(std::vector<uint32_t>& v) {
+    v.clear();
     v.reserve(size_t(gpu::kRsComplexFirst - gpu::kRsDeferredFirst) + 4 * size_t(gpu::kTssBumpEnvMat00));
     for (uint32_t i = gpu::kRsDeferredFirst; i < gpu::kRsComplexFirst; i++) v.push_back(R32(kRenderState + i * 4));
     for (int s = 0; s < 4; s++)
         for (uint32_t i = 0; i < gpu::kTssBumpEnvMat00; i++) v.push_back(R32(kTextureState + (s * kStageStates + i) * 4));
-    return v;
 }
 
 float ZScale(const gpu::Surface& zs) {
@@ -2170,19 +2170,59 @@ void SetArgAt(X86Context& c, std::vector<uint32_t>& stack, int loc, uint32_t v) 
     else stack[1 + loc] = v;
 }
 
+// breakdown-recomp patch (Steam Deck at 60 fps: recording was a large part of the title thread): what Record needs to
+// know of a function, found once per HLE call site (its name is a string literal, so the pointer names the site) instead
+// of comparing and hashing the name on every call; Breakdown records its push buffers every frame
+struct RecordSite {
+    bool recordable = false, set_vs_input = false, set_ps = false, set_vs = false, draw = false, end = false, draw_up = false;
+    const std::vector<PtrArg>* ptr_args = nullptr;
+};
+const RecordSite& SiteOf(const char* name) {
+    static std::unordered_map<const char*, RecordSite> sites;
+    auto [it, added] = sites.try_emplace(name);
+    if (added) {
+        RecordSite& r = it->second;
+        std::string_view n(name);
+        r.recordable = Recordable(n);
+        r.set_vs_input = n == "hle_D3DDevice_SetVertexShaderInput";
+        r.set_ps = n == "hle_D3DDevice_SetPixelShader";
+        r.set_vs = n == "hle_D3DDevice_SetVertexShader";
+        r.draw = n.rfind("hle_D3DDevice_Draw", 0) == 0;
+        r.end = n == "hle_D3DDevice_End";
+        r.draw_up = n == "hle_D3DDevice_DrawVerticesUP";
+        auto p = PointerArgs().find(n);
+        r.ptr_args = p != PointerArgs().end() ? &p->second : nullptr;
+    }
+    return it->second;
+}
+
 bool Record(X86Context& ctx, uint8_t*, const char* name, X86Func* self, int pops) {
-    if (g_replaying || !g_recording || ctx.thread_handle != g_rec_thread || !Recordable(name)) return false;
+    if (g_replaying || !g_recording || ctx.thread_handle != g_rec_thread) return false;
     std::lock_guard<std::recursive_mutex> lock(g_lock);
-    Captured c;
+    const RecordSite& site = SiteOf(name);
+    if (!site.recordable) return false;
+    // the slot first, filled in place: its vectors keep their capacity from the last time it was used
+    uint32_t index;
+    if (!g_captured_free.empty()) {
+        index = g_captured_free.back();
+        g_captured_free.pop_back();
+    } else {
+        index = uint32_t(g_captured.size());
+        g_captured.emplace_back();
+    }
+    Captured& c = g_captured[index];
     c.fn = self;
     c.name = name;
     c.regs = ctx;
+    c.input = -1;
+    c.stack.clear();
+    c.copies.clear();
+    c.deferred.clear();
     // the HLE reads at most 16 arguments; a cdecl or register call pops none but may read the stack
     int n = std::max(pops, 8);
     for (int i = 0; i <= n; i++) c.stack.push_back(R32(ctx.esp + 4 * uint32_t(i)));
-    auto it = PointerArgs().find(name);
-    if (it != PointerArgs().end())
-        for (const PtrArg& p : it->second) {
+    if (site.ptr_args)
+        for (const PtrArg& p : *site.ptr_args) {
             uint32_t src = ArgAt(ctx, p.loc);
             if (!src) continue;
             uint32_t count = p.count_loc < 0 ? 1 : ArgAt(ctx, p.count_loc);
@@ -2194,7 +2234,7 @@ bool Record(X86Context& ctx, uint8_t*, const char* name, X86Func* self, int pops
         }
     // breakdown-recomp patch: a library shader object's attributes (SetVertexShaderInputDirect writes the next call's
     // over them) are kept as they are now
-    if (std::string_view(name) == "hle_D3DDevice_SetVertexShaderInput") {
+    if (site.set_vs_input) {
         uint32_t handle = ArgAt(ctx, 0);
         if (handle && !g_vs.count(handle)) {
             constexpr uint32_t kObjectBytes = 0x14 + 16 * 16;
@@ -2209,7 +2249,7 @@ bool Record(X86Context& ctx, uint8_t*, const char* name, X86Func* self, int pops
     // so the call keeps a copy of the object and of the definition it points at now. Breakdown records its objects'
     // draws once and runs them each frame; read at replay, the object pointed wherever the last SetPixelShaderProgram
     // left it, so the lamp's glow in the opening drew with the lighting shader and no light colours (a black disc).
-    if (std::string_view(name) == "hle_D3DDevice_SetPixelShader" && XDK_PixelShader_Definition != xdk::kUnknown) {
+    if (site.set_ps && XDK_PixelShader_Definition != xdk::kUnknown) {
         uint32_t handle = ArgAt(ctx, 0);
         uint32_t def = handle && !g_ps.count(handle) ? R32(handle + XDK_PixelShader_Definition) : 0;
         if (def) {
@@ -2223,16 +2263,15 @@ bool Record(X86Context& ctx, uint8_t*, const char* name, X86Func* self, int pops
         }
     }
     // breakdown-recomp patch: the input override as the recording has it here (see Replay)
-    if (std::string_view(name) == "hle_D3DDevice_SetVertexShaderInput") {
+    if (site.set_vs_input) {
         g_cpu_input = ArgAt(ctx, 0) != 0;
         if (InputLog()) LOGR("vsinput: SetVertexShaderInput %08X recorded into %08X", ArgAt(ctx, 0), g_recording);
     }
-    if (std::string_view(name) == "hle_D3DDevice_SetVertexShader" && InputLog())
+    if (site.set_vs && InputLog())
         LOGR("vsinput: SetVertexShader %08X recorded into %08X", ArgAt(ctx, 0), g_recording);
-    if (std::string_view(name).rfind("hle_D3DDevice_Draw", 0) == 0) c.input = g_cpu_input ? 1 : 0;
-    if (std::string_view(name).rfind("hle_D3DDevice_Draw", 0) == 0 || std::string_view(name) == "hle_D3DDevice_End")
-        c.deferred = DeferredSnapshot();
-    if (std::string_view(name) == "hle_D3DDevice_DrawVerticesUP") {
+    if (site.draw) c.input = g_cpu_input ? 1 : 0;
+    if (site.draw || site.end) DeferredSnapshot(c.deferred);
+    if (site.draw_up) {
         // (type, vertex count, data, stride)
         uint32_t bytes = ArgAt(ctx, 1) * ArgAt(ctx, 3), src = ArgAt(ctx, 2);
         if (src && bytes) {
@@ -2241,15 +2280,6 @@ bool Record(X86Context& ctx, uint8_t*, const char* name, X86Func* self, int pops
             SetArgAt(c.regs, c.stack, 2, dst);
             c.copies.push_back(dst);
         }
-    }
-    uint32_t index;
-    if (!g_captured_free.empty()) {
-        index = g_captured_free.back();
-        g_captured_free.pop_back();
-        g_captured[index] = std::move(c);
-    } else {
-        index = uint32_t(g_captured.size());
-        g_captured.push_back(std::move(c));
     }
     g_captured_of[g_recording].push_back(index);
     if (static size_t logged = 0; g_captured.size() >= logged * 2 && g_captured.size() >= 4096) {
@@ -2380,8 +2410,15 @@ HLE_STDCALL(D3DDevice_BeginPushBuffer, 1) {
     // the buffer records again: what it captured before is dropped
     if (auto it = g_captured_of.find(pb); it != g_captured_of.end()) {
         for (uint32_t i : it->second) {
-            for (uint32_t c : g_captured[i].copies) mem::FreeSystem(c);
-            g_captured[i] = Captured{};
+            Captured& cap = g_captured[i];
+            for (uint32_t c : cap.copies) mem::FreeSystem(c);
+            // breakdown-recomp patch: emptied, not replaced, so its vectors keep their capacity for the next recording
+            cap.fn = nullptr;
+            cap.name = nullptr;
+            cap.input = -1;
+            cap.stack.clear();
+            cap.copies.clear();
+            cap.deferred.clear();
             g_captured_free.push_back(i);
         }
         it->second.clear();

@@ -197,6 +197,7 @@ MenuPad ReadMenuPad() {
     // breakdown-recomp patch: in a test run the file's pad 1 presses drive the menu too (the menu only opens there with
     // the test option "menu"), so the menu's controller navigation can be tested; no real controller reaches it
     if (app::Testing()) {
+        if (!app::MenuOpen()) return m;  // the presses are the game's otherwise
         Pad p;
         app::TestPad(0, p);
         constexpr uint32_t kDpad[] = {kMenuUp, kMenuDown, kMenuLeft, kMenuRight};
