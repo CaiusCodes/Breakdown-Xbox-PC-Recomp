@@ -8,6 +8,7 @@
 // in the display's shape, and the game culls with the same wider frustum. The renderer squeezes flat draws (HUD,
 // menus) back to 4:3 in the middle (gpu/widescreen.h), except the HUD's corner pieces, kept to the display's edges
 // (below).
+#include "common/app_build.h"  // breakdown-recomp patch: BREAKDOWN_APP
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -180,7 +181,7 @@ constexpr uint32_t kTagText = 0x54455854, kTagGtex = 0x47544558, kTagBrdr = 0x42
 float Fl(uint32_t a) { return std::bit_cast<float>(kernel::R32(a)); }
 
 bool Active() {
-#if !defined(_WIN32)
+#if !defined(BREAKDOWN_APP)
     static const bool off = std::getenv("BD_HUD_CENTRED") != nullptr;  // harness: the old look
     if (off) return false;
 #endif

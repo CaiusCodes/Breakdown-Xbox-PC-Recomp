@@ -20,6 +20,7 @@
 // way, never turned back; and 133 ms after the mouse stops, a leftover under half a step is dropped.
 // Walking, pitch is set exactly instead (DirectPitch below): the mouse still writes the smallest stick value so the
 // scripts decide whether the view may move that way, and the view controller's step is replaced by the angle asked.
+#include "common/app_build.h"  // breakdown-recomp patch: BREAKDOWN_APP
 #include <algorithm>
 #include <bit>
 #include <array>
@@ -50,6 +51,9 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#elif defined(XBE_NATIVE_LINUX)
+#include <windows.h>  // breakdown-recomp patch (native Linux build): the runtime's Win32 stand-ins on SDL3
+#include "platform/linux/linux_host.h"
 #endif
 #include "app/app.h"
 
@@ -237,7 +241,7 @@ bool g_on_ladder = false;  // +0x5198 is 3 and the hero is where it took hold (t
 // view (54) but -100 up does not move it at all; -128 up accelerates it (-91), the nearest to the downward response
 int32_t g_probe_down = 100, g_probe_up = 128;
 
-#ifdef _WIN32
+#ifdef BREAKDOWN_APP
 // a background test run's mouse (docs/testing.md): "mouse dx,dy,from,to[;...]" feeds those counts each frame from
 // frame from to before frame to; "mouse_log 1" logs each frame's pitch and what the mouse wrote;
 // "pitch_probe down,up" sets the probe values
@@ -408,7 +412,7 @@ void Apply(uint32_t obj) {
     int16_t player = int16_t(kernel::R32(obj + 2) & 0xFFFF);
     if (player != 0) return;
     int32_t dx = g_dx.exchange(0), dy = g_dy.exchange(0);
-#ifdef _WIN32
+#ifdef BREAKDOWN_APP
     long test_frame = long(app::TestFrames());
     for (const TestMouse::Run& r : Test().runs) {
         if (test_frame >= r.from && test_frame < r.to) {
@@ -563,8 +567,10 @@ void Apply(uint32_t obj) {
         pitch_axis.Wrote(v, turned);
         if (v) kernel::W32(obj + 0x14, uint32_t(pitch_axis.pending > 0 ? v : -v));
     }
-#ifdef _WIN32
+#ifdef BREAKDOWN_APP
+#ifdef _WIN32  // the write watch is Windows only
     if (g_dp.cam) wwatch::Step(g_dp.cam - 0x3A0, test_frame);
+#endif
     if (Test().log && (dx || yaw_axis.pending))
         LOGR("mouse: frame %ld dx %d yaw %.2f pending %.2f wrote %d", test_frame, dx, yaw, yaw_axis.pending,
              int32_t(kernel::R32(obj + 0x10)));
@@ -611,6 +617,23 @@ void Release() {
     ClipCursor(nullptr);
     while (ShowCursor(TRUE) < 0) {
     }
+    g_captured = false;
+    g_dx = 0;
+    g_dy = 0;
+}
+#elif defined(XBE_NATIVE_LINUX)
+// breakdown-recomp patch (native Linux build): SDL's relative mouse mode holds and hides the cursor
+bool g_captured = false;
+
+void Capture(SDL_Window* w) {
+    if (g_captured) return;
+    SDL_SetWindowRelativeMouseMode(w, true);
+    g_captured = true;
+}
+
+void Release() {
+    if (!g_captured) return;
+    if (SDL_Window* w = static_cast<SDL_Window*>(app::Window())) SDL_SetWindowRelativeMouseMode(w, false);
     g_captured = false;
     g_dx = 0;
     g_dy = 0;
@@ -720,6 +743,44 @@ bool MouseMessage(void* hwnd_, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t
             }
             break;
     }
+#elif defined(XBE_NATIVE_LINUX)
+    // breakdown-recomp patch (native Linux build): the Linux host passes SDL's relative mouse motion as WM_INPUT
+    // (linuxhost::MotionParam), and the window's focus, the keys and the wheel as their Win32 messages
+    (void)result;
+    SDL_Window* w = static_cast<SDL_Window*>(hwnd_);
+    if (MenuPointerMessage(hwnd_, msg, lp)) return false;
+    switch (msg) {
+        case WM_INPUT: {
+            if (app::Testing()) break;  // a background test run leaves the mouse alone
+            bool want = g_mouse_look && !app::MenuOpen() && !MenuPointer() && SDL_GetKeyboardFocus() == w;
+            if (!want) {
+                Release();
+                break;
+            }
+            if (!g_captured) {
+                Capture(w);  // the first movement takes the cursor; that one is not a turn
+                break;
+            }
+            int dx = 0, dy = 0;
+            linuxhost::MotionOf(lp, dx, dy);
+            g_dx += dx;
+            g_dy += dy;
+            break;
+        }
+        case WM_ACTIVATE:
+            if (LOWORD(wp) == WA_INACTIVE) Release();
+            break;
+        case WM_KEYDOWN:
+            if (wp == VK_F1) Release();  // the settings menu opens: the cursor is the menu's
+            break;
+        case WM_MOUSEWHEEL:
+            OnWheel(GET_WHEEL_DELTA_WPARAM(wp));  // d-pad presses (keyboard_pad.cpp); ImGui has had it already
+            break;
+        case WM_KILLFOCUS:
+        case WM_DESTROY:
+            Release();
+            break;
+    }
 #else
     (void)hwnd_, (void)msg, (void)wp, (void)lp, (void)result;
 #endif
@@ -827,7 +888,7 @@ X86_FUNC(sub_0005C910) {
         if (dp.hold_pitch) kernel::W32(cam + 0x14, uint32_t(dp.pitch_value));
     }
     __imp__sub_0005C910(ctx, base);
-#ifdef _WIN32
+#ifdef BREAKDOWN_APP
     if (cam && cam == dp.cam && Test().log) {
         auto rf = [](uint32_t at) { return std::bit_cast<float>(kernel::R32(at)); };
         LOGR("view: frame %llu mode %d yaw %.1f head %.1f", (unsigned long long)app::TestFrames(), int16_t(kernel::R16(cam + 0xC)),
@@ -867,7 +928,7 @@ X86_FUNC(sub_0005C610) {
              int16_t(kernel::R16(cam + 0xC)), acc, before, int32_t(kernel::R32(cam + 0x14)), dp.asked == dp.frames, dp.dir, dp.pending);
 #endif
     if (cam != dp.cam) return;
-#ifdef _WIN32
+#ifdef BREAKDOWN_APP
     // test aid "camdump F[,F...]": the view controller's first 0x400 bytes at those frames, as floats (TEMP)
     if (app::Testing()) {
         static const std::string opt = app::TestOption("camdump");
@@ -910,7 +971,7 @@ X86_FUNC(sub_0005C610) {
     // facing that way (a bug mark's position and facing, as the mark prints them), for places a test cannot start in
     // (the opening, whose start is its scripted wake-up; its tutorial holds the view in mode 3 until the hero first
     // walks, so a test presses LS before the frame)
-#ifdef _WIN32
+#ifdef BREAKDOWN_APP
     if (app::Testing()) {
         static std::vector<std::array<float, 5>> jumps = [] {
             std::vector<std::array<float, 5>> v;
@@ -1103,7 +1164,7 @@ X86_FUNC(sub_0005C610) {
         }
         dp.yaw = 0;
     }
-#ifdef _WIN32
+#ifdef BREAKDOWN_APP
     if (Test().log) {
         uint32_t pl = cam - 0x3A0;
         float qy = f(pl + 0x14), qw = f(pl + 0x1C);
@@ -1122,7 +1183,7 @@ X86_FUNC(sub_0005C610) {
     // through native 0x89D30 (0x5D790: velocity and acceleration 0) and then no longer accelerates it from the stick,
     // while the body still turns. On foot with an attack button held, that stop no longer holds the mouse back.
     bool attack_aim = false;
-#ifdef _WIN32
+#ifdef BREAKDOWN_APP
     if (acc == 0 && dp.pitch_stopped && mode <= 1 && !dp.head_on) {
         input::Pad pad = LastPad();
         if (app::Testing()) app::TestPad(0, pad);  // a test run's pad file (it never reaches the keyboard pad)
@@ -1158,7 +1219,7 @@ namespace {
 bool g_native_log = false;
 long g_native_frame = 0;
 bool NativeLogFrame(long frame) {
-#ifdef _WIN32
+#ifdef BREAKDOWN_APP
     if (!app::Testing()) return false;
     static long from = -1, to = -1;
     static bool parsed = std::sscanf(app::TestOption("native_log").c_str(), "%ld,%ld", &from, &to) == 2;
@@ -1185,7 +1246,7 @@ float AsFloat(uint32_t u) {
 X86_EXTERN_FUNC(__imp__sub_00096CE0);
 X86_FUNC(sub_00096CE0) {
     uint32_t index = kernel::R32(ctx.esp + 4);
-#ifdef _WIN32
+#ifdef BREAKDOWN_APP
     // thousands of calls a frame: nothing more than this check unless a test run asked for the log
     static const bool enabled = app::Testing() && !app::TestOption("native_log").empty();
     if (!enabled) {

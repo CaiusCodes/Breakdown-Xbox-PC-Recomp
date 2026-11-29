@@ -6,6 +6,9 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#ifndef _WIN32
+#include "platform/linux/linux_host.h"
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -141,6 +144,9 @@ void LogSettings() {
 }
 
 Mode Desktop() {
+#ifndef _WIN32
+    return linuxhost::DesktopMode();  // breakdown-recomp patch (native Linux build)
+#else
     HMONITOR mon = MonitorFromWindow(static_cast<HWND>(Window()), MONITOR_DEFAULTTOPRIMARY);
     MONITORINFOEXW mi{};
     mi.cbSize = sizeof(mi);
@@ -149,6 +155,7 @@ Mode Desktop() {
     if (GetMonitorInfoW(mon, &mi) && EnumDisplaySettingsW(mi.szDevice, ENUM_REGISTRY_SETTINGS, &dm))
         return {dm.dmPelsWidth, dm.dmPelsHeight};
     return {uint32_t(GetSystemMetrics(SM_CXSCREEN)), uint32_t(GetSystemMetrics(SM_CYSCREEN))};
+#endif
 }
 
 Mode Output() {
@@ -201,7 +208,11 @@ Mode CachedOutput() {
     static Key key{};
     static Mode mode{};
     const Settings& s = Get();
+#ifdef _WIN32
     Key now{s.width, s.height, MonitorFromWindow(static_cast<HWND>(Window()), MONITOR_DEFAULTTOPRIMARY)};
+#else
+    Key now{s.width, s.height, nullptr};  // breakdown-recomp patch (native Linux build): the desktop mode is cheap here
+#endif
     std::lock_guard<std::mutex> guard(lock);
     if (!(now == key) || !mode.height) {
         key = now;

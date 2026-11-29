@@ -27,6 +27,7 @@
 // stands in the doorway instead, facing on from the area before. A jump that lands on the area's own lift (an observe
 // starts an EV_TYPE_MVOBJ once the hero is in the landing's areahit: axis) keeps the hero on it for the ride, facing
 // the object nearest the lift's foot (the floor slabs they step onto).
+#include "common/app_build.h"  // breakdown-recomp patch: BREAKDOWN_APP
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -58,14 +59,14 @@ constexpr uint32_t kAreas = 0x2439D8;  // name[16] and more, 0x24 bytes each
 constexpr uint32_t kAreaBytes = 0x24;
 
 std::string Area() {
-#if !defined(_WIN32)
+#if !defined(BREAKDOWN_APP)
     if (const char* env = std::getenv("BD_AREA")) return env;  // harness
 #endif
     return g_start_area;
 }
 
 std::string Spot() {
-#if !defined(_WIN32)
+#if !defined(BREAKDOWN_APP)
     if (const char* env = std::getenv("BD_START")) return env;  // harness
 #endif
     return g_start_spot;

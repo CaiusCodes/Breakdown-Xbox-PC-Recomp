@@ -15,6 +15,7 @@
 // sound and animation, and a click is the game's own A, B or left/right. Nothing is changed when the mouse is still,
 // so the keyboard and a pad work as before. Item positions are the game's own layout on its 640x480 screen, measured
 // from harness frames (rows 37 lines apart in the front end, 28 in the pause menu).
+#include "common/app_build.h"  // breakdown-recomp patch: BREAKDOWN_APP
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -36,7 +37,7 @@
 #define MENU_MOUSE_TEST 1
 #endif
 
-#ifdef _WIN32
+#ifdef BREAKDOWN_APP
 #define WIN32_LEAN_AND_MEAN
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -162,7 +163,7 @@ void TestPointer();
 // otherwise) and, with prompt_icons 1, has the keyboard icons drawn
 void Stamp() {
     g_menu_seen = NowMs();
-#if defined(_WIN32) && !defined(MENU_MOUSE_TEST)
+#if defined(BREAKDOWN_APP) && !defined(MENU_MOUSE_TEST)
     if (app::Testing()) {
         TestPointer();
         PromptPad(0, false);
@@ -259,7 +260,7 @@ void Steer(const Screen& s, int cur, const InputBlock& in, const Zone* zones = n
     }
     if (add_pressed) kernel::W32(in.pressed, kernel::R32(in.pressed) | add_pressed);
     if (add_repeat) kernel::W32(in.repeat, kernel::R32(in.repeat) | add_repeat);
-#if defined(MENU_MOUSE_TEST) || defined(_WIN32)
+#if defined(MENU_MOUSE_TEST) || defined(BREAKDOWN_APP)
     if ((add_pressed || add_repeat) && TestLog())
         LOGR("menu mouse: frame %llu %s item %d pointer row %d sends %X %X", (unsigned long long)TestFrameNow(),
              s.name, cur, row, add_pressed, add_repeat);
@@ -279,7 +280,7 @@ void Title() {
 
 uint8_t Byte(uint32_t va) { return *static_cast<const uint8_t*>(kernel::HostPtr(va)); }
 
-#if defined(MENU_MOUSE_TEST) || defined(_WIN32)
+#if defined(MENU_MOUSE_TEST) || defined(BREAKDOWN_APP)
 #define MENU_POINTER_TEST 1
 // harness: MENUPTR="frame:x,y[,L|R] ..." moves the pointer (game coordinates) and clicks at those frames; a Windows
 // test run takes the same from its option menuptr (docs/testing.md)
@@ -348,7 +349,7 @@ void MenuPointerPad(int port, input::Pad& pad) {
 // window thread: the pointer over the client area, mapped to the game's 640x480 as the picture is shown (centred in
 // the window in its shape; in true widescreen the menus are squeezed back to 4:3 in the middle). true takes a click.
 bool MenuPointerMessage(void* hwnd_, uint32_t msg, intptr_t lp) {
-#ifdef _WIN32
+#ifdef BREAKDOWN_APP
     if (msg != WM_MOUSEMOVE && msg != WM_LBUTTONDOWN && msg != WM_RBUTTONDOWN) return false;
     if (!MenuPointer() || app::MenuOpen() || app::Testing()) return false;
     HWND hwnd = static_cast<HWND>(hwnd_);

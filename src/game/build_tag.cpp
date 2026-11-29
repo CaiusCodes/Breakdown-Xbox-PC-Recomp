@@ -5,6 +5,7 @@
 // functions menu_mouse.cpp hooks: they run once a frame on those screens only, not while a movie plays (the intro,
 // the title's idle replay), a game loads or another menu is up. Each run stamps the time; the tag is drawn while the
 // last stamp is under a quarter second old, which also covers the few frames a screen change animates between them.
+#include "common/app_build.h"  // breakdown-recomp patch: BREAKDOWN_APP
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -14,7 +15,7 @@
 
 #include "core/log.h"
 
-#ifdef _WIN32
+#ifdef BREAKDOWN_APP
 #include <imgui.h>
 #include "app/app.h"
 #endif
@@ -35,12 +36,14 @@ int64_t NowMs() {
 // game thread (menu_mouse.cpp): the title or the main menu ran this frame
 void TitleShown() { g_title_seen.store(NowMs(), std::memory_order_relaxed); }
 
-#ifdef _WIN32
+#ifdef BREAKDOWN_APP
 // GameInfo::ui, each frame inside the ImGui frame
 void DrawPromptCaps();  // prompt_icons.cpp
 
 void DrawBuildTag(double) {
+#ifdef _WIN32  // breakdown-recomp patch (native Linux build): the key caps are drawn with GDI, Windows only for now
     DrawPromptCaps();
+#endif
     static bool shown = false;
     bool show = NowMs() - g_title_seen.load(std::memory_order_relaxed) < 250 && !app::MenuOpen() &&
                 app::kGame.version && *app::kGame.version;

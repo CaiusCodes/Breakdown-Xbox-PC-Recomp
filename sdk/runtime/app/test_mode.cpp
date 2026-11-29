@@ -22,11 +22,17 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#ifdef _WIN32
 #include <shellapi.h>
 #include <wincodec.h>
 #include <wrl/client.h>
 
 #pragma comment(lib, "shell32.lib")  // CommandLineToArgvW
+#else
+// breakdown-recomp patch (native Linux build): the command line as main() got it, pictures through SDL's PNG writer
+#include <SDL3/SDL.h>
+#include "platform/linux/linux_host.h"
+#endif
 
 #include <algorithm>
 #include <cstdlib>
@@ -92,6 +98,18 @@ std::wstring Wide(const std::string& s) {
 
 // the path after --test, as given, and each "--test-set key=value" (an option over the file's)
 std::filesystem::path TestArgument(std::vector<std::pair<std::string, std::string>>& sets) {
+#ifndef _WIN32
+    const std::vector<std::string>& args = Args();
+    std::filesystem::path p;
+    for (size_t i = 0; i + 1 < args.size(); i++) {
+        if (args[i] == "--test") p = args[i + 1];
+        if (args[i] == "--test-set") {
+            const std::string& kv = args[i + 1];
+            if (size_t eq = kv.find('='); eq != std::string::npos) sets.emplace_back(kv.substr(0, eq), kv.substr(eq + 1));
+        }
+    }
+    return p;
+#else
     int argc = 0;
     wchar_t** argv = CommandLineToArgvW(GetCommandLineW(), &argc);
     std::filesystem::path p;
@@ -104,6 +122,7 @@ std::filesystem::path TestArgument(std::vector<std::pair<std::string, std::strin
     }
     if (argv) LocalFree(argv);
     return p;
+#endif
 }
 
 const TestRun& Run() {
@@ -368,8 +387,15 @@ bool TestShotDue(uint64_t frame, std::filesystem::path& file) {
 // BGRA rows, top down; written on its own thread
 void SaveTestPicture(std::filesystem::path file, std::vector<uint8_t> bgra, uint32_t w, uint32_t h) {
     std::thread([file = std::move(file), px = std::move(bgra), w, h]() mutable {
-        using Microsoft::WRL::ComPtr;
         for (size_t i = 3; i < px.size(); i += 4) px[i] = 255;  // the game's alpha is not the picture's
+#ifndef _WIN32
+        // BGRA bytes in memory are SDL's ARGB8888 on a little-endian machine
+        SDL_Surface* surface = SDL_CreateSurfaceFrom(int(w), int(h), SDL_PIXELFORMAT_ARGB8888, px.data(), int(w * 4));
+        if (surface && SDL_SavePNG(surface, file.string().c_str())) g_pictures++;
+        else LOGR("test: picture %s not saved (%s)", file.filename().string().c_str(), SDL_GetError());
+        if (surface) SDL_DestroySurface(surface);
+#else
+        using Microsoft::WRL::ComPtr;
         HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
         {
             ComPtr<IWICImagingFactory> wic;
@@ -393,6 +419,7 @@ void SaveTestPicture(std::filesystem::path file, std::vector<uint8_t> bgra, uint
             else LOGR("test: picture %s not saved (%08lX)", Narrow(file.filename().wstring()).c_str(), (unsigned long)hr);
         }
         if (SUCCEEDED(co)) CoUninitialize();
+#endif
     }).detach();
 }
 

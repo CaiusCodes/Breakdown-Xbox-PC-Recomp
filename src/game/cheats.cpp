@@ -11,6 +11,7 @@
 // as before. The player's character is the one of the entity the player controls: 0x3A160 keeps the entity without
 // the AI flag (+0x154 bit 1) at 0x2A92D0, and 0x3AE70 maps a human entity (type 0x3E8 at +0x3C) to its character
 // (index +0x142 into the pool at 0x2A97A0, 0x4FF20).
+#include "common/app_build.h"  // breakdown-recomp patch: BREAKDOWN_APP
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -69,7 +70,7 @@ uint32_t PlayerCharacter() {
 }
 
 bool On() {
-#if !defined(_WIN32)
+#if !defined(BREAKDOWN_APP)
     static const bool env = std::getenv("BD_GOD") != nullptr;  // harness
     return env || g_infinite_health;
 #else

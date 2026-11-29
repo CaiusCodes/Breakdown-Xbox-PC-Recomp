@@ -1,3 +1,4 @@
+#include "common/app_build.h"  // breakdown-recomp patch: BREAKDOWN_APP
 #include <string>
 #include <vector>
 
@@ -53,7 +54,7 @@ void TestInit() {
         std::error_code ec;
         std::filesystem::create_directories(diag::g_detailed_dir, ec);
     }
-#ifdef _WIN32
+#ifdef BREAKDOWN_APP
     if (!app::Testing()) return;
     breakdown::g_skip_intro = app::TestOption("skip_intro") != "0";
     breakdown::g_infinite_health = app::TestOption("infinite_health") == "1";

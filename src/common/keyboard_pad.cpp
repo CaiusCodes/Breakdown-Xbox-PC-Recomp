@@ -5,6 +5,7 @@
 // B Cancel, A Lock-on, Black Jump, White Grenade, left stick click Guard, right stick click Crouch, d-pad Change
 // Weapon. Mouse look is src/game/mouse_look.cpp. Settings: the [bindings] table of settings.toml, by control name,
 // each an array of key names ("W", "Mouse1", "LShift", ...).
+#include "common/app_build.h"  // breakdown-recomp patch: BREAKDOWN_APP
 #include <algorithm>
 #include <atomic>
 #include <cfloat>
@@ -18,7 +19,7 @@
 #include "core/log.h"
 #include "kernel/kernel.h"  // before windows.h (its min and max macros)
 
-#ifdef _WIN32
+#ifdef BREAKDOWN_APP
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <imgui.h>
@@ -87,7 +88,7 @@ constexpr Control kMenuOrder[kControls] = {
 
 constexpr int kSlots = 2;
 
-#ifdef _WIN32
+#ifdef BREAKDOWN_APP
 // Windows virtual-key codes; the mouse buttons are VK_LBUTTON (1), VK_RBUTTON (2), VK_MBUTTON (4), VK_XBUTTON1/2 (5, 6)
 // the mouse wheel as two keys on codes Windows leaves unassigned: each notch is a short press
 constexpr uint8_t kWheelUp = 0x0E, kWheelDown = 0x0F;
@@ -236,7 +237,7 @@ bool Held(int c) {
 
 // WM_MOUSEWHEEL (mouse_look.cpp passes it on): whole notches are queued, turning back drops the other way's
 void OnWheel(int delta) {
-#ifdef _WIN32
+#ifdef BREAKDOWN_APP
     std::lock_guard l(g_wheel_lock);
     g_wheel_rest += delta;
     int notches = g_wheel_rest / WHEEL_DELTA;
@@ -262,7 +263,7 @@ void KeyboardPad(int port, input::Pad& pad) {
             if (port == 0) RecordPad(pad);
         }
     } record{port, pad};
-#ifdef _WIN32
+#ifdef BREAKDOWN_APP
     if (port != 0) return;
     if (app::MenuOpen()) ClearWheel();  // the wheel scrolls the menu, not the game behind it
     // the keyboard stays plugged in while another window has focus: no "reconnect the controller" pause on alt-tab
@@ -330,7 +331,7 @@ void KeyboardPad(int port, input::Pad& pad) {
 
 // settings.toml [bindings]: a control missing there keeps its default; an empty array leaves it unbound
 void LoadBindings(const void* table) {
-#ifdef _WIN32
+#ifdef BREAKDOWN_APP
     const toml::table& t = *static_cast<const toml::table*>(table);
     const toml::table* b = t["bindings"].as_table();
     if (!b) return;
@@ -350,7 +351,7 @@ void LoadBindings(const void* table) {
 }
 
 void SaveBindings(void* table) {
-#ifdef _WIN32
+#ifdef BREAKDOWN_APP
     toml::table b;
     for (int c = 0; c < kControls; c++) {
         toml::array keys;
@@ -368,7 +369,7 @@ void SaveBindings(void* table) {
 // key, else its first mouse button ("Mouse1".."Mouse5"), else "" (control: 0 A, 1 B, ...). mouse_first: its first
 // mouse button, else its first key (the in-play prompts, where the hand is on the mouse)
 std::string PromptBinding(int control, bool mouse_first) {
-#ifdef _WIN32
+#ifdef BREAKDOWN_APP
     if (control < 0 || control >= kControls) return "";
     std::string mouse, key;
     for (int s = 0; s < kSlots; s++) {
@@ -389,7 +390,7 @@ std::string PromptBinding(int control, bool mouse_first) {
 
 // the F1 menu's Controls section, under the mouse settings: click a binding, then press a key or mouse button
 void BindingsMenu() {
-#ifdef _WIN32
+#ifdef BREAKDOWN_APP
     static int listen_control = -1, listen_slot = 0;
     static bool released = false;  // every key up since listening began, so the click that started it is not taken
     static double listen_start = 0;

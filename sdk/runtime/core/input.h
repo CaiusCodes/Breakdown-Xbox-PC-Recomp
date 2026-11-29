@@ -16,6 +16,7 @@ uint16_t HeldOnAnyController();  // face buttons as XINPUT_GAMEPAD_A/B/X/Y masks
 // the controller on that port, then GameInfo::pad
 Pad Poll(int port);
 void Rumble(int port, uint16_t left, uint16_t right);
+void DeviceEvent(uint32_t id, bool added);  // breakdown-recomp patch (native Linux build): a pad plugged in or out
 
 // breakdown-recomp patch: every controller at once, for the PC settings menu (overlay.cpp). Holding Back and pressing
 // Start opens or closes it; that press, and whatever is still held when the menu closes, is kept from the game.
