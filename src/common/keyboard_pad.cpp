@@ -32,6 +32,9 @@ void MenuPointerPad(int port, input::Pad& pad);    // and its START on the title
 uint32_t PlayerObject();                           // src/game/mouse_look.cpp: the player while walking, else 0
 // settings.toml: matching_punches; on by default (F1 > Controls > Punch with the matching hand)
 bool g_matching_punches = true;
+// the keyboard and mouse's two triggers trade places right now (bare-handed with the setting on): the prompts' key
+// caps follow (src/game/prompt_icons.cpp)
+std::atomic<bool> g_triggers_swapped{false};
 
 namespace {
 
@@ -279,6 +282,7 @@ void KeyboardPad(int port, input::Pad& pad) {
     if (!lt && !rt) {
         uint32_t pl = g_matching_punches ? PlayerObject() : 0;
         swap = pl && int16_t(kernel::R16(pl + 0x5A44)) == 0;
+        g_triggers_swapped = swap;
     }
     if (swap) std::swap(lt, rt);
     for (int i = 0; i < 6; i++)
@@ -334,21 +338,24 @@ void SaveBindings(void* table) {
 }
 
 // the name of what a pad control is bound to for the menus' button prompts (src/game/prompt_icons.cpp): its first
-// key, else its first mouse button ("Mouse1".."Mouse5"), else "" (control: 0 A, 1 B, ...)
-std::string PromptBinding(int control) {
+// key, else its first mouse button ("Mouse1".."Mouse5"), else "" (control: 0 A, 1 B, ...). mouse_first: its first
+// mouse button, else its first key (the in-play prompts, where the hand is on the mouse)
+std::string PromptBinding(int control, bool mouse_first) {
 #ifdef _WIN32
     if (control < 0 || control >= kControls) return "";
-    std::string mouse;
+    std::string mouse, key;
     for (int s = 0; s < kSlots; s++) {
         uint8_t vk = g_bind[control][s];
         if (!vk) continue;
         bool button = vk == VK_LBUTTON || vk == VK_RBUTTON || vk == VK_MBUTTON || vk == VK_XBUTTON1 || vk == VK_XBUTTON2;
-        if (!button) return Name(vk);
-        if (mouse.empty()) mouse = Name(vk);
+        std::string& slot = button ? mouse : key;
+        if (slot.empty()) slot = Name(vk);
     }
-    return mouse;
+    if (mouse_first) return mouse.empty() ? key : mouse;
+    return key.empty() ? mouse : key;
 #else
     (void)control;
+    (void)mouse_first;
     return "";
 #endif
 }

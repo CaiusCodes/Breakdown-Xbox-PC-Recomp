@@ -36,9 +36,20 @@
 
 namespace breakdown {
 
-std::string PromptBinding(int control);  // src/common/keyboard_pad.cpp
+std::string PromptBinding(int control, bool mouse_first = false);  // src/common/keyboard_pad.cpp
+extern std::atomic<bool> g_triggers_swapped;                       // the punches' triggers trade places now
 
 namespace {
+
+// breakdown-recomp patch (j, 2026-11-29, the training's prompts: "it shows a right click icon when you're meant to press
+// left click ... when you're meant to press right click in hand to hand combat it's blank ... with a gun it's the enter
+// icon"). What an in-play prompt's control is pressed with: its mouse button first (the hand is on the mouse; A, lock-on,
+// shows the middle button rather than Enter), and bare-handed with F1 > Controls > Punch with the matching hand the two
+// triggers' keys traded, as the keyboard pad trades them (left click then throws the left fist, LT).
+std::string InPlayBinding(int control) {
+    if ((control == 6 || control == 7) && g_triggers_swapped.load()) control = 13 - control;
+    return PromptBinding(control, true);
+}
 
 // the icon textures' keys (64x32, D3DFMT_DXT4/5, level 0's 2048 bytes)
 constexpr uint64_t kFrontEndIcons = 0x8e7a4ccba9f7a60bull;
@@ -412,7 +423,7 @@ bool PatchAtlas(const gpu::texturedumper::Image& base, const Cell* cells, size_t
         if (c.cap_r > 0) cy = int(c.cap_y * kScale), rad = int(c.cap_r * kScale);
         switch (c.mode) {
             case kKeyCap: {
-                std::string bound = PromptBinding(c.control);
+                std::string bound = InPlayBinding(c.control);
                 if (bound.empty()) continue;
                 Glyph1(colour, mask, GlyphFor(bound), cx, cy, rad);
                 break;
@@ -420,7 +431,7 @@ bool PatchAtlas(const gpu::texturedumper::Image& base, const Cell* cells, size_t
             case kBlankCap: Glyph1(colour, mask, Glyph{}, cx, cy, rad); break;
             case kClear: break;  // drawn as nothing: transparent
             case kInkMouse: {
-                std::string bound = PromptBinding(c.control);
+                std::string bound = InPlayBinding(c.control);
                 Glyph g = GlyphFor(bound.empty() ? std::string("Mouse1") : bound);
                 if (!g.mouse) g = GlyphFor("Mouse1");
                 Ink(colour, mask, g, cx, cy, (rad + kScale / 2) * 6 / 10);
@@ -540,7 +551,7 @@ void PromptPad(int port, bool connected) {
     std::string a = PromptBinding(0), b = PromptBinding(1);
     // every control an in-play prompt shows: a change of any binding draws the key caps again
     std::string all;
-    for (int c : {0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 16, 17, 18, 19}) all += PromptBinding(c) + "|";
+    for (int c : {0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 16, 17, 18, 19}) all += InPlayBinding(c) + "|";
     static std::string applied_all;
     if (want == applied && (!want || (a == applied_a && b == applied_b && all == applied_all))) return;
     applied = want, applied_a = a, applied_b = b, applied_all = all;
@@ -635,13 +646,30 @@ void PromptGroupsBegin(uint32_t display) {
         }
         if (!letter || (!base && !trigger)) continue;
         Cap c{};
-        uint32_t at = base ? base : outline ? outline : trigger;
-        float sx = F32(at + 0x20), sy = F32(at + 0x24);
-        c.cx = F32(at) + F32(at + 0x18) * sx / 2;
-        c.cy = F32(at + 4) + F32(at + 0x1C) * sy / 2 + 16;
+        // breakdown-recomp patch (j's 2026-11-29 training marks 095117, 095615): the right trigger is the left one
+        // mirrored, drawn with a negative width scale (its pieces' quads run leftwards from their x: 376.5..398.5 for x
+        // 398.5), so its cap came out with no radius and the prompt was blank. The cap is centred on the pieces the
+        // prompt is made of (the trigger or stick base, its outline and letter) whichever way they run, sized by the
+        // scale's size, and as opaque as its most opaque piece.
+        float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f, alpha = 0;
+        for (uint32_t p : {base ? base : trigger, base ? 0u : outline, letter}) {
+            if (!p) continue;
+            float px = F32(p), py = F32(p + 4), qx = px + F32(p + 0x18) * F32(p + 0x20), qy = py + F32(p + 0x1C) * F32(p + 0x24);
+            x0 = std::min({x0, px, qx}), x1 = std::max({x1, px, qx});
+            y0 = std::min({y0, py, qy}), y1 = std::max({y1, py, qy});
+            alpha = std::max(alpha, F32(p + 0x3C));
+        }
+        uint32_t at = base ? base : trigger;
+        float sx = std::abs(F32(at + 0x20));
+        c.cx = (x0 + x1) / 2;
+        c.cy = (y0 + y1) / 2 + 16;
+        if (base) {  // a stick: round its top and arrows as before (the base alone, its letter sits low on it)
+            c.cx = F32(at) + F32(at + 0x18) * F32(at + 0x20) / 2;
+            c.cy = F32(at + 4) + F32(at + 0x1C) * F32(at + 0x24) / 2 + 16;
+        }
         if (base && arrows) c.cx = ax / float(arrows), c.cy = ay / float(arrows) + 16;
-        c.r = 15.5f * std::max(0.0f, sx);
-        c.alpha = std::clamp(F32(at + 0x3C), 0.0f, 1.0f);
+        c.r = 15.5f * sx;
+        c.alpha = std::clamp(alpha, 0.0f, 1.0f);
         c.control = base ? (arrows ? (side < 0 ? -1 : -2) : (side < 0 ? 10 : 11)) : (side < 0 ? 6 : 7);
         caps.push_back(c);
         for (uint32_t p : {base, top, trigger, outline, letter})
@@ -663,7 +691,13 @@ void PromptGroupsBegin(uint32_t display) {
             }
         }
         static int logged = 0;
-        if (logged++ < 12) LOGR("prompts: group %08X drawn as a key cap for control %d", g, c.control);
+        static uint32_t last_logged = 0;
+        static int last_control = 0;
+        if ((g != last_logged || c.control != last_control) && logged++ < 40) {
+            last_logged = g, last_control = c.control;
+            LOGR("prompts: group %08X drawn as a key cap for control %d (%s) at %.1f,%.1f radius %.1f alpha %.2f", g,
+                 c.control, c.control < 0 ? "stick" : InPlayBinding(c.control).c_str(), c.cx, c.cy, c.r, c.alpha);
+        }
     }
     std::lock_guard lock(g_caps_lock);
     if (!caps.empty() || CapsNowMs() - g_caps_ms > 100) g_caps = std::move(caps);
@@ -711,7 +745,7 @@ void DrawPromptCaps() {
         dl->AddCircleFilled(ImVec2(o.x, o.y - in * 0.18f), in * 0.80f, IM_COL32(92, 92, 92, A(255)), 48);
         dl->AddCircleFilled(ImVec2(o.x, o.y - in * 0.45f), in * 0.48f, IM_COL32(128, 128, 128, A(170)), 48);
         dl->AddCircle(o, in, IM_COL32(214, 214, 214, A(255)), 48, std::max(1.0f, r * 0.07f));
-        std::string bound = c.control == -1 ? MoveKeys() : c.control == -2 ? std::string() : PromptBinding(c.control);
+        std::string bound = c.control == -1 ? MoveKeys() : c.control == -2 ? std::string() : InPlayBinding(c.control);
         Glyph g = c.control == -2 ? Glyph{true, 0, {}} : GlyphFor(bound);
         const ImU32 ink = IM_COL32(250, 250, 250, A(255)), shade = IM_COL32(0, 0, 0, A(200));
         if (g.mouse) {  // a mouse, the bound button lit (none lit: the mouse itself, for looking)
