@@ -622,6 +622,13 @@ void Release() {
 // bug_state.cpp: the player object while walking (0 otherwise)
 uint32_t PlayerObject() { return g_dp.cam && g_dp.frames - g_dp.seen <= 2 ? g_dp.cam - 0x3A0 : 0; }
 
+// breakdown-recomp patch (j, 2026-11-29, the training: punch icons swapping as a key is pressed): the hero whatever the
+// camera does. PlayerObject is the hero only while walking with the camera on it; the training's fights are watched
+// from outside the glass, so the matching-hand swap (keyboard_pad.cpp) dropped there and its key caps with it. The
+// hero's view controller is remembered once found and kept while the game still steps it each frame.
+uint32_t g_hero_cam = 0, g_hero_seen = 0;
+uint32_t HeroObject() { return g_hero_cam && g_dp.frames - g_hero_seen <= 2 ? g_hero_cam - 0x3A0 : 0; }
+
 // bug_state.cpp: the player's position (player + 0), and the view's yaw and pitch (pitch > 0 down), while walking
 bool PlayerPose(float pos[3], float& yaw, float& pitch) {
     if (!g_dp.cam || g_dp.frames - g_dp.seen > 2) return false;
@@ -848,6 +855,8 @@ X86_FUNC(sub_0005C610) {
         dp.best = 0;
     }
     if (std::isfinite(d) && (!dp.best || d < dp.best_d)) dp.best = cam, dp.best_d = d;
+    if (dp.cam) g_hero_cam = dp.cam;  // HeroObject
+    if (cam == g_hero_cam) g_hero_seen = dp.frames;
 #ifdef MOUSE_TEST_AID
     static const char* e = std::getenv("CAMLOG");
     static long from = 0, to = 0;

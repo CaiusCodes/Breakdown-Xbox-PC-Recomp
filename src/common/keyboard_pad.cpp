@@ -15,6 +15,7 @@
 #include <string>
 
 #include "core/input.h"
+#include "core/log.h"
 #include "kernel/kernel.h"  // before windows.h (its min and max macros)
 
 #ifdef _WIN32
@@ -29,7 +30,7 @@ namespace breakdown {
 
 bool MenuPointer();                                // src/game/menu_mouse.cpp: the mouse points in the game's menus
 void MenuPointerPad(int port, input::Pad& pad);    // and its START on the title screen
-uint32_t PlayerObject();                           // src/game/mouse_look.cpp: the player while walking, else 0
+uint32_t HeroObject();                             // src/game/mouse_look.cpp: the hero, whatever the camera does
 // settings.toml: matching_punches; on by default (F1 > Controls > Punch with the matching hand)
 bool g_matching_punches = true;
 // the keyboard and mouse's two triggers trade places right now (bare-handed with the setting on): the prompts' key
@@ -279,8 +280,28 @@ void KeyboardPad(int port, input::Pad& pad) {
     // held, so a press keeps its trigger until let go; guns keep left click to fire and right click to aim.
     static bool swap = false;
     bool lt = Held(kLT), rt = Held(kRT);
+    // breakdown-recomp patch (j, 2026-11-29: "when i right click to lock onto a target with a gun i cant rightclick
+    // again to un select them or deselect the target, I need to press E"). With a weapon, LT locks onto a target and X
+    // lets go of it (the game's own pad layout). The player's +0x4F58 is 1 while locked (j's F8 dumps: 1 in the five
+    // locked marks, 0 in the three free ones, gun or fists). So a press of LT's key that starts while locked with a
+    // weapon in hand is X for a tap instead (the length of j's own E taps), and LT stays up until that key is let go:
+    // the same click locks and lets go. A real controller is unchanged.
+    static bool lt_before = false, letting_go = false;
+    static ULONGLONG letting_go_at = 0;
+    if (lt && !lt_before) {
+        uint32_t pl = HeroObject();
+        letting_go = pl && int16_t(kernel::R16(pl + 0x5A44)) != 0 && kernel::R32(pl + 0x4F58) == 1;
+        letting_go_at = GetTickCount64();
+        if (letting_go) LOGR("keyboard: lock-on let go with the aim key (X)");
+    }
+    lt_before = lt;
+    if (!lt) letting_go = false;
+    if (letting_go) {
+        lt = false;
+        if (GetTickCount64() - letting_go_at < 150) pad.analog[2] = 0xFF;
+    }
     if (!lt && !rt) {
-        uint32_t pl = g_matching_punches ? PlayerObject() : 0;
+        uint32_t pl = g_matching_punches ? HeroObject() : 0;
         swap = pl && int16_t(kernel::R16(pl + 0x5A44)) == 0;
         g_triggers_swapped = swap;
     }

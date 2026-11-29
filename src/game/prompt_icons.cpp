@@ -381,9 +381,13 @@ constexpr Cell kFaceButtonCells[] = {{0, 0, 29, 29, 0},   {31, 0, 60, 29, 3},   
 // letter (W, or the mouse) on the base's lower part, measured in j's marks 113553 and 113639 at texel row 44.9 of the
 // base (19..51), centred across it; a cap filling the base left the letter on its bottom rim. The cap is drawn round
 // that point now, as large as the base's bottom edge allows, and the letters are drawn smaller to sit inside it.
+// breakdown-recomp patch (j, 2026-11-29: "some combo's have a + so make sure it's right"): the small mark at 48..57,
+// 16..27 (drawn as the piece 43,0 21x31) is the console's own separator between the steps of a combo (the training's
+// R R L at 289 and 353, j's capture 095615; RT then LT in 182912), not part of a stick: it was cleared, so combos
+// showed their key caps with nothing between them. It is left as the console draws it now (the "+" of keys pressed
+// together is on the face atlas and always stayed).
 constexpr Cell kPieceCells[] = {{0, 0, 33, 18, 0, kClear},   {0, 19, 43, 51, 0, kBlankCap, 44.9f, 6.8f},
-                                {0, 52, 22, 77, 0, kBlankCap}, {48, 16, 57, 27, 0, kClear},
-                                {0, 96, 30, 127, 5},         {32, 96, 63, 127, 4}};
+                                {0, 52, 22, 77, 0, kBlankCap}, {0, 96, 30, 127, 5}, {32, 96, 63, 127, 4}};
 
 // the movement label: the forward key alone ("W" for the defaults). breakdown-recomp patch (j's 2026-11-13 play test:
 // "this should just say W not wasd? its tiny"): the letter's piece is 11x12 texels, so four keys came out unreadable;
@@ -638,37 +642,30 @@ void PromptGroupsBegin(uint32_t display) {
                          ((u == 23 || u == 33) && v == 62 && w == 10 && h == 15)) {
                     if (arrows < 4) arrow[arrows] = p;
                     arrows++;
-                    ax += F32(p) + w * F32(p + 0x20) / 2;
-                    ay += F32(p + 4) + h * F32(p + 0x24) / 2;
+                    ax += F32(p) + w * std::abs(F32(p + 0x20)) / 2;
+                    ay += F32(p + 4) + h * std::abs(F32(p + 0x24)) / 2;
                 }
             }
             e += 4 + (tag == 0x54455854 ? 0x50 : tag == 0x47544558 ? 0x80 : tag == 0x42524452 ? 0x30 : 0);
         }
         if (!letter || (!base && !trigger)) continue;
         Cap c{};
-        // breakdown-recomp patch (j's 2026-11-29 training marks 095117, 095615): the right trigger is the left one
-        // mirrored, drawn with a negative width scale (its pieces' quads run leftwards from their x: 376.5..398.5 for x
-        // 398.5), so its cap came out with no radius and the prompt was blank. The cap is centred on the pieces the
-        // prompt is made of (the trigger or stick base, its outline and letter) whichever way they run, sized by the
-        // scale's size, and as opaque as its most opaque piece.
-        float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f, alpha = 0;
-        for (uint32_t p : {base ? base : trigger, base ? 0u : outline, letter}) {
-            if (!p) continue;
-            float px = F32(p), py = F32(p + 4), qx = px + F32(p + 0x18) * F32(p + 0x20), qy = py + F32(p + 0x1C) * F32(p + 0x24);
-            x0 = std::min({x0, px, qx}), x1 = std::max({x1, px, qx});
-            y0 = std::min({y0, py, qy}), y1 = std::max({y1, py, qy});
-            alpha = std::max(alpha, F32(p + 0x3C));
-        }
-        uint32_t at = base ? base : trigger;
-        float sx = std::abs(F32(at + 0x20));
-        c.cx = (x0 + x1) / 2;
-        c.cy = (y0 + y1) / 2 + 16;
-        if (base) {  // a stick: round its top and arrows as before (the base alone, its letter sits low on it)
-            c.cx = F32(at) + F32(at + 0x18) * F32(at + 0x20) / 2;
-            c.cy = F32(at + 4) + F32(at + 0x1C) * F32(at + 0x24) / 2 + 16;
-        }
+        // breakdown-recomp patch (j's 2026-11-29 training marks 095117, 095615, 102057, 102245; drawn sizes from j's
+        // 2026-11-17 captures 182723, 182759, 182912, before the caps hid the pieces). The right trigger is the left one
+        // mirrored: its trigger and outline have a negative width scale, which flips the picture only. A sprite still
+        // covers x .. x + width * |scale| (the single prompt's outline: x 301.5, drawn centred at 322 either way), so
+        // the old cap, sized by the signed scale, had no radius on a right trigger (blank) and a centre 41 pixels off.
+        // The cap sits on the outline, the frame the game draws round the trigger (322,335 alone; 292 and 352 in a
+        // pair), else on the trigger or the stick's base; it is as opaque as the prompt's most opaque piece.
+        uint32_t at = base ? base : outline ? outline : trigger;
+        float sx = std::abs(F32(at + 0x20)), sy = std::abs(F32(at + 0x24));
+        c.cx = F32(at) + F32(at + 0x18) * sx / 2;
+        c.cy = F32(at + 4) + F32(at + 0x1C) * sy / 2 + 16;
         if (base && arrows) c.cx = ax / float(arrows), c.cy = ay / float(arrows) + 16;
-        c.r = 15.5f * sx;
+        c.r = 15.5f * std::abs(F32((base ? base : trigger) + 0x20));
+        float alpha = 0;
+        for (uint32_t p : {base, trigger, outline, letter})
+            if (p) alpha = std::max(alpha, F32(p + 0x3C));
         c.alpha = std::clamp(alpha, 0.0f, 1.0f);
         c.control = base ? (arrows ? (side < 0 ? -1 : -2) : (side < 0 ? 10 : 11)) : (side < 0 ? 6 : 7);
         caps.push_back(c);
@@ -681,8 +678,8 @@ void PromptGroupsBegin(uint32_t display) {
         // the arrows step out a little round the cap, which is wider than the stick's top they hugged
         for (int i = 0; i < arrows && i < 4; i++) {
             uint32_t q = arrow[i];
-            float qx = F32(q) + F32(q + 0x18) * F32(q + 0x20) / 2 - c.cx;
-            float qy = F32(q + 4) + F32(q + 0x1C) * F32(q + 0x24) / 2 + 16 - c.cy;
+            float qx = F32(q) + F32(q + 0x18) * std::abs(F32(q + 0x20)) / 2 - c.cx;
+            float qy = F32(q + 4) + F32(q + 0x1C) * std::abs(F32(q + 0x24)) / 2 + 16 - c.cy;
             float dx = std::abs(qx) > std::abs(qy) ? (qx > 0 ? 6.0f : -6.0f) : 0;
             float dy = dx == 0 ? (qy > 0 ? 6.0f : -6.0f) : 0;
             for (auto [a, d] : {std::pair{q, dx}, std::pair{q + 4, dy}}) {
@@ -690,11 +687,11 @@ void PromptGroupsBegin(uint32_t display) {
                 kernel::W32(a, std::bit_cast<uint32_t>(F32(a) + d));
             }
         }
-        static int logged = 0;
-        static uint32_t last_logged = 0;
-        static int last_control = 0;
-        if ((g != last_logged || c.control != last_control) && logged++ < 40) {
-            last_logged = g, last_control = c.control;
+        // each new prompt once (group, control, place), the first 60
+        static std::vector<uint64_t> logged;
+        uint64_t key = uint64_t(g) << 32 ^ uint64_t(uint32_t(c.control + 8)) << 24 ^ uint64_t(uint32_t(c.cx * 2) & 0xFFFFFF);
+        if (logged.size() < 60 && std::find(logged.begin(), logged.end(), key) == logged.end()) {
+            logged.push_back(key);
             LOGR("prompts: group %08X drawn as a key cap for control %d (%s) at %.1f,%.1f radius %.1f alpha %.2f", g,
                  c.control, c.control < 0 ? "stick" : InPlayBinding(c.control).c_str(), c.cx, c.cy, c.r, c.alpha);
         }
