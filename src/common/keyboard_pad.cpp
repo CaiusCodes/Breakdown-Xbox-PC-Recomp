@@ -36,6 +36,8 @@ bool g_matching_punches = true;
 // the keyboard and mouse's two triggers trade places right now (bare-handed with the setting on): the prompts' key
 // caps follow (src/game/prompt_icons.cpp)
 std::atomic<bool> g_triggers_swapped{false};
+// a weapon in hand and no target locked: the aim key (LT) locks on, and the prompts' lock-on (A) shows it
+std::atomic<bool> g_aim_locks_on{false};
 
 namespace {
 
@@ -306,6 +308,10 @@ void KeyboardPad(int port, input::Pad& pad) {
         g_triggers_swapped = swap;
     }
     if (swap) std::swap(lt, rt);
+    if (uint32_t pl = HeroObject())
+        g_aim_locks_on = int16_t(kernel::R16(pl + 0x5A44)) != 0 && kernel::R32(pl + 0x4F58) == 0;
+    else
+        g_aim_locks_on = false;
     for (int i = 0; i < 6; i++)
         if (Held(kA + i)) pad.analog[i] = 0xFF;
     if (lt) pad.analog[6] = 0xFF;

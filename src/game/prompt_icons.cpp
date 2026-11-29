@@ -38,6 +38,7 @@ namespace breakdown {
 
 std::string PromptBinding(int control, bool mouse_first = false);  // src/common/keyboard_pad.cpp
 extern std::atomic<bool> g_triggers_swapped;                       // the punches' triggers trade places now
+extern std::atomic<bool> g_aim_locks_on;                           // a weapon out, nothing locked
 
 namespace {
 
@@ -46,9 +47,18 @@ namespace {
 // icon"). What an in-play prompt's control is pressed with: its mouse button first (the hand is on the mouse; A, lock-on,
 // shows the middle button rather than Enter), and bare-handed with F1 > Controls > Punch with the matching hand the two
 // triggers' keys traded, as the keyboard pad trades them (left click then throws the left fist, LT).
-std::string InPlayBinding(int control) {
+// The atlases' key caps (AtlasBinding) are drawn again when it changes (a weapon drawn or put away); the caps over the
+// picture (InPlayBinding) follow each frame, so they also take what changes from moment to moment.
+std::string AtlasBinding(int control) {
     if ((control == 6 || control == 7) && g_triggers_swapped.load()) control = 13 - control;
     return PromptBinding(control, true);
+}
+// j, 2026-11-29 (marks 103853, 103955, 104006 at the shooting range's targets: "a mouse icon ... which should of been
+// right click"): with a weapon out and nothing locked, the game's lock-on prompt (A) is answered with the aim key, LT,
+// which locks on as well (j's marks: locked after LT alone). Once locked the prompt is A's own again.
+std::string InPlayBinding(int control) {
+    if (control == 0 && g_aim_locks_on.load()) control = 6;
+    return AtlasBinding(control);
 }
 
 // the icon textures' keys (64x32, D3DFMT_DXT4/5, level 0's 2048 bytes)
@@ -427,7 +437,7 @@ bool PatchAtlas(const gpu::texturedumper::Image& base, const Cell* cells, size_t
         if (c.cap_r > 0) cy = int(c.cap_y * kScale), rad = int(c.cap_r * kScale);
         switch (c.mode) {
             case kKeyCap: {
-                std::string bound = InPlayBinding(c.control);
+                std::string bound = AtlasBinding(c.control);
                 if (bound.empty()) continue;
                 Glyph1(colour, mask, GlyphFor(bound), cx, cy, rad);
                 break;
@@ -435,7 +445,7 @@ bool PatchAtlas(const gpu::texturedumper::Image& base, const Cell* cells, size_t
             case kBlankCap: Glyph1(colour, mask, Glyph{}, cx, cy, rad); break;
             case kClear: break;  // drawn as nothing: transparent
             case kInkMouse: {
-                std::string bound = InPlayBinding(c.control);
+                std::string bound = AtlasBinding(c.control);
                 Glyph g = GlyphFor(bound.empty() ? std::string("Mouse1") : bound);
                 if (!g.mouse) g = GlyphFor("Mouse1");
                 Ink(colour, mask, g, cx, cy, (rad + kScale / 2) * 6 / 10);
@@ -555,7 +565,7 @@ void PromptPad(int port, bool connected) {
     std::string a = PromptBinding(0), b = PromptBinding(1);
     // every control an in-play prompt shows: a change of any binding draws the key caps again
     std::string all;
-    for (int c : {0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 16, 17, 18, 19}) all += InPlayBinding(c) + "|";
+    for (int c : {0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 16, 17, 18, 19}) all += AtlasBinding(c) + "|";
     static std::string applied_all;
     if (want == applied && (!want || (a == applied_a && b == applied_b && all == applied_all))) return;
     applied = want, applied_a = a, applied_b = b, applied_all = all;
@@ -624,7 +634,7 @@ void PromptGroupsBegin(uint32_t display) {
     uint32_t n = 0;
     for (uint32_t g = kernel::R32(display + 0x38); g && n < 1024; g = kernel::R32(g + 0x10), n++) {
         if (!kernel::R32(g + 0x40)) continue;
-        uint32_t base = 0, trigger = 0, outline = 0, top = 0, letter = 0, arrow[4] = {};
+        uint32_t base = 0, trigger = 0, outline = 0, top = 0, letter = 0, face_a = 0, arrow[4] = {};
         int side = 0, arrows = 0;
         float ax = 0, ay = 0;
         uint32_t end = kernel::R32(g + 0x0C), k = 0;
@@ -638,6 +648,7 @@ void PromptGroupsBegin(uint32_t display) {
                 else if (u == 23 && v == 82 && w == 41 && h == 29) outline = p;
                 else if (u == 13 && v == 101 && w == 10 && h == 11) letter = p, side = -1;
                 else if (u == 0 && v == 101 && w == 10 && h == 11) letter = p, side = 1;
+                else if (u == 0 && v == 0 && w == 31 && h == 31 && kernel::R32(p + 0x44) == 0x30000017) face_a = p;
                 else if ((u == 0 && (v == 62 || v == 72) && w == 23 && h == 10) ||
                          ((u == 23 || u == 33) && v == 62 && w == 10 && h == 15)) {
                     if (arrows < 4) arrow[arrows] = p;
@@ -647,6 +658,26 @@ void PromptGroupsBegin(uint32_t display) {
                 }
             }
             e += 4 + (tag == 0x54455854 ? 0x50 : tag == 0x47544558 ? 0x80 : tag == 0x42524452 ? 0x30 : 0);
+        }
+        // breakdown-recomp patch (j, 2026-11-29, the shooting range's targets: the lock-on prompt, A, "should of been
+        // right click"): what answers A changes with the moment (the aim key with a weapon out and nothing locked, A's
+        // own key otherwise; InPlayBinding), so A is drawn as a key cap over the picture like the triggers, which
+        // follows at once; the face atlas's A cell stays for prompts drawn elsewhere.
+        if (face_a) {
+            Cap c{};
+            float sx = std::abs(F32(face_a + 0x20)), sy = std::abs(F32(face_a + 0x24));
+            c.cx = F32(face_a) + 31 * sx / 2;
+            c.cy = F32(face_a + 4) + 31 * sy / 2 + 16;
+            c.r = 15.5f * sx;
+            c.alpha = std::clamp(F32(face_a + 0x3C), 0.0f, 1.0f);
+            c.control = 0;
+            caps.push_back(c);
+            for (uint32_t a : {face_a + 0x20, face_a + 0x24}) {
+                g_hidden.push_back({a, kernel::R32(a)});
+                kernel::W32(a, 0);
+            }
+            static int logged_a = 0;
+            if (logged_a++ < 4) LOGR("prompts: group %08X's A drawn as a key cap (%s) at %.1f,%.1f", g, InPlayBinding(0).c_str(), c.cx, c.cy);
         }
         if (!letter || (!base && !trigger)) continue;
         Cap c{};
@@ -758,17 +789,20 @@ void DrawPromptCaps() {
             continue;
         }
         std::string text;
+        // breakdown-recomp patch (j, 2026-11-29: "Maybe the Shift icon text could of been bigger or just say SHFT"):
+        // longer names are cut to four capitals or fewer and drawn larger, filling the cap's width
         static const std::pair<const char*, const char*> kNames[] = {
-            {"LShift", "Shift"}, {"RShift", "Shift"}, {"LCtrl", "Ctrl"}, {"RCtrl", "Ctrl"}, {"LAlt", "Alt"},
-            {"RAlt", "Alt"},     {"Escape", "Esc"},   {"Backspace", "Bksp"}, {"CapsLock", "Caps"},
-            {"PageUp", "PgUp"},  {"PageDown", "PgDn"}, {"Delete", "Del"}, {"Insert", "Ins"}, {"Space", "Space"}};
+            {"LShift", "SHFT"}, {"RShift", "SHFT"}, {"LCtrl", "CTRL"}, {"RCtrl", "CTRL"}, {"LAlt", "ALT"},
+            {"RAlt", "ALT"},    {"Escape", "ESC"},  {"Backspace", "BKSP"}, {"CapsLock", "CAPS"},
+            {"PageUp", "PGUP"}, {"PageDown", "PGDN"}, {"Delete", "DEL"}, {"Insert", "INS"}, {"Space", "SPC"},
+            {"Enter", "ENT"},   {"Tab", "TAB"}};
         text = bound.empty() ? "?" : bound;
         for (const auto& [from, to] : kNames)
             if (bound == from) text = to;
-        float size = in * (text.size() == 1 ? 1.15f : 0.62f);
+        float size = in * (text.size() == 1 ? 1.15f : 0.9f);
         ImVec2 ts = font->CalcTextSizeA(size, 1e9f, 0, text.c_str());
-        if (ts.x > in * 1.6f) {
-            size *= in * 1.6f / ts.x;
+        if (ts.x > in * 1.7f) {
+            size *= in * 1.7f / ts.x;
             ts = font->CalcTextSizeA(size, 1e9f, 0, text.c_str());
         }
         ImVec2 at(o.x - ts.x / 2, o.y - ts.y / 2);
