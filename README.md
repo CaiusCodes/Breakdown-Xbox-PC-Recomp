@@ -52,7 +52,7 @@ Region-free and HDD-ready copies work too. If setup doesn't accept your copy, ru
 - Fullscreen, borderless or windowed, with V-Sync and an optional FPS counter
 - Starts out looking exactly like the Xbox version. Everything else is one press of **F1** away
 
-![Two T'lans](docs/screenshots/tlan-pair.jpg)
+![The desert outside](docs/screenshots/desert.jpg)
 
 ### Controls & Quality of Life
 
@@ -102,6 +102,8 @@ Keys and mouse buttons can be customised under **F1 → Controls**.
 
 Controllers use the original console controls.
 
+![Locked on in the office](docs/screenshots/office-soldiers.jpg)
+
 ## Updates
 
 Check for new versions through **F1 → Check for Updates**.
@@ -109,6 +111,8 @@ Check for new versions through **F1 → Check for Updates**.
 Updates install in a click and keep your game, saves and settings.
 
 Alternatively, download the latest release ZIP and extract it over your existing Breakdown folder.
+
+![Fighting alongside Alex](docs/screenshots/office-fight.jpg)
 
 ## Known Limitations
 
@@ -119,7 +123,7 @@ Alternatively, download the latest release ZIP and extract it over your existing
 - A few sound effects sound slightly different from the Xbox.
 - Windows SmartScreen may warn about the unsigned executable.
 
-![The desert outside](docs/screenshots/desert.jpg)
+![Two T'lans](docs/screenshots/tlan-pair.jpg)
 
 ## Reporting Issues
 
@@ -130,6 +134,8 @@ Found a bug? Press **F8** the moment it happens. This saves a snapshot of where 
 3. [Open a GitHub Issue](https://github.com/CaiusCodes/Breakdown-Xbox-PC-Recomp/issues), describe what happened and attach the ZIP.
 
 Nothing is ever sent automatically.
+
+![Alex](docs/screenshots/office-alex.jpg)
 
 ## Building from Source
 
