@@ -52,7 +52,7 @@ Region-free and HDD-ready copies work too. If setup doesn't accept your copy, ru
 - Fullscreen, borderless or windowed, with V-Sync and an optional FPS counter
 - Starts out looking exactly like the Xbox version. Everything else is one press of **F1** away
 
-![The desert outside](docs/screenshots/desert.jpg)
+![Solus](docs/screenshots/solus-6.jpg)
 
 ### Controls & Quality of Life
 
@@ -64,7 +64,7 @@ Region-free and HDD-ready copies work too. If setup doesn't accept your copy, ru
 - Built-in update checker
 - Portable, with saves and settings kept in the game folder
 
-![A T'lan brute](docs/screenshots/tlan-brute.jpg)
+![The desert outside](docs/screenshots/desert.jpg)
 
 ### Extras & Cheats
 
@@ -74,7 +74,7 @@ Region-free and HDD-ready copies work too. If setup doesn't accept your copy, ru
 - **Cheats:** infinite health, no clipping, all items and weapons, unlimited ammo
 - **Level select:** start a new game in any of the 22 areas
 
-![Solus](docs/screenshots/solus-6.jpg)
+![A T'lan brute](docs/screenshots/tlan-brute.jpg)
 
 ## Keyboard & Mouse Controls
 
@@ -110,8 +110,6 @@ Updates install in a click and keep your game, saves and settings.
 
 Alternatively, download the latest release ZIP and extract it over your existing Breakdown folder.
 
-![Fighting alongside Alex](docs/screenshots/office-fight.jpg)
-
 ## Known Limitations
 
 - Windows only.
@@ -120,8 +118,6 @@ Alternatively, download the latest release ZIP and extract it over your existing
 - Areas started from level select can look emptier than when you reach them by playing.
 - A few sound effects sound slightly different from the Xbox.
 - Windows SmartScreen may warn about the unsigned executable.
-
-![Two T'lans](docs/screenshots/tlan-pair.jpg)
 
 ## Reporting Issues
 
