@@ -566,7 +566,7 @@ std::string UpdateLine(const UpdateState& u) {
     return {};
 }
 
-// breakdown-recomp patch: the foot of the page list, bottom up: Close, Reset (Display and Graphics) and Check for
+// breakdown-recomp patch: the foot of the page list, bottom up: Exit game, Close, Reset (Display and Graphics) and Check for
 // updates. A task's state is a line of muted text under its button while it has one.
 void NavFoot(Settings& s, bool video, float w, float body_h, bool& open) {
     const ImGuiStyle& st = ImGui::GetStyle();
@@ -575,7 +575,7 @@ void NavFoot(Settings& s, bool video, float w, float body_h, bool& open) {
     std::string update_line = UpdateLine(u);
     const bool offer = u.stage == UpdateStage::Available;
     auto lines = [&](const std::string& t) { return t.empty() ? 0.0f : ImGui::CalcTextSize(t.c_str(), nullptr, false, w).y + gap; };
-    float h = button * (2 + (video ? 1 : 0) + (offer ? 1 : 0)) + gap * (1 + (video ? 1 : 0) + (offer ? 1 : 0)) +
+    float h = button * (3 + (video ? 1 : 0) + (offer ? 1 : 0)) + gap * (2 + (video ? 1 : 0) + (offer ? 1 : 0)) +
               lines(update_line);
     ImGui::SetCursorPosY(std::max(ImGui::GetCursorPosY(), body_h - h));
     auto status = [&](const std::string& t) {
@@ -612,6 +612,10 @@ void NavFoot(Settings& s, bool video, float w, float body_h, bool& open) {
     }
     if (QuietButton("Close  F1")) open = false;
     Hint("Closes the menu. On a controller: B, or Back and Start together.");
+    // breakdown-recomp patch (j, 2026-11-29: "there is no Exit game in the main menu"): the console game has no way
+    // out, which on a Steam Deck or a controller only PC left the Steam menu or a keyboard
+    if (QuietButton("Exit game")) PostMessageW(static_cast<HWND>(Window()), WM_CLOSE, 0, 0);
+    Hint("Closes Breakdown. Anything since your last save in the game is lost.");
 }
 
 // breakdown-recomp patch: the version, small, spaced and faint, in the panel's bottom left corner below the page list

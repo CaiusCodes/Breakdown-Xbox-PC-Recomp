@@ -7,6 +7,13 @@
 #include <mutex>
 #include <utility>
 
+#ifdef _WIN32  // breakdown-recomp patch: SteamVirtualGamepadInfo dropped under Wine
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#include <stdlib.h>
+#endif
+
 #include <SDL3/SDL.h>
 
 #include "app/app.h"
@@ -97,6 +104,19 @@ void Init() {
     SDL_SetHint(SDL_HINT_JOYSTICK_RAWINPUT, "0");
     SDL_SetHint(SDL_HINT_XINPUT_ENABLED, "0");
     SDL_SetHint(SDL_HINT_JOYSTICK_DIRECTINPUT, "0");
+    // breakdown-recomp patch (j, 2026-11-29, Steam Deck Game Mode: "the left stick up moves my character left ... the
+    // right thumbstick punches"): started by Steam, the game gets Steam Input's virtual Xbox 360 pad (28DE:11FF), and
+    // SteamVirtualGamepadInfo, a file that tells SDL to present that pad as the real controller (a "Steam Deck
+    // Controller", 28DE:1205). The Linux SDL skips the file under Wine, but this Windows SDL reads it (the Unix path
+    // works from Z:), and the Deck's mapping applied to the 360 pad's report crossed the sticks and buttons. Under
+    // Wine the file is dropped, so the pad stays an Xbox 360 pad, read through XInput as Proton games do (WGI off).
+    // Without Steam, HIDAPI still reads the Deck's own controls directly.
+    if (app::OnWine()) {
+        SetEnvironmentVariableA("SteamVirtualGamepadInfo", nullptr);
+        _putenv_s("SteamVirtualGamepadInfo", "");
+        SDL_SetHint(SDL_HINT_JOYSTICK_WGI, "0");
+        SDL_SetHint(SDL_HINT_XINPUT_ENABLED, "1");
+    }
     if (!SDL_Init(SDL_INIT_GAMEPAD)) {
         LOGE("input: SDL failed to start, no controllers: %s", SDL_GetError());
         return;
