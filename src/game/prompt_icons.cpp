@@ -60,6 +60,9 @@ std::string InPlayBinding(int control) {
     if (control == 0 && g_aim_locks_on.load()) control = 6;
     return AtlasBinding(control);
 }
+// a key cap's control: kOwnA is A's own key whatever the moment (a lock-on prompt settled when it appeared)
+constexpr int kOwnA = 100;
+std::string CapBinding(int control) { return control == kOwnA ? AtlasBinding(0) : InPlayBinding(control); }
 
 // the icon textures' keys (64x32, D3DFMT_DXT4/5, level 0's 2048 bytes)
 constexpr uint64_t kFrontEndIcons = 0x8e7a4ccba9f7a60bull;
@@ -607,7 +610,7 @@ namespace {
 struct Cap {
     float cx, cy, r;  // frame pixels (640 x 480, the 2D frame's 448 lines from row 16)
     float alpha;
-    int control;      // PromptBinding's, or -1 moving and -2 looking
+    int control;      // PromptBinding's, or -1 moving and -2 looking, or kOwnA
 };
 std::mutex g_caps_lock;
 std::vector<Cap> g_caps;
@@ -670,14 +673,28 @@ void PromptGroupsBegin(uint32_t display) {
             c.cy = F32(face_a + 4) + 31 * sy / 2 + 16;
             c.r = 15.5f * sx;
             c.alpha = std::clamp(F32(face_a + 0x3C), 0.0f, 1.0f);
-            c.control = 0;
+            // j, 2026-11-29 (marks 105929, 105931: "when i press it the other icon of just the mouse briefly shows
+            // up"): the right click locks at once, and the game takes about half a second to change its prompt to the
+            // fire one, so the cap went to A's own key (the middle button) meanwhile. Which key a lock-on prompt shows
+            // is now settled when it appears and kept while it stays up (a prompt that appears while locked keeps
+            // A's own key).
+            static int64_t a_seen = 0, a_seen_logged = 0;
+            static int a_control = 0;
+            int64_t now = CapsNowMs();
+            if (now - a_seen > 250) a_control = g_aim_locks_on.load() ? 6 : kOwnA;
+            a_seen = now;
+            c.control = a_control;
             caps.push_back(c);
             for (uint32_t a : {face_a + 0x20, face_a + 0x24}) {
                 g_hidden.push_back({a, kernel::R32(a)});
                 kernel::W32(a, 0);
             }
             static int logged_a = 0;
-            if (logged_a++ < 4) LOGR("prompts: group %08X's A drawn as a key cap (%s) at %.1f,%.1f", g, InPlayBinding(0).c_str(), c.cx, c.cy);
+            if (logged_a < 12 && now - a_seen_logged > 1000) {
+                logged_a++;
+                LOGR("prompts: group %08X's A drawn as a key cap (%s) at %.1f,%.1f", g, CapBinding(c.control).c_str(), c.cx, c.cy);
+            }
+            a_seen_logged = now;
         }
         if (!letter || (!base && !trigger)) continue;
         Cap c{};
@@ -693,6 +710,14 @@ void PromptGroupsBegin(uint32_t display) {
         c.cx = F32(at) + F32(at + 0x18) * sx / 2;
         c.cy = F32(at + 4) + F32(at + 0x1C) * sy / 2 + 16;
         if (base && arrows) c.cx = ax / float(arrows), c.cy = ay / float(arrows) + 16;
+        // j, 2026-11-29 (mark 110236, the Shift prompt: "make sure it's centered on the green glow"): a stick's click
+        // (no arrows) is the stick drawn whole, its top above its base; the cap sits in the middle of both (321,333.6
+        // there, the glow's centre 320.5,332.5) rather than on the base alone, 6 pixels low.
+        if (base && !arrows && top) {
+            float y0 = std::min(F32(base + 4), F32(top + 4));
+            float y1 = std::max(F32(base + 4) + F32(base + 0x1C) * sy, F32(top + 4) + F32(top + 0x1C) * std::abs(F32(top + 0x24)));
+            c.cy = (y0 + y1) / 2 + 16;
+        }
         c.r = 15.5f * std::abs(F32((base ? base : trigger) + 0x20));
         float alpha = 0;
         for (uint32_t p : {base, trigger, outline, letter})
@@ -724,7 +749,7 @@ void PromptGroupsBegin(uint32_t display) {
         if (logged.size() < 60 && std::find(logged.begin(), logged.end(), key) == logged.end()) {
             logged.push_back(key);
             LOGR("prompts: group %08X drawn as a key cap for control %d (%s) at %.1f,%.1f radius %.1f alpha %.2f", g,
-                 c.control, c.control < 0 ? "stick" : InPlayBinding(c.control).c_str(), c.cx, c.cy, c.r, c.alpha);
+                 c.control, c.control < 0 ? "stick" : CapBinding(c.control).c_str(), c.cx, c.cy, c.r, c.alpha);
         }
     }
     std::lock_guard lock(g_caps_lock);
@@ -773,7 +798,7 @@ void DrawPromptCaps() {
         dl->AddCircleFilled(ImVec2(o.x, o.y - in * 0.18f), in * 0.80f, IM_COL32(92, 92, 92, A(255)), 48);
         dl->AddCircleFilled(ImVec2(o.x, o.y - in * 0.45f), in * 0.48f, IM_COL32(128, 128, 128, A(170)), 48);
         dl->AddCircle(o, in, IM_COL32(214, 214, 214, A(255)), 48, std::max(1.0f, r * 0.07f));
-        std::string bound = c.control == -1 ? MoveKeys() : c.control == -2 ? std::string() : InPlayBinding(c.control);
+        std::string bound = c.control == -1 ? MoveKeys() : c.control == -2 ? std::string() : CapBinding(c.control);
         Glyph g = c.control == -2 ? Glyph{true, 0, {}} : GlyphFor(bound);
         const ImU32 ink = IM_COL32(250, 250, 250, A(255)), shade = IM_COL32(0, 0, 0, A(200));
         if (g.mouse) {  // a mouse, the bound button lit (none lit: the mouse itself, for looking)
