@@ -9,6 +9,7 @@
 #include <fcntl.h>
 #include <signal.h>
 #include <sys/prctl.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <sys/sysinfo.h>
@@ -251,8 +252,15 @@ void AddJobs(const Image& image, std::vector<Job>& jobs) {
 }
 
 size_t Slots() {
-    struct sysinfo si{};
-    uint64_t free = sysinfo(&si) == 0 ? uint64_t(si.freeram + si.bufferram) * si.mem_unit : kJobMemory;
+    // the memory the system can give without swapping (page cache included), from /proc/meminfo
+    uint64_t free = kJobMemory;
+    std::ifstream f("/proc/meminfo");
+    for (std::string key; f >> key;) {
+        uint64_t kb = 0;
+        f >> kb;
+        if (key == "MemAvailable:") free = kb * 1024;
+        f.ignore(64, '\n');
+    }
     size_t by_memory = size_t(free / kJobMemory);
     size_t by_cpu = std::max(1u, std::thread::hardware_concurrency());
     return std::clamp<size_t>(std::min(by_memory, by_cpu), 1, 32);

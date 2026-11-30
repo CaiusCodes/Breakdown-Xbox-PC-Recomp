@@ -5,10 +5,10 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
-#ifdef XBE_GAME_CODE_SO
-#include <dlfcn.h>
-#endif
 #include <windows.h>
+#endif
+#ifdef XBE_GAME_CODE_SO  // breakdown-recomp patch (native Linux build)
+#include <dlfcn.h>
 #endif
 
 #include <atomic>
