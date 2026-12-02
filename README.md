@@ -1,5 +1,7 @@
 # Breakdown Xbox PC Recomp
 
+<p align="center"><img src="docs/images/cover.png" alt="Breakdown cover art" width="360"></p>
+
 A native Windows PC port of **Breakdown**, Namco's 2004 first-person action game for the original Xbox.
 
 It plays just as it did on the Xbox, now with **16:9 widescreen**, higher render resolutions, anti-aliasing, **up to 144 FPS** and full keyboard and mouse controls. No emulator required.
