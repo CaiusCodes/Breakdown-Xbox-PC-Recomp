@@ -20,6 +20,9 @@ rm -rf "$P"; mkdir -p "$P/lib" "$P/licenses" "$P/resources/game" "$P/resources/s
 # the executable keeps its symbol table (crash call stacks), not its debug info
 cp "$B/Breakdown" "$P/"
 strip --strip-debug "$P/Breakdown"
+# the build's RUNPATH names the build machine's folders (build-rel/lib, the vkd3d-proton deps): keep only the
+# package's own
+patchelf --set-rpath '$ORIGIN/resources/runtime:$ORIGIN/lib' "$P/Breakdown"
 cp "$B/lib/libBreakdown-code.so" "$P/lib/"
 cp "$VP"/lib*/x86_64-linux-gnu/libvkd3d-proton-d3d12.so "$VP"/lib*/x86_64-linux-gnu/libvkd3d-proton-d3d12core.so "$P/lib/" 2>/dev/null ||
     cp "$VP"/lib*/libvkd3d-proton-d3d12.so "$VP"/lib*/libvkd3d-proton-d3d12core.so "$P/lib/"
@@ -51,5 +54,6 @@ if grep -rl --binary-files=text "/home/" "$P/Breakdown" "$P/lib" >/dev/null 2>&1
     echo "warning: a build machine path is in the executable or libraries:"
     grep -rl --binary-files=text "/home/" "$P/Breakdown" "$P/lib"
 fi
-tar -C "$O" -czf "$O/Breakdown-linux.tar.gz" Breakdown
+# owner 0/0 by number: tar would otherwise store the build account's user and group names
+tar -C "$O" --owner=0 --group=0 --numeric-owner -czf "$O/Breakdown-linux.tar.gz" Breakdown
 echo "$O/Breakdown-linux.tar.gz $(du -h "$O/Breakdown-linux.tar.gz" | cut -f1)"
