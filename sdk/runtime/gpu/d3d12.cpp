@@ -11,6 +11,9 @@
 #include <d3dcompiler.h>
 #include <dxgi1_6.h>
 #include <wrl/client.h>
+#ifdef _WIN32
+#include <psapi.h>  // breakdown-recomp patch (perf pass): K32GetProcessMemoryInfo
+#endif
 
 #include <algorithm>
 #include <array>
@@ -1093,6 +1096,10 @@ private:
     bool ts_failed_ = false;
     void TimeStamp(bool start);
     void ReadTimeStamps(Frame& f);
+    void LogMemory();  // with XBE_PERF, every 10 s: the process's memory and the video memory in use
+#ifdef _WIN32
+    ComPtr<IDXGIAdapter3> mem_adapter_;
+#endif
     uint32_t query_next_ = 0;
     std::vector<Query> counted_;  // since the last ClearReport
     std::deque<Report> reports_;
@@ -1161,6 +1168,7 @@ bool D3D12Backend::CreateDevice() {
     DXGI_ADAPTER_DESC1 ad{};
     if (adapter) adapter->GetDesc1(&ad);
     LOGR("D3D12 adapter: %ls", adapter ? ad.Description : L"default");
+    if (adapter) adapter.As(&mem_adapter_);  // breakdown-recomp patch (perf pass): video memory in the perf log
     // breakdown-recomp patch: the ids, memory, driver version and feature level, for problem reports
     if (adapter) {
         LARGE_INTEGER umd{};
@@ -1362,6 +1370,38 @@ void D3D12Backend::TimeStamp(bool start) {
         cl_->ResolveQueryData(ts_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, q - 1, 2, ts_rb_.Get(), uint64_t(q - 1) * 8);
         ts_open_ = false;
     }
+}
+
+// breakdown-recomp patch (perf pass): memory in the perf log every 10 s (600 presents)
+void D3D12Backend::LogMemory() {
+    if (presents_ % 600 != 0) return;
+    double ws = 0, priv = 0;
+#ifdef _WIN32
+    PROCESS_MEMORY_COUNTERS_EX pm{};
+    pm.cb = sizeof(pm);
+    if (K32GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&pm), sizeof(pm))) {
+        ws = pm.WorkingSetSize / 1048576.0;
+        priv = pm.PrivateUsage / 1048576.0;
+    }
+    DXGI_QUERY_VIDEO_MEMORY_INFO local{}, shared{};
+    if (mem_adapter_) {
+        mem_adapter_->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &local);
+        mem_adapter_->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL, &shared);
+    }
+    LOGR("perf: memory: working set %.0f MB, private %.0f MB | video memory %.0f MB (budget %.0f), shared %.0f MB | "
+         "%zu textures, %zu targets, %zu pipelines, %zu shaders",
+         ws, priv, local.CurrentUsage / 1048576.0, local.Budget / 1048576.0, shared.CurrentUsage / 1048576.0,
+         textures_.size(), targets_.size(), psos_.size(), shader_src_.size());
+#else
+    if (FILE* f = std::fopen("/proc/self/statm", "r")) {
+        unsigned long size = 0, resident = 0;
+        if (std::fscanf(f, "%lu %lu", &size, &resident) == 2) ws = resident * 4096.0 / 1048576.0;
+        std::fclose(f);
+    }
+    (void)priv;
+    LOGR("perf: memory: resident %.0f MB | %zu textures, %zu targets, %zu pipelines, %zu shaders", ws,
+         textures_.size(), targets_.size(), psos_.size(), shader_src_.size());
+#endif
 }
 
 // the GPU time of a frame slot whose fence has passed: the sum of its command lists' spans
@@ -5156,6 +5196,35 @@ void LogPerf() {
         frame++;
         double ms = PerfMs(last);
         last = PerfClock::now();
+        // breakdown-recomp patch (perf pass): frame pacing over 10 s: the average, the 1% and 0.1% lows (the frame rate
+        // of the slowest 1% and 0.1% of frames), the spread and the spikes
+        {
+            static std::vector<float> times;
+            static PerfClock::time_point window = PerfClock::now();
+            if (frame > 1) times.push_back(float(ms));
+            if (PerfMs(window) >= 10000.0 && times.size() >= 20) {
+                std::vector<float> t = times;
+                std::sort(t.begin(), t.end());
+                double sum = 0, sq = 0;
+                for (float x : t) sum += x, sq += double(x) * x;
+                double n = double(t.size()), avg = sum / n, sd = std::sqrt(std::max(0.0, sq / n - avg * avg));
+                // the mean of the slowest share of frames, as a rate
+                auto low = [&](double share) {
+                    size_t k = std::max<size_t>(1, size_t(n * share));
+                    double s = 0;
+                    for (size_t i = t.size() - k; i < t.size(); i++) s += t[i];
+                    return 1000.0 / (s / double(k));
+                };
+                size_t over = 0;  // frames 1.5 times the median or longer: a visible hitch
+                for (float x : t) over += x > 1.5f * t[t.size() / 2];
+                LOGR("perf: frame times over %.0f s: %zu frames, avg %.2f ms (%.1f fps), 1%% low %.1f fps, 0.1%% low %.1f fps, "
+                     "median %.2f, p99 %.2f, max %.2f, spread (sd) %.2f ms, %zu over 1.5x the median",
+                     PerfMs(window) / 1000.0, t.size(), avg, 1000.0 / avg, low(0.01), low(0.001), t[t.size() / 2],
+                     t[std::min(t.size() - 1, size_t(n * 0.99))], t.back(), sd, over);
+                times.clear();
+                window = PerfClock::now();
+            }
+        }
         const Perf& p = g_perf;
         if (ms > long_ms)
             LOGR("perf: long frame %llu: %.1f ms, %llu shaders compiled (%.1f ms), %llu from the disk cache, %llu psos "
@@ -5389,7 +5458,10 @@ void D3D12Backend::Present(const Surface& front) {
     ReleaseOldTextures();
     ResetFrame();
     CountFps();
-    if (diag::Perf()) LogPerf();
+    if (diag::Perf()) {
+        LogPerf();
+        LogMemory();  // breakdown-recomp patch (perf pass)
+    }
     ApplySettings();
 }
 
