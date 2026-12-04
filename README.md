@@ -60,7 +60,7 @@ Region-free and HDD-ready copies work too. If setup doesn't accept your copy, ru
 - **Precise mouse aiming** with adjustable sensitivity and invert Y
 - **Mouse in the menus**, including the pause menu, inventory and options, with keyboard prompts
 - Any **XInput or SDL controller**, with the original console controls
-- A PC settings menu: press **F1** at any time (on a controller, hold **Back** and press **Start**)
+- A PC settings menu: press **F1** at any time (on a controller or Steam Deck, hold **View**/**Back** and press **Menu**/**Start**)
 - Built-in update checker
 - Portable, with saves and settings kept in the game folder
 

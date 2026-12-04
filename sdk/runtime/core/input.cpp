@@ -81,14 +81,53 @@ bool g_combo_pending = false;  // pressed, not yet read by the menu
 bool g_combo_latch = false;    // kept from the game until Back and Start are both let go
 bool g_menu_was_open = false;  // the menu closed: buttons kept from the game until all are let go
 
+// breakdown-recomp patch (j, 2026-12-04, Steam Deck: View and Menu should open the menu, there are no F keys): pressed
+// alone, Start or Back reaches the game kComboWaitMs late, so the other one pressed a moment after still makes the
+// combo and the game never sees the first (Start first used to open the pause menu under the PC menu). A tap shorter
+// than the wait still reaches the game, held for kTapMs.
+constexpr uint64_t kComboWaitMs = 80, kTapMs = 50;
+enum class Held : uint8_t { Up, Waiting, Passed, Tap, Combo };
+struct HeldBack {
+    Held state = Held::Up;
+    uint64_t until = 0;  // Waiting: when it reaches the game; Tap: when the made-up press ends
+};
+HeldBack g_held_back[4][2];     // per port: Start, Back
+uint16_t g_hide[4], g_show[4];  // for Poll: report bits to clear and to set (Start 0x10, Back 0x20)
+
 void UpdateCombo() {
     bool both = false, either = false;
-    for (SDL_Gamepad* pad : g_pads) {
-        if (!pad) continue;
-        bool start = SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_START);
-        bool back = SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_BACK);
-        both |= start && back;
-        either |= start || back;
+    uint64_t now = SDL_GetTicks();
+    for (int i = 0; i < 4; i++) {
+        SDL_Gamepad* pad = g_pads[i];
+        bool down[2] = {pad && SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_START),
+                        pad && SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_BACK)};
+        bool pair = down[0] && down[1];
+        both |= pair;
+        either |= down[0] || down[1];
+        g_hide[i] = g_show[i] = 0;
+        for (int b = 0; b < 2; b++) {
+            HeldBack& h = g_held_back[i][b];
+            const uint16_t bit = uint16_t(0x10 << b);
+            switch (h.state) {
+                case Held::Up:
+                    if (down[b]) h = {Held::Waiting, now + kComboWaitMs};
+                    break;
+                case Held::Waiting:
+                    if (!down[b]) h = {Held::Tap, now + kTapMs};
+                    else if (now >= h.until) h.state = Held::Passed;
+                    break;
+                case Held::Passed:
+                case Held::Combo:
+                    if (!down[b]) h.state = Held::Up;
+                    break;
+                case Held::Tap:
+                    if (now >= h.until) h.state = down[b] ? Held::Passed : Held::Up;
+                    break;
+            }
+            if (pair) h.state = Held::Combo;
+            if (h.state == Held::Waiting || h.state == Held::Combo) g_hide[i] |= bit;
+            if (h.state == Held::Tap) g_show[i] |= bit;
+        }
     }
     if (both && !g_combo_down) {
         g_combo_pending = true;
@@ -183,6 +222,7 @@ Pad Poll(int port) {
             p.ly = int16_t(-1 - axis(SDL_GAMEPAD_AXIS_LEFTY));
             p.rx = int16_t(axis(SDL_GAMEPAD_AXIS_RIGHTX));
             p.ry = int16_t(-1 - axis(SDL_GAMEPAD_AXIS_RIGHTY));
+            p.buttons = uint16_t((p.buttons & ~g_hide[port]) | g_show[port]);
             if (g_combo_latch) p.buttons &= uint16_t(~0x30);  // Start and Back
         }
     }

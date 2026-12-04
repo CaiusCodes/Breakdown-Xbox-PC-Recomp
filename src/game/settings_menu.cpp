@@ -196,6 +196,12 @@ void GameMenu(app::MenuTab tab) {
         break;
     }
     case app::MenuTab::Controls: {
+        // breakdown-recomp patch (j, 2026-12-04): a Steam Deck has no F1, so say where the pad opens this menu
+        app::Row("Open this menu");
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled("F1, or View + Menu");
+        app::Hint("On a controller or Steam Deck: hold View (Back, two squares) and press Menu (Start, three lines). "
+                  "The game does not see either press.");
         bool changed = Check("Mouse look", g_mouse_look,
                              "Turn the view with the mouse. The cursor is held in the window while you play.");
         app::Row("Sensitivity");

@@ -696,7 +696,7 @@ void NavFoot(Settings& s, bool video, float w, float body_h, bool& open) {
         Hint("Puts every Display and Graphics setting back to its default.");
     }
     if (QuietButton("Close  F1")) open = false;
-    Hint("Closes the menu. On a controller: B, or Back and Start together.");
+    Hint("Closes the menu. On a controller: B, or View (Back) and Menu (Start) together.");
     // breakdown-recomp patch (j, 2026-11-29: "there is no Exit game in the main menu"): the console game has no way
     // out, which on a Steam Deck or a controller only PC left the Steam menu or a keyboard
     if (QuietButton("Exit game")) PostMessageW(static_cast<HWND>(Window()), WM_CLOSE, 0, 0);
