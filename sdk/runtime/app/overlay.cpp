@@ -682,7 +682,7 @@ void NavFoot(Settings& s, bool video, float w, float body_h, bool& open) {
         } else if (OnWine() && Paths().portable) {  // breakdown-recomp patch: Proton, no tar.exe to unpack with
             std::string label = "Download " + latest;
             if (QuietButton(label.c_str())) OpenUpdatePage();
-            Hint("Opens the release page in your browser. Unpack its Breakdown.zip over this folder; your saves, "
+            Hint("Opens the release page in your browser. Unpack its Windows zip over this folder; your saves, "
                  "settings and game stay as they are.");
         } else {
             QuietButton("Updates through git");

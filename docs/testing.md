@@ -131,7 +131,7 @@ Breakdown.exe --save-report
   Breakdown.old.exe and the new one copied in, but the new one is not started (that opens the setup window). Exit 20
   when installed. The next start removes Breakdown.old.exe and `resources\runtime\update`.
 - `BREAKDOWN_UPDATE_URL` replaces the GitHub API address, so a local server can stand in for a release: a folder with
-  `releases\latest` (JSON with `tag_name` and an asset `browser_download_url` ending in `/Breakdown.zip`) and the zip,
+  `releases\latest` (JSON with `tag_name` and an asset `browser_download_url` ending in `/Breakdown-Windows-x64.zip` or `/Breakdown.zip`) and the zip,
   served with `python -m http.server 8765`, and `BREAKDOWN_UPDATE_URL=http://127.0.0.1:8765/releases/latest`.
 - `--save-report` writes the report zip without opening Explorer or the browser; `BREAKDOWN_REPORT_DIR` puts it
   somewhere other than the Desktop.

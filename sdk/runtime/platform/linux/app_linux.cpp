@@ -27,6 +27,14 @@ void OpenUpdatePage() {
     if (!SDL_OpenURL(page.c_str())) LOGR("update: no browser opened (%s)", SDL_GetError());
 }
 void CheckForUpdates() {
+    // breakdown-recomp patch: RecompLauncher installs every release itself: no release page
+    if (FromRecompLauncher()) {
+        LOGR("update: started by RecompLauncher, which keeps Breakdown up to date: not opening the release page");
+        std::lock_guard lock(g_update_lock);
+        g_update.stage = UpdateStage::UpToDate;
+        g_update.message = kLauncherUpdates;
+        return;
+    }
     {
         std::lock_guard lock(g_update_lock);
         g_update.stage = UpdateStage::UpToDate;
@@ -34,7 +42,9 @@ void CheckForUpdates() {
     }
     OpenUpdatePage();
 }
-void InstallUpdate() { OpenUpdatePage(); }
+void InstallUpdate() {
+    if (!FromRecompLauncher()) OpenUpdatePage();  // breakdown-recomp patch
+}
 UpdateState Update() {
     std::lock_guard lock(g_update_lock);
     return g_update;

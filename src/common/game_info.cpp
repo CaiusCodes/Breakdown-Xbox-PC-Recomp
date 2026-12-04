@@ -160,6 +160,6 @@ const app::GameInfo app::kGame = {
     .version = BREAKDOWN_VERSION[0] ? BREAKDOWN_VERSION : nullptr,  // the installer's header
     .frame_crop = breakdown::FrameCrop,   // F1 > Display > Black bars: the 16 black lines left off (src/game/widescreen.cpp)
     .issues_url = "https://github.com/CaiusCodes/breakdown-xbox-pc-recomp/issues",  // F1 > Report a problem
-    .update_repo = "CaiusCodes/breakdown-xbox-pc-recomp",  // F1 > Check for updates: its latest release's Breakdown.zip
+    .update_repo = "CaiusCodes/breakdown-xbox-pc-recomp",  // F1 > Check for updates: its latest release's Windows zip
     .bug_state = breakdown::BugState,     // F8's bug mark: area, position, recent input (src/game/bug_state.cpp)
 };

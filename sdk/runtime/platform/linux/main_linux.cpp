@@ -344,7 +344,11 @@ int main(int argc, char** argv) {
     std::string log = app::kGame.log;
     if (app::Instance() > 1) log += "-" + std::to_string(app::Instance());
     if (app::Testing()) log += "-test";
+    // breakdown-recomp patch: RecompLauncher's setup step (app/prepare.cpp), without a window, into its own log
+    bool prepare = app::HasArg("--prepare");
+    if (prepare) log += "-prepare";
     logx::Init((app::Testing() ? app::TestOut() : app::Paths().logs).string(), log, relaunched);
+    if (prepare) return app::PrepareCommand();
     app::Load();
     if (app::kGame.init) app::kGame.init();
 
