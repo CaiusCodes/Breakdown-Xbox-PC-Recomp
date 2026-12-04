@@ -22,6 +22,7 @@
 #include "app/app.h"
 #include "core/frame_stats.h"  // breakdown-recomp patch
 #include "core/hle_prof.h"  // breakdown-recomp patch
+#include "core/sampler.h"  // breakdown-recomp patch (perf pass)
 #include "core/diag.h"
 #include "gpu/backend.h"
 #include "gpu/shaders.h"
@@ -730,6 +731,7 @@ struct TitleFrames {
 void TitleFrame() {
     using clock = std::chrono::steady_clock;
     static TitleFrames f;
+    sampler::Watch("title");  // breakdown-recomp patch (perf pass): XBE_PROFILE (once; a guest thread already is)
     const bool on = app::Get().diagnostics_log || diag::Perf();
     hleprof::tl_title = on;  // HLE calls on this thread are timed (core/hle_prof.h)
     clock::time_point now = clock::now();

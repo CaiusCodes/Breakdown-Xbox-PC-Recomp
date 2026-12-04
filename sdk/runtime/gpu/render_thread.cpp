@@ -26,6 +26,7 @@
 #include "core/diag.h"
 #include "core/hle_prof.h"
 #include "core/log.h"
+#include "core/sampler.h"  // breakdown-recomp patch (perf pass)
 #include "gpu/backend.h"
 #include "gpu/simple_dirty.h"
 #include "kernel/kernel.h"
@@ -422,6 +423,7 @@ private:
         if (auto set = reinterpret_cast<SetDescription>(
                 reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"kernel32.dll"), "SetThreadDescription"))))
             set(GetCurrentThread(), L"render");
+        sampler::Watch("render");  // breakdown-recomp patch (perf pass): XBE_PROFILE
         for (;;) {
             Batch* b;
             {
