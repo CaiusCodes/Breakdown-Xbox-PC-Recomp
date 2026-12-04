@@ -1,0 +1,147 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Breakdown Xbox PC Recomp",
+  "repo": "CaiusCodes/Breakdown-Xbox-PC-Recomp",
+  "inputs": [
+    {
+      "id": "game",
+      "label": "Your Breakdown (USA) original Xbox disc image (.iso or .xiso), or the extracted game folder with default.xbe",
+      "help": "A full disc dump, an xiso, or the folder holding default.xbe and romdata. It is checked and copied into the game's folder; your copy is only read.",
+      "formats": [
+        { "type": "file", "extensions": ["iso", "xiso"] },
+        { "type": "folder" }
+      ]
+    }
+  ],
+  "prepare": {
+    "program": ["Breakdown.exe", "Breakdown"],
+    "args": ["--prepare", "--game={input:game}"],
+    "label": "Game files from your copy and the game's code built for this PC",
+    "done": ["{install}/resources/game/import.toml", "{install}/resources/runtime/prepared.txt"],
+    "keeps_copy": true
+  },
+  "start": {
+    "program": ["Breakdown.exe", "Breakdown"]
+  },
+  "config": [
+    {
+      "id": "main",
+      "format": "toml",
+      "file": [{ "path": "{install}/resources/settings/settings.toml" }]
+    }
+  ],
+  "settings": [
+    {
+      "id": "display_mode",
+      "label": "Display Mode",
+      "group": "Video",
+      "choices": [
+        { "label": "Borderless", "set": { "display_mode": "'borderless'" } },
+        { "label": "Fullscreen", "set": { "display_mode": "'fullscreen'" } },
+        { "label": "Windowed", "set": { "display_mode": "'windowed'" } }
+      ],
+      "defaults": { "display_mode": "'borderless'" }
+    },
+    {
+      "id": "aspect_ratio",
+      "label": "Aspect Ratio",
+      "help": "Fit Screen shows more of the scene at the sides, in your screen's shape. Menus and movies stay 4:3.",
+      "group": "Video",
+      "choices": [
+        { "label": "4:3 (original)", "set": { "aspect_ratio": "0" } },
+        { "label": "Fit Screen", "set": { "aspect_ratio": "1" } },
+        { "label": "16:9", "set": { "aspect_ratio": "2" } },
+        { "label": "Stretch", "set": { "aspect_ratio": "3" } }
+      ],
+      "defaults": { "aspect_ratio": "0" }
+    },
+    {
+      "id": "render_scale",
+      "label": "Render Resolution",
+      "help": "How sharp the game is drawn: 1x is the Xbox's 640 x 480. Auto matches your screen.",
+      "group": "Video",
+      "choices": [
+        { "label": "1x (original)", "set": { "render_scale": "1.0" } },
+        { "label": "1.5x", "set": { "render_scale": "1.5" } },
+        { "label": "2x", "set": { "render_scale": "2.0" } },
+        { "label": "3x", "set": { "render_scale": "3.0" } },
+        { "label": "Auto", "set": { "render_scale": "0.0" } }
+      ],
+      "defaults": { "render_scale": "1.0" }
+    },
+    {
+      "id": "frame_rate",
+      "label": "Frame Rate",
+      "help": "The game runs at its normal speed at any of these, only smoother.",
+      "group": "Video",
+      "choices": [
+        { "label": "30 fps (original)", "set": { "frame_rate": "0" } },
+        { "label": "60 fps", "set": { "frame_rate": "1" } },
+        { "label": "120 fps", "set": { "frame_rate": "2" } },
+        { "label": "144 fps", "set": { "frame_rate": "3" } }
+      ],
+      "defaults": { "frame_rate": "0" }
+    },
+    {
+      "id": "vsync",
+      "label": "V-Sync",
+      "group": "Video",
+      "choices": [
+        { "label": "On", "set": { "vsync": "true" } },
+        { "label": "Off", "set": { "vsync": "false" } }
+      ],
+      "defaults": { "vsync": "true" }
+    },
+    {
+      "id": "mouse_look",
+      "label": "Mouse Look",
+      "group": "Controls",
+      "choices": [
+        { "label": "On", "set": { "mouse_look": "true" } },
+        { "label": "Off", "set": { "mouse_look": "false" } }
+      ],
+      "defaults": { "mouse_look": "true" }
+    },
+    {
+      "id": "mouse_sensitivity",
+      "label": "Mouse Sensitivity",
+      "help": "In percent; 100 is the default.",
+      "group": "Controls",
+      "slider": { "key": "mouse_sensitivity", "min": 10, "max": 400, "step": 5, "format": "%.0f" },
+      "defaults": { "mouse_sensitivity": "100" }
+    },
+    {
+      "id": "mouse_invert_y",
+      "label": "Invert Look Up/Down",
+      "group": "Controls",
+      "choices": [
+        { "label": "Off", "set": { "mouse_invert_y": "false" } },
+        { "label": "On", "set": { "mouse_invert_y": "true" } }
+      ],
+      "defaults": { "mouse_invert_y": "false" }
+    },
+    {
+      "id": "skip_intro",
+      "label": "Skip Intro",
+      "help": "Start at the title screen, past the company logos.",
+      "group": "Game",
+      "choices": [
+        { "label": "Off", "set": { "skip_intro": "false" } },
+        { "label": "On", "set": { "skip_intro": "true" } }
+      ],
+      "defaults": { "skip_intro": "false" }
+    }
+  ],
+  "saves": ["{install}/resources/saves", "{install}/resources/settings"],
+  "folders": {
+    "game": [{ "path": "{install}/resources/game" }],
+    "logs": [{ "path": "{install}/resources/logs" }]
+  },
+  "actions": [
+    { "id": "logs", "label": "Open Logs Folder", "open": "logs" }
+  ],
+  "system": {
+    "windows": { "version": "10", "graphics": { "d3d12": "11_0" } }
+  }
+}

@@ -1,7 +1,8 @@
 #!/bin/bash
 # make_linux_release.sh <build dir> <out dir>: the native Linux release from a release build, the portable layout
 #   Breakdown/Breakdown, README.txt, lib/, licenses/, resources/{game,settings,saves,logs,runtime/compiler}
-# into <out>/Breakdown and <out>/Breakdown-linux.tar.gz. VKD3D_PROTON_LICENSE and VKD3D_LICENSE name the two
+# into <out>/Breakdown and <out>/Breakdown-Linux-x64.tar.gz (the system words RecompLauncher picks a file by), with
+# recomplauncher.json beside the executable. VKD3D_PROTON_LICENSE and VKD3D_LICENSE name the two
 # libraries' licence files (their source folders' LICENSE / COPYING). The build: cmake -DXBE_LINUX_GAME_SO=ON
 # -DXBE_LINUX_TOOLCHAIN=<static clang and ld.lld> (sdk/cmake/XbeRecompLinux.cmake). Ships no game code: the game code
 # library in lib/ is the stand-in made of names only; the player's PC builds the real one.
@@ -36,6 +37,8 @@ strip "$P/resources/runtime/compiler/xbe_recomp"
 [ -f "$R/config/pipelines.txt" ] && cp "$R/config/pipelines.txt" "$P/resources/runtime/"
 cp "$R/res/breakdown.png" "$P/resources/"
 cp "$R/docs/release/README-linux.txt" "$P/README.txt"
+# RecompLauncher reads it from the top of the release, beside the executable
+cp "$R/recomplauncher.json" "$P/"
 cp "$R/sdk/THIRD_PARTY.txt" "$P/licenses/"
 cp "$R/sdk/LICENSE" "$P/licenses/XboxXBE-Recomp-LICENSE.txt"
 cp "$R/sdk/tools/LLVM-LICENSE.txt" "$P/licenses/"
@@ -55,5 +58,5 @@ if grep -rl --binary-files=text "/home/" "$P/Breakdown" "$P/lib" >/dev/null 2>&1
     grep -rl --binary-files=text "/home/" "$P/Breakdown" "$P/lib"
 fi
 # owner 0/0 by number: tar would otherwise store the build account's user and group names
-tar -C "$O" --owner=0 --group=0 --numeric-owner -czf "$O/Breakdown-linux.tar.gz" Breakdown
-echo "$O/Breakdown-linux.tar.gz $(du -h "$O/Breakdown-linux.tar.gz" | cut -f1)"
+tar -C "$O" --owner=0 --group=0 --numeric-owner -czf "$O/Breakdown-Linux-x64.tar.gz" Breakdown
+echo "$O/Breakdown-Linux-x64.tar.gz $(du -h "$O/Breakdown-Linux-x64.tar.gz" | cut -f1)"

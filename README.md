@@ -19,7 +19,7 @@ tip me on [Ko-fi](https://ko-fi.com/caiuscodes).
 
 **[Download the latest release](https://github.com/CaiusCodes/Breakdown-Xbox-PC-Recomp/releases/latest)**
 
-1. Download `Breakdown.zip` and extract the **Breakdown** folder anywhere you can write to (not Program Files).
+1. Download `Breakdown-Windows-x64.zip` and extract the **Breakdown** folder anywhere you can write to (not Program Files).
 2. Run `Breakdown.exe`.
 3. Select your copy of the game, or drag it onto the setup window. A disc image (`.iso`) or a folder of game files both work, and a copy placed next to the Breakdown folder is found automatically.
 4. Choose your preferred options, including fullscreen, desktop shortcut, optional 100% completion, skip intro, language and where to keep your saves.

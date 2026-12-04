@@ -22,6 +22,8 @@ copy /y "%OUT%\%GAME_EXE%.exe" "%PKG%\" >nul || exit /b 1
 copy /y docs\release\README.txt "%PKG%\README.txt" >nul
 copy /y "docs\release\Make a problem report.bat" "%PKG%\" >nul || exit /b 1
 copy /y "docs\release\Check my Breakdown copy.bat" "%PKG%\" >nul || exit /b 1
+rem breakdown-recomp: RecompLauncher reads it from the top of the release, beside the executable
+copy /y recomplauncher.json "%PKG%\" >nul || (echo recomplauncher.json missing & exit /b 1)
 copy /y "%SDK%\THIRD_PARTY.txt" "%PKG%\licenses\" >nul
 copy /y "%SDK%\LICENSE" "%PKG%\licenses\XboxXBE-Recomp-LICENSE.txt" >nul
 copy /y "%SDK%\tools\LLVM-LICENSE.txt" "%PKG%\licenses\" >nul
@@ -38,4 +40,6 @@ if not exist "%OUT%\compiler\xbe_recomp.exe" (echo compiler\xbe_recomp.exe missi
 rem breakdown-recomp: the zip is written by tools\make_zip.ps1: entry names with "/" and Unix permissions, so Linux
 rem unzip, Ark and bsdtar unpack it as Windows does (Steam Deck players run it under Proton). Compress-Archive in
 rem Windows PowerShell 5.1 writes "\" in entry names, which unzip turns into folders nothing inside can be opened from.
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\make_zip.ps1 "%PKG%" "%OUT%\%GAME_EXE%.zip" || exit /b 1
+rem breakdown-recomp: named with the system words RecompLauncher picks a release's file by; F1 > Check for updates looks
+rem for this name (and Breakdown.zip, the name up to v0.8)
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\make_zip.ps1 "%PKG%" "%OUT%\%GAME_EXE%-Windows-x64.zip" || exit /b 1
