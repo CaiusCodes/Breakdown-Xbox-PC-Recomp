@@ -202,6 +202,11 @@ struct Perf {
     uint64_t shaders_cached = 0;  // breakdown-recomp patch: loaded from the disk cache
     uint64_t raw = 0;
     uint64_t lates = 0;
+    // breakdown-recomp patch (perf pass): the GPU's own time, from time stamps around each command list
+    double gpu = 0;           // ms, frames whose time stamps were read
+    uint64_t gpu_frames = 0;  // those frames
+    double gpu_max = 0;       // the longest of them
+    uint64_t cube_copies = 0, cube_skips = 0;  // CubeFromTargets: faces copied, or still current
 };
 Perf g_perf;
 struct PerfScope {
@@ -722,6 +727,7 @@ private:
         uint64_t fence = 0;
         std::vector<ComPtr<ID3D12Resource>> garbage;
         uint32_t srv = 0;
+        uint32_t ts_used = 0;  // breakdown-recomp patch (perf pass): time stamps written in this frame's slot range
     };
     struct Alloc {
         ID3D12Resource* res;
@@ -994,6 +1000,9 @@ private:
     std::unordered_map<uint64_t, Target> targets_;
     std::unordered_map<uint64_t, Target> subs_;  // breakdown-recomp patch: SubCopy's copies, by texture
     std::unordered_map<uint32_t, Target> cubes_;  // breakdown-recomp patch: CubeFromTargets' cubes, by texture data
+    // breakdown-recomp patch (perf pass): the face targets each cube was last copied from, to skip copies of faces
+    // nothing has written since
+    std::unordered_map<uint32_t, std::array<ID3D12Resource*, 6>> cube_faces_;
     std::unordered_map<uint64_t, Target> depth_colours_;  // breakdown-recomp patch: DepthAsColour's, by texture
     // breakdown-recomp patch: targets set aside when a surface of another size took their address, by
     // (address, depth, size); Breakdown alternates two sizes at its glow and blur addresses every frame
@@ -1073,6 +1082,17 @@ private:
     ComPtr<ID3D12QueryHeap> query_heap_;
     ComPtr<ID3D12Resource> query_rb_;
     const uint64_t* query_counts_ = nullptr;
+    // breakdown-recomp patch (perf pass): GPU time stamps with XBE_PERF, a range of kTimeStamps per frame slot; a
+    // command list gets one at its start (Begin) and one at its end (Submit), read once the frame's fence has passed
+    static constexpr uint32_t kTimeStamps = 128;
+    ComPtr<ID3D12QueryHeap> ts_heap_;
+    ComPtr<ID3D12Resource> ts_rb_;
+    const uint64_t* ts_ = nullptr;
+    double ts_ms_ = 0;     // milliseconds a tick
+    bool ts_open_ = false; // the open command list has its start time stamp
+    bool ts_failed_ = false;
+    void TimeStamp(bool start);
+    void ReadTimeStamps(Frame& f);
     uint32_t query_next_ = 0;
     std::vector<Query> counted_;  // since the last ClearReport
     std::deque<Report> reports_;
@@ -1305,11 +1325,65 @@ void D3D12Backend::Begin() {
     cl_->SetGraphicsRootSignature(root_.Get());
     bound_rt_ = bound_ds_ = nullptr;
     binds_ = {};
+    TimeStamp(true);  // breakdown-recomp patch (perf pass)
+}
+
+// breakdown-recomp patch (perf pass): with XBE_PERF, a time stamp at a command list's start or end into the frame
+// slot's range; the pairs are summed once the slot's fence has passed (ReadTimeStamps)
+void D3D12Backend::TimeStamp(bool start) {
+    if (!diag::Perf() || ts_failed_) return;
+    if (!ts_heap_) {
+        D3D12_QUERY_HEAP_DESC qd{D3D12_QUERY_HEAP_TYPE_TIMESTAMP, kTimeStamps * kFrames, 0};
+        D3D12_HEAP_PROPERTIES hp{D3D12_HEAP_TYPE_READBACK};
+        D3D12_RESOURCE_DESC bd = BufferDesc(uint64_t(kTimeStamps) * kFrames * sizeof(uint64_t));
+        void* p = nullptr;
+        UINT64 freq = 0;
+        if (FAILED(dev_->CreateQueryHeap(&qd, IID_PPV_ARGS(&ts_heap_))) ||
+            FAILED(dev_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
+                                                 IID_PPV_ARGS(&ts_rb_))) ||
+            FAILED(ts_rb_->Map(0, nullptr, &p)) || FAILED(queue_->GetTimestampFrequency(&freq)) || !freq) {
+            ts_failed_ = true;
+            LOGR("perf: no GPU time stamps");
+            return;
+        }
+        ts_ = static_cast<const uint64_t*>(p);
+        ts_ms_ = 1000.0 / double(freq);
+    }
+    Frame& f = CurrentFrame();
+    if (start) {
+        ts_open_ = f.ts_used + 2 <= kTimeStamps;
+        if (!ts_open_) return;
+    } else if (!ts_open_) {
+        return;
+    }
+    uint32_t q = uint32_t(&f - frames_) * kTimeStamps + f.ts_used++;
+    cl_->EndQuery(ts_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, q);
+    if (!start) {
+        cl_->ResolveQueryData(ts_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, q - 1, 2, ts_rb_.Get(), uint64_t(q - 1) * 8);
+        ts_open_ = false;
+    }
+}
+
+// the GPU time of a frame slot whose fence has passed: the sum of its command lists' spans
+void D3D12Backend::ReadTimeStamps(Frame& f) {
+    if (!ts_ || f.ts_used < 2) {
+        f.ts_used = 0;
+        return;
+    }
+    const uint64_t* t = ts_ + uint32_t(&f - frames_) * kTimeStamps;
+    double ms = 0;
+    for (uint32_t i = 0; i + 1 < f.ts_used; i += 2)
+        if (t[i + 1] > t[i]) ms += double(t[i + 1] - t[i]) * ts_ms_;
+    f.ts_used = 0;
+    g_perf.gpu += ms;
+    g_perf.gpu_frames++;
+    g_perf.gpu_max = std::max(g_perf.gpu_max, ms);
 }
 
 void D3D12Backend::Submit(bool wait) {
     last_vsc_gpu_ = 0;
     last_dc_gpu_ = 0;
+    TimeStamp(false);  // breakdown-recomp patch (perf pass)
     cl_->Close();
     ID3D12CommandList* lists[] = {cl_.Get()};
     queue_->ExecuteCommandLists(1, lists);
@@ -3195,6 +3269,7 @@ ID3D12Resource* D3D12Backend::CubeFromTargets(const TextureDesc& d, int stage, D
         c.state = D3D12_RESOURCE_STATE_COPY_DEST;
         if (FAILED(dev_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &td, c.state, nullptr, IID_PPV_ARGS(&c.res)))) {
             cubes_.erase(d.data);
+            cube_faces_.erase(d.data);  // breakdown-recomp patch (perf pass)
             return nullptr;
         }
         c.w = first->w;
@@ -3205,20 +3280,37 @@ ID3D12Resource* D3D12Backend::CubeFromTargets(const TextureDesc& d, int stage, D
         c.data = d.data;
         c.epoch = ~0ull;
     }
-    Transition(c.res.Get(), c.state, D3D12_RESOURCE_STATE_COPY_DEST);
+    // breakdown-recomp patch (perf pass): the faces are copied again only when one may have changed. A target is
+    // written only in a writable state (render target, copy destination), so a face still in the copy source state
+    // this copy left it in, and still the same resource, holds what the cube already has. The sewer's water samples its
+    // cube in hundreds of draws a frame, and six copies each cost the renderer about 5 ms a frame on Windows.
+    std::array<ID3D12Resource*, 6> srcs{};
+    bool fresh = c.state == D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
     for (uint32_t f = 0; f < 6; f++) {
-        if (!faces[f]) continue;
-        Transition(faces[f]->res.Get(), faces[f]->state, D3D12_RESOURCE_STATE_COPY_SOURCE);
-        D3D12_TEXTURE_COPY_LOCATION dst{}, src{};
-        dst.pResource = c.res.Get();
-        dst.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
-        dst.SubresourceIndex = f;
-        src.pResource = faces[f]->res.Get();
-        src.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
-        D3D12_BOX box{0, 0, 0, c.w, c.h, 1};
-        cl_->CopyTextureRegion(&dst, 0, 0, 0, &src, &box);
+        srcs[f] = faces[f] ? faces[f]->res.Get() : nullptr;
+        if (faces[f] && faces[f]->state != D3D12_RESOURCE_STATE_COPY_SOURCE) fresh = false;
     }
-    Transition(c.res.Get(), c.state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    auto known = cube_faces_.find(d.data);
+    if (fresh && known != cube_faces_.end() && known->second == srcs) {
+        g_perf.cube_skips++;
+    } else {
+        cube_faces_[d.data] = srcs;
+        g_perf.cube_copies++;
+        Transition(c.res.Get(), c.state, D3D12_RESOURCE_STATE_COPY_DEST);
+        for (uint32_t f = 0; f < 6; f++) {
+            if (!faces[f]) continue;
+            Transition(faces[f]->res.Get(), faces[f]->state, D3D12_RESOURCE_STATE_COPY_SOURCE);
+            D3D12_TEXTURE_COPY_LOCATION dst{}, src{};
+            dst.pResource = c.res.Get();
+            dst.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+            dst.SubresourceIndex = f;
+            src.pResource = faces[f]->res.Get();
+            src.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+            D3D12_BOX box{0, 0, 0, c.w, c.h, 1};
+            cl_->CopyTextureRegion(&dst, 0, 0, 0, &src, &box);
+        }
+        Transition(c.res.Get(), c.state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    }
     D3D12_SHADER_RESOURCE_VIEW_DESC& sv = stages.sv[stage];
     sv.Format = c.fmt;
     sv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBE;
@@ -5026,6 +5118,7 @@ void D3D12Backend::ResetFrame() {
         WaitFence(f.fence);
         g_perf.wait += PerfMs(perf_wait);
     }
+    ReadTimeStamps(f);  // breakdown-recomp patch (perf pass)
     f.alloc->Reset();
     f.garbage.clear();
     f.used = 0;
@@ -5087,6 +5180,11 @@ void LogPerf() {
              n * 1000.0 / el, el / n, host / n, p.draw / n, p.assemble / n, p.bind / n, p.sig / n, p.texup / n,
              p.compile / n, p.clear / n, p.copy / n, p.sync / n, p.present / n, p.swap / n, p.wait / n,
              (el - host) / n);
+        // breakdown-recomp patch (perf pass): the GPU's own time (time stamps around each command list)
+        if (p.gpu_frames || p.cube_copies || p.cube_skips)
+            LOGR("perf: gpu %.2f ms/frame, max %.2f (%llu frames) | cube maps from targets per frame: %.1f copied, %.1f "
+                 "still current", p.gpu_frames ? p.gpu / double(p.gpu_frames) : 0.0, p.gpu_max,
+                 (unsigned long long)p.gpu_frames, p.cube_copies / n, p.cube_skips / n);
         LOGR("perf: title thread per frame: recording %.2f ms, waiting %.2f ms (%.1f waits: read-back %.2f "
              "resource %.2f fence %.2f flush %.2f copy %.2f, next frame %.2f) | read-backs waited for: %.1f lock, "
              "%.1f NOOVERWRITE",
