@@ -234,7 +234,8 @@ void WriteDefaultSettings() {
 void MarkPrepared() {
     std::ofstream f(Paths().runtime / kPrepared);
     f << "# written by Breakdown --prepare once the game was imported and its code built for this PC\n";
-    f << "version = \"" << CurrentVersion() << "\"\n";
+    // kGame.version directly: CurrentVersion() lives in update.cpp, which the Linux build leaves out
+    f << "version = \"" << (kGame.version ? Utf8(kGame.version) : std::string()) << "\"\n";
 }
 
 }  // namespace
@@ -288,8 +289,10 @@ int PrepareCommand() {
         while (!done) {
             uint64_t total = progress.total, copied = progress.done;
             double f = total ? double(copied) / double(total) : 0;
-            report(0.02 + 0.46 * f, "Copying the game into resources/game: " + std::to_string(copied >> 20) + " of " +
-                                        std::to_string(total >> 20) + " MB");
+            // no sizes until the import has listed the files, so no "0 of 0 MB"
+            report(0.02 + 0.46 * f, total ? "Copying the game into resources/game: " + std::to_string(copied >> 20) +
+                                                " of " + std::to_string(total >> 20) + " MB"
+                                          : std::string("Copying the game into resources/game"));
             for (int i = 0; i < 5 && !done; i++) std::this_thread::sleep_for(std::chrono::milliseconds(100));
         }
         worker.join();
