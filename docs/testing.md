@@ -151,3 +151,37 @@ powershell -ExecutionPolicy Bypass -File tests\renderdoc_capture.ps1 -Test tests
 The captures go to `<folder>\rdoc`. Open one in `out\tools\renderdoc\qrenderdoc.exe`, or turn it into XML with
 `out\tools\renderdoc\renderdoccmd.exe convert -f <capture>.rdc -o <capture>.zip.xml`. Without RenderDoc loaded the
 option does nothing.
+
+## Performance: tests\perf.ps1, XBE_PERF and XBE_PROFILE
+
+`tests\perf.ps1` runs `tests\perf.txt` (a new game in one area at 60 fps: stand, turn, walk) in the background test
+mode once per area, with `XBE_PERF=1`, and sums up the last 34 s of play in `<Out>\<Name>\summary.txt`: CPU use
+(cores busy, from the process's times) and the busiest threads by name, fps, the renderer's host time a frame, draws,
+the title thread's work a frame, the 1% low and frame time spread of the presents, frames 1.5 times the median or
+longer, and the last memory line.
+
+```
+powershell -ExecutionPolicy Bypass -File tests\perf.ps1 -Name before -Areas hon_under,gesui,park2 -Repeat 2
+powershell -ExecutionPolicy Bypass -File tests\perf.ps1 -Name hi -Exe <other build>\Breakdown.exe -Set "render_scale=3","window=1280x720"
+```
+
+The runs play at below normal priority, so other heavy work on the PC (builds, other games) shows up as long frames:
+compare medians, run each build more than once and interleave them.
+
+What `XBE_PERF=1` adds to the log (all of it off without the variable; the counters it reads are kept anyway):
+
+| Line | Every | What |
+|---|---|---|
+| `perf: N fps ... host` | second | the renderer thread's time a frame by part (draw, bind, clear, copy, present) |
+| `perf: gpu` | second | the GPU's time a frame (timestamp queries around each command list) and cube maps copied from render targets |
+| `perf: per frame` | second | draws, vertices, uploads, texture checks and uploads, shaders and pipelines built |
+| `perf: frame times` | 10 s | the renderer's presents: average, 1% and 0.1% lows, median, p99, max, spread, frames 1.5 times the median |
+| `perf: memory` | 600 frames | working set, private bytes, video memory used and its budget, textures, targets, pipelines, shaders |
+| `title thread:` / `title thread HLE:` | 10 s | the title thread's work a frame, its p95 and max, and the HLE calls that took the most |
+| `frames:` | 10 s | the title's frames (its Present calls): 1% low, p99, jitter |
+| `perf: long frame` | each | a frame over the limit, with what was built in it |
+
+`XBE_PROFILE=1` (Windows) samples the title, render and other named host threads every millisecond and logs, every
+`XBE_PROFILE_SECONDS` (10), each thread's share of time running and its busiest functions, by own time and with what
+they call (`XBE_PROFILE_TOP`, 15). `XBE_PROFILE=lines` names the call sites by file and line. Recompiled code shows as
+`sub_XXXXXXXX` (its guest address).
