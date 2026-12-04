@@ -22,6 +22,7 @@
 #include "app/app.h"
 #include "core/frame_stats.h"  // breakdown-recomp patch
 #include "core/hle_prof.h"  // breakdown-recomp patch
+#include "core/precise_sleep.h"  // breakdown-recomp patch (perf pass)
 #include "core/sampler.h"  // breakdown-recomp patch (perf pass)
 #include "core/diag.h"
 #include "gpu/backend.h"
@@ -389,7 +390,7 @@ void VerticalBlank(X86Context& ctx) {
             next = clock::now();
         } else {
             next = std::max(next + std::chrono::microseconds(16667), clock::now());
-            std::this_thread::sleep_until(next);
+            timing::SleepUntil(next);  // breakdown-recomp patch (perf pass): sleep_until woke up to 1-2 ms late
         }
         uint32_t count = Dev(XDK_CDevice_VBlankCount) + 1, swaps = Dev(kDevSwapCount);
         SetDev(XDK_CDevice_VBlankCount, count);

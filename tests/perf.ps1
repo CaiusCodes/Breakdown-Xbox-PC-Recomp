@@ -108,7 +108,7 @@ foreach ($a in $Areas) {
                 $times = $lines | ForEach-Object { if ($_ -match '^\[\s*([0-9.]+)\]') { [double]$Matches[1] } }
                 $tEnd = ($times | Measure-Object -Maximum).Maximum - 1
                 $tStart = $tEnd - $Window
-                $host_ = @(); $fps = @(); $rec = @(); $draws = @(); $work = @(); $p95 = @(); $max = @(); $over = 0; $long = 0
+                $host_ = @(); $fps = @(); $rec = @(); $draws = @(); $work = @(); $p95 = @(); $max = @(); $over = 0; $long = 0; $low1 = @(); $sd = @(); $hitch = 0; $mem = ''
                 foreach ($l in $lines) {
                     if ($l -notmatch '^\[\s*([0-9.]+)\]') { continue }
                     $t = [double]$Matches[1]
@@ -116,11 +116,14 @@ foreach ($a in $Areas) {
                     if ($t -lt $tStart -or $t -gt $tEnd) { continue }
                     if ($l -match 'perf: ([0-9.]+) fps [0-9.]+ ms/frame \| host ([0-9.]+)') { $fps += [double]$Matches[1]; $host_ += [double]$Matches[2] }
                     elseif ($l -match 'perf: per frame ([0-9]+) draws') { $draws += [double]$Matches[1] }
+                    elseif ($l -match 'perf: frame times .* 1% low ([0-9.]+) fps.* spread \(sd\) ([0-9.]+) ms, (\d+) over') {
+                        $low1 += [double]$Matches[1]; $sd += [double]$Matches[2]; $hitch += [int]$Matches[3] }
+                    elseif ($l -match 'perf: memory: (.*)') { $mem = $Matches[1] }
                     elseif ($l -match 'title thread: \d+ frames, work avg ([0-9.]+) ms, p95 ([0-9.]+), max ([0-9.]+), (\d+) over') {
                         $work += [double]$Matches[1]; $p95 += [double]$Matches[2]; $max += [double]$Matches[3]; $over += [int]$Matches[4] }
                 }
-                $line += (" | fps {0:N1}, renderer host {1:N2} ms (median of {2} s), draws {3:N0}, title work avg {4:N2} p95 {5:N2} max {6:N1} ms, {7} over 16.7, long frames in the run {8}" -f `
-                        (Median $fps), (Median $host_), $host_.Count, (Median $draws), (Median $work), (Median $p95), (($max | Measure-Object -Maximum).Maximum), $over, $long)
+                $line += (" | fps {0:N1}, renderer host {1:N2} ms (median of {2} s), draws {3:N0}, title work avg {4:N2} p95 {5:N2} max {6:N1} ms, {7} over 16.7, long frames in the run {8} | 1% low {9:N1} fps, frame time sd {10:N2} ms, {11} over 1.5x median | {12}" -f `
+                        (Median $fps), (Median $host_), $host_.Count, (Median $draws), (Median $work), (Median $p95), (($max | Measure-Object -Maximum).Maximum), $over, $long, (Median $low1), (Median $sd), $hitch, $mem)
             }
         }
         Write-Host $line

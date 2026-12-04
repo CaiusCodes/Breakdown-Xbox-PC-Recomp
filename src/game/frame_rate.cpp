@@ -27,6 +27,7 @@
 #include <thread>
 
 #include "core/log.h"
+#include "core/precise_sleep.h"
 #include "kernel/kernel.h"
 #include "xdk/d3d8.h"
 #include "xdk/hle.h"
@@ -115,12 +116,7 @@ void PaceFrame(uint32_t fps) {
     auto period = std::chrono::nanoseconds(1000000000ull / std::max<uint32_t>(fps, 1));
     auto now = clock::now();
     next = next + period < now ? now : next + period;
-#ifdef BREAKDOWN_APP
-    while (clock::now() + std::chrono::milliseconds(2) < next) Sleep(1);  // 1 ms timer resolution (main.cpp)
-    while (clock::now() < next) std::this_thread::yield();
-#else
-    std::this_thread::sleep_until(next);
-#endif
+    timing::SleepUntil(next);  // a high resolution timer, not 1 ms sleeps and a 2 ms spin (core/precise_sleep.h)
 }
 // The end of the frame (0x18EBEA, return 0x18EBEF): with an interval of 1 and 0x434F48 not 0x80000000, the game
 // calls BlockUntilVerticalBlank where a longer interval waits at the main loop. Fast play paces there instead.

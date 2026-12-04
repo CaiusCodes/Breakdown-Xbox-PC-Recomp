@@ -33,6 +33,7 @@
 #include "core/game_import.h"
 #include "core/input.h"
 #include "core/log.h"
+#include "core/precise_sleep.h"  // breakdown-recomp patch (perf pass)
 #include "gpu/backend.h"
 #include "image_symbols.h"
 #include "kernel/kernel.h"
@@ -318,8 +319,7 @@ void Pace() {
     auto period = std::chrono::nanoseconds(1000000000ull / cap);
     next += period;
     if (next < now - period) next = now;
-    while (clock::now() + std::chrono::milliseconds(2) < next) std::this_thread::sleep_for(std::chrono::milliseconds(1));
-    while (clock::now() < next) std::this_thread::yield();
+    timing::SleepUntil(next);  // breakdown-recomp patch (perf pass): was 1 ms sleeps, then a 2 ms yield spin
 }
 
 const std::vector<std::string>& Args() { return g_args; }

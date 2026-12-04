@@ -5,6 +5,7 @@
 #include <ctime>
 
 #include "app/app.h"
+#include "core/precise_sleep.h"  // breakdown-recomp patch (perf pass)
 #include "kernel/crypto.h"
 #include "kernel/exports.h"
 #include "xbe/xbe.h"
@@ -251,7 +252,7 @@ KERNEL_EXPORT(127, KeQueryPerformanceFrequency, 0) {
 
 KERNEL_EXPORT(151, KeStallExecutionProcessor, 1) {
     auto until = std::chrono::steady_clock::now() + std::chrono::microseconds(a[0]);
-    while (std::chrono::steady_clock::now() < until) std::this_thread::yield();
+    timing::SleepUntil(until);  // breakdown-recomp patch (perf pass): a timer, then yields for the last 0.25 ms
     AddThreadWait(uint64_t(a[0]) * 1000);  // breakdown-recomp patch: ThreadWaitNs
     return 0;
 }
