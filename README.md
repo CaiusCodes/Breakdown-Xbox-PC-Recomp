@@ -114,7 +114,7 @@ Press **F1** at any time to open the PC settings, or on a controller hold **View
 
 ## Updates
 
-Use **F1 → Check for updates**. On Windows, the update installs in a click and keeps your game, saves and settings. On Linux, it opens the release page: extract the new download over your Breakdown folder.
+Use **F1 → Check for updates**. Updates install in a click on Windows and Linux, and keep your game, saves and settings.
 
 ## Known Limitations
 
