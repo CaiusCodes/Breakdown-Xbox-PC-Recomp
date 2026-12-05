@@ -35,3 +35,6 @@ settings.toml
 /captures/
 /setup-test-shots/
 /scratch/
+
+# the version a copy of the sources without git builds with (CMakeLists.txt)
+/version.txt

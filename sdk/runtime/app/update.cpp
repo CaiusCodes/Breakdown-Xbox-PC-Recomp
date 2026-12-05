@@ -151,64 +151,6 @@ Response Get(const std::string& url, const fs::path& file = {}, const std::funct
     return r;
 }
 
-// ---- the release JSON: a few string fields, found by name ----
-
-// the string after "key": at or after from; empty when missing. Escapes are undone (\/ and \" in URLs and tags).
-std::string JsonString(const std::string& json, const char* key, size_t from = 0, size_t* end = nullptr) {
-    std::string quoted = std::string("\"") + key + "\"";
-    for (size_t at = json.find(quoted, from); at != std::string::npos; at = json.find(quoted, at + 1)) {
-        size_t p = at + quoted.size();
-        while (p < json.size() && (json[p] == ' ' || json[p] == '\t' || json[p] == '\r' || json[p] == '\n')) p++;
-        if (p >= json.size() || json[p] != ':') continue;
-        p++;
-        while (p < json.size() && (json[p] == ' ' || json[p] == '\t' || json[p] == '\r' || json[p] == '\n')) p++;
-        if (p >= json.size() || json[p] != '"') continue;
-        std::string out;
-        for (p++; p < json.size() && json[p] != '"'; p++) {
-            if (json[p] == '\\' && p + 1 < json.size()) p++;
-            out += json[p];
-        }
-        if (end) *end = p;
-        return out;
-    }
-    return {};
-}
-
-// the browser_download_url ending in /Breakdown-Windows-x64.zip (releases after v0.8), else in /Breakdown.zip
-std::string AssetUrl(const std::string& json) {
-    for (const std::string suffix : {std::string("/") + kWindowsAsset, std::string("/") + kAsset}) {
-        size_t at = 0;
-        for (;;) {
-            std::string url = JsonString(json, "browser_download_url", at, &at);
-            if (url.empty()) break;
-            if (url.size() > suffix.size() && url.compare(url.size() - suffix.size(), suffix.size(), suffix) == 0)
-                return url;
-        }
-    }
-    return {};
-}
-
-// the numbers of a version: v0.5.1 -> 0 5 1; up to '+', ' ' or '-' (v0.4+21 (abc) -> 0 4)
-std::vector<int> Numbers(const std::string& v) {
-    std::vector<int> out;
-    size_t p = 0;
-    while (p < v.size() && (v[p] == 'v' || v[p] == 'V')) p++;
-    while (p < v.size() && v[p] >= '0' && v[p] <= '9') {
-        int n = 0;
-        while (p < v.size() && v[p] >= '0' && v[p] <= '9') n = n * 10 + (v[p++] - '0');
-        out.push_back(n);
-        if (p < v.size() && v[p] == '.') p++;
-        else break;
-    }
-    return out;
-}
-
-std::string ApiUrl() {
-    if (const char* url = std::getenv("BREAKDOWN_UPDATE_URL"); url && *url) return url;
-    if (!kGame.update_repo || !*kGame.update_repo) return {};
-    return std::string("https://api.github.com/repos/") + kGame.update_repo + "/releases/latest";
-}
-
 fs::path ExePath() {
     wchar_t p[MAX_PATH];
     GetModuleFileNameW(nullptr, p, MAX_PATH);
@@ -220,7 +162,7 @@ fs::path UpdateDir() { return Paths().runtime / "update"; }
 // ---- the check ----
 
 UpdateStage Check() {
-    std::string url = ApiUrl();
+    std::string url = release::ApiUrl();
     if (url.empty()) {
         SetState(UpdateStage::Failed, "No update source");
         return UpdateStage::Failed;
@@ -243,16 +185,15 @@ UpdateStage Check() {
         SetState(UpdateStage::Failed, "Could not check for updates");
         return UpdateStage::Failed;
     }
-    std::string tag = JsonString(r.body, "tag_name"), asset = AssetUrl(r.body);
+    std::string tag = release::JsonString(r.body, "tag_name"),
+                asset = release::AssetUrl(r.body, {kWindowsAsset, kAsset});
     LOGR("update: latest release %s, %s", tag.empty() ? "(no tag)" : tag.c_str(),
          asset.empty() ? "no Windows zip" : asset.c_str());
     {
         std::lock_guard lock(g_mutex);
         g_state.latest = tag;
         g_asset_url = asset;
-        // the release's own html_url comes before the author's in GitHub's answer
-        std::string page = JsonString(r.body, "html_url");
-        g_page_url = page.rfind("https://github.com/", 0) == 0 && page.find("/releases/") != std::string::npos ? page : "";
+        g_page_url = release::PageUrl(r.body);
     }
     if (tag.empty() || !NewerVersion(tag, CurrentVersion()) || asset.empty()) {
         LOGR("update: up to date");
@@ -373,17 +314,6 @@ void Start(UpdateStage stage, std::function<void()> work) {
 
 }  // namespace
 
-std::string CurrentVersion() { return kGame.version ? Utf8(kGame.version) : std::string(); }
-
-bool NewerVersion(const std::string& tag, const std::string& current) {
-    std::vector<int> a = Numbers(tag), b = Numbers(current);
-    if (a.empty()) return false;
-    size_t n = std::max(a.size(), b.size());
-    a.resize(n);
-    b.resize(n);
-    return a > b;
-}
-
 // breakdown-recomp patch: not under Wine: a Proton prefix has no tar.exe to unpack the zip (OpenUpdatePage instead)
 bool CanInstallUpdates() { return Paths().portable && !OnWine(); }
 
@@ -440,20 +370,10 @@ int UpdateCommand(bool install) {
         return 2;
     }
     // the version comparison's own check, in the log
-    struct Case {
-        const char *tag, *current;
-        bool newer;
-    };
-    for (const Case& c : {Case{"v0.5", "v0.4+21 (4c75c3d)", true}, Case{"v0.4", "v0.4+21 (4c75c3d)", false},
-                          Case{"v0.4.1", "v0.4", true}, Case{"v0.4", "v0.4.1", false}, Case{"v1.0", "v0.10", true},
-                          Case{"v0.10", "v0.9", true}, Case{"v0.5", "build 4c75c3d", true}, Case{"latest", "v0.4", false},
-                          Case{"v0.5.0", "v0.5", false}})
-        if (NewerVersion(c.tag, c.current) != c.newer) {
-            LOGR("update: version check wrong: %s against %s", c.tag, c.current);
-            logx::Flush();
-            return 1;
-        }
-    LOGR("update: version checks passed");
+    if (!release::VersionChecks()) {
+        logx::Flush();
+        return 1;
+    }
     UpdateStage stage = Check();
     int code = stage == UpdateStage::Available ? 10 : stage == UpdateStage::Failed ? 1 : 0;
     if (stage == UpdateStage::Available && install) {
