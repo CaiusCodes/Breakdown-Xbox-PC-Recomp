@@ -1,6 +1,7 @@
 // breakdown-recomp patch: F1 > Check for updates. The latest GitHub release of kGame.update_repo is read from the
 // GitHub API (WinHTTP, no account, a plain User-Agent); a tag with higher numbers than this build's version is
-// offered when it has a Breakdown.zip. Installing it, in a portable release only:
+// offered when it has a Breakdown-Windows-x64.zip (Breakdown.zip up to v0.8). Under RecompLauncher (RECOMPLAUNCHER=1)
+// nothing is checked or installed: the launcher installs every release itself. Installing it, in a portable release only:
 //   1. the zip is downloaded to resources\runtime\update\Breakdown.zip and unpacked into update\new with tar.exe;
 //   2. it must hold Breakdown\Breakdown.exe;
 //   3. the running Breakdown.exe is renamed Breakdown.old.exe (Windows allows renaming a running exe) and the new
@@ -21,6 +22,7 @@
 #endif
 #include <windows.h>
 #include <winhttp.h>
+#include <shellapi.h>  // breakdown-recomp patch: OpenUpdatePage
 
 #include <algorithm>
 #include <cstdio>
@@ -45,11 +47,14 @@ namespace app {
 
 namespace {
 
-constexpr const char* kAsset = "Breakdown.zip";
+constexpr const char* kAsset = "Breakdown.zip";  // releases up to v0.8; also the download's name in the update folder
+// breakdown-recomp patch: the release's name after v0.8, with the words RecompLauncher picks a system's file by
+constexpr const char* kWindowsAsset = "Breakdown-Windows-x64.zip";
 
 std::mutex g_mutex;
 UpdateState g_state;
-std::string g_asset_url;  // the latest release's Breakdown.zip, once Available
+std::string g_asset_url;  // the latest release's Windows zip, once Available
+std::string g_page_url;   // breakdown-recomp patch: its page (html_url), for OpenUpdatePage
 bool g_busy = false;
 
 void SetState(UpdateStage stage, const std::string& message = {}, float progress = 0) {
@@ -169,15 +174,18 @@ std::string JsonString(const std::string& json, const char* key, size_t from = 0
     return {};
 }
 
-// the browser_download_url ending in /Breakdown.zip
+// the browser_download_url ending in /Breakdown-Windows-x64.zip (releases after v0.8), else in /Breakdown.zip
 std::string AssetUrl(const std::string& json) {
-    std::string suffix = std::string("/") + kAsset;
-    size_t at = 0;
-    for (;;) {
-        std::string url = JsonString(json, "browser_download_url", at, &at);
-        if (url.empty()) return {};
-        if (url.size() > suffix.size() && url.compare(url.size() - suffix.size(), suffix.size(), suffix) == 0) return url;
+    for (const std::string suffix : {std::string("/") + kWindowsAsset, std::string("/") + kAsset}) {
+        size_t at = 0;
+        for (;;) {
+            std::string url = JsonString(json, "browser_download_url", at, &at);
+            if (url.empty()) break;
+            if (url.size() > suffix.size() && url.compare(url.size() - suffix.size(), suffix.size(), suffix) == 0)
+                return url;
+        }
     }
+    return {};
 }
 
 // the numbers of a version: v0.5.1 -> 0 5 1; up to '+', ' ' or '-' (v0.4+21 (abc) -> 0 4)
@@ -237,11 +245,14 @@ UpdateStage Check() {
     }
     std::string tag = JsonString(r.body, "tag_name"), asset = AssetUrl(r.body);
     LOGR("update: latest release %s, %s", tag.empty() ? "(no tag)" : tag.c_str(),
-         asset.empty() ? "no Breakdown.zip" : asset.c_str());
+         asset.empty() ? "no Windows zip" : asset.c_str());
     {
         std::lock_guard lock(g_mutex);
         g_state.latest = tag;
         g_asset_url = asset;
+        // the release's own html_url comes before the author's in GitHub's answer
+        std::string page = JsonString(r.body, "html_url");
+        g_page_url = page.rfind("https://github.com/", 0) == 0 && page.find("/releases/") != std::string::npos ? page : "";
     }
     if (tag.empty() || !NewerVersion(tag, CurrentVersion()) || asset.empty()) {
         LOGR("update: up to date");
@@ -373,13 +384,36 @@ bool NewerVersion(const std::string& tag, const std::string& current) {
     return a > b;
 }
 
-bool CanInstallUpdates() { return Paths().portable; }
+// breakdown-recomp patch: not under Wine: a Proton prefix has no tar.exe to unpack the zip (OpenUpdatePage instead)
+bool CanInstallUpdates() { return Paths().portable && !OnWine(); }
+
+// breakdown-recomp patch: the latest release's page in the browser (under Wine: xdg-open on the Linux side)
+void OpenUpdatePage() {
+    std::string page;
+    {
+        std::lock_guard lock(g_mutex);
+        page = g_page_url;
+    }
+    if (page.empty() && kGame.update_repo && *kGame.update_repo)
+        page = std::string("https://github.com/") + kGame.update_repo + "/releases/latest";
+    if (page.empty()) return;
+    LOGR("update: opening %s", page.c_str());
+    std::wstring w(page.begin(), page.end());
+    ShellExecuteW(nullptr, L"open", w.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+}
 
 void CheckForUpdates() {
+    // breakdown-recomp patch: RecompLauncher installs every release itself: GitHub is not asked
+    if (FromRecompLauncher()) {
+        LOGR("update: started by RecompLauncher, which keeps Breakdown up to date: not checking");
+        SetState(UpdateStage::UpToDate, kLauncherUpdates);
+        return;
+    }
     Start(UpdateStage::Checking, [] { Check(); });
 }
 
 void InstallUpdate() {
+    if (FromRecompLauncher()) return;  // breakdown-recomp patch
     if (!CanInstallUpdates() || Update().stage != UpdateStage::Available) return;
     Start(UpdateStage::Downloading, [] { Install(true); });
 }
@@ -399,6 +433,12 @@ void CleanUpAfterUpdate(bool updated) {
 }
 
 int UpdateCommand(bool install) {
+    // breakdown-recomp patch: never under RecompLauncher, which installs every release itself
+    if (FromRecompLauncher()) {
+        LOGR("update: --check-updates refused: started by RecompLauncher, which keeps Breakdown up to date");
+        logx::Flush();
+        return 2;
+    }
     // the version comparison's own check, in the log
     struct Case {
         const char *tag, *current;

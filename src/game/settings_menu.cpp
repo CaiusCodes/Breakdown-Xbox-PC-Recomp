@@ -1,5 +1,6 @@
 // Breakdown's rows in the F1 settings menu (the runtime's overlay.cpp draws the window, its pages and the runtime's
 // own rows; app::Row and app::Hint lay out a row and its description).
+#include "common/app_build.h"  // breakdown-recomp patch: BREAKDOWN_APP
 #include <cstdint>
 #include <cstdio>
 #include <string>
@@ -11,7 +12,7 @@
 #include "core/log.h"
 #include <filesystem>
 #include "gpu/widescreen.h"
-#ifdef _WIN32
+#ifdef BREAKDOWN_APP
 #include <imgui.h>
 #endif
 
@@ -38,7 +39,7 @@ void BindingsMenu();            // src/common/keyboard_pad.cpp
 extern std::string g_start_area;  // src/game/level_select.cpp
 extern std::string g_start_spot;
 
-#ifdef _WIN32
+#ifdef BREAKDOWN_APP
 namespace {
 
 bool Combo(const char* label, uint32_t& value, const char* const* names, int count, const char* hint) {
@@ -65,7 +66,7 @@ bool Check(const char* label, bool& value, const char* hint) {
 #endif
 
 void GameMenu(app::MenuTab tab) {
-#ifdef _WIN32
+#ifdef BREAKDOWN_APP
     switch (tab) {
     case app::MenuTab::Display: {
         uint32_t hud = g_hud_edges ? 0 : 1;
@@ -195,6 +196,12 @@ void GameMenu(app::MenuTab tab) {
         break;
     }
     case app::MenuTab::Controls: {
+        // breakdown-recomp patch (j, 2026-12-04): a Steam Deck has no F1, so say where the pad opens this menu
+        app::Row("Open this menu");
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled("F1, or View + Menu");
+        app::Hint("On a controller or Steam Deck: hold View (Back, two squares) and press Menu (Start, three lines). "
+                  "The game does not see either press.");
         bool changed = Check("Mouse look", g_mouse_look,
                              "Turn the view with the mouse. The cursor is held in the window while you play.");
         app::Row("Sensitivity");

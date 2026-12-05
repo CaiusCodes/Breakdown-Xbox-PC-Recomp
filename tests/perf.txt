@@ -1,0 +1,28 @@
+# Breakdown background test for performance: start a new game in one area at 60 fps, stand, turn around, walk.
+# Run with XBE_PERF=1 so the log has the per-second "perf:" lines and the title thread's 10 s summaries;
+# tests\perf.ps1 runs it per area and sums the log up. Frames count presented frames (60 a second here).
+
+area hon_under        # tests\perf.ps1 sets it per run
+skip_intro 1
+infinite_health 1
+frame_rate 1          # 60 fps play (0 30, 2 120, 3 144)
+quit 4200
+
+# title screen: Start, then New Game and through the difficulty and confirm screens
+270 START 6
+770 START 6
+870 START 6
+1070 A 6
+1220 A 6
+1370 A 6
+1520 A 6
+
+# the area is up by about frame 1800: stand, a full turn to the right, a few steps, another turn, walk again
+shot 2000
+2400 RSR 240
+shot 2700
+2800 LS 300
+shot 3150
+3200 RSL 240
+3500 LS 400
+shot 4000

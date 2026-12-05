@@ -8,6 +8,7 @@
 // boot 0x26790 loads the language's text pack from the table at 0x2434D8 (common/usa.pak, ger.pak, fra.pak,
 // esp.pak, ita.pak, bri.pak; the US disc carries all six); the menus use the _USA layouts for every language but
 // Japanese, whose layouts and text are not on this disc. With a language chosen, 0x1FDE0 sets that index instead.
+#include "common/app_build.h"  // breakdown-recomp patch: BREAKDOWN_APP
 #include <cstdint>
 #include <cstdlib>
 
@@ -30,7 +31,7 @@ constexpr uint32_t kGameIndex[] = {0, 6, 2, 3, 4, 5};
 // the game's index, taken once at boot: the text pack is loaded then, so a change waits for the next start
 uint32_t Chosen() {
     static const uint32_t index = [] {
-#if !defined(_WIN32)
+#if !defined(BREAKDOWN_APP)
         if (const char* env = std::getenv("BD_LANG")) return uint32_t(std::atoi(env));  // harness: the game's index
 #endif
         return g_language < sizeof kGameIndex / sizeof *kGameIndex ? kGameIndex[g_language] : 0u;

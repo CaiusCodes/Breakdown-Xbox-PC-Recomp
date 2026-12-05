@@ -11,23 +11,36 @@
 #include <d3dcompiler.h>
 #include <dxgi1_6.h>
 #include <wrl/client.h>
+#ifdef _WIN32
+#include <psapi.h>  // breakdown-recomp patch (perf pass): K32GetProcessMemoryInfo
+#endif
 
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <condition_variable>  // breakdown-recomp patch: shaders compiled ahead
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>  // breakdown-recomp patch: getenv
 #include <cstring>
 #include <deque>
 #include <filesystem>
+#include <fstream>  // breakdown-recomp patch: XBE_SHADER_SOURCES
 #include <mutex>
 #include <optional>
+#include <thread>  // breakdown-recomp patch: shaders compiled ahead
 #include <unordered_map>
 #include <unordered_set>
 
 #include <imgui.h>
 #include <backends/imgui_impl_dx12.h>
+#ifdef _WIN32
 #include <backends/imgui_impl_win32.h>
+#else
+// breakdown-recomp patch (native Linux build): the SDL3 window, vkd3d-proton's own swap chain on a Vulkan surface of it
+#include <SDL3/SDL_vulkan.h>
+#include <backends/imgui_impl_sdl3.h>
+#endif
 
 #include "app/overlay.h"  // breakdown-recomp patch
 #include "app/update.h"  // breakdown-recomp patch: bug marks
@@ -48,6 +61,93 @@
 #include "kernel/kernel.h"
 
 using Microsoft::WRL::ComPtr;
+
+#ifndef _WIN32
+// breakdown-recomp patch (native Linux build): no DXGI on Linux. vkd3d-proton makes its swap chain itself
+// (IDXGIVkSwapChain, from the command queue's IDXGIVkSwapChainFactory) on a Vulkan surface this factory makes of the
+// SDL window, on the Vulkan instance vkd3d-proton made. LinuxSwapChain gives it the IDXGISwapChain3 calls the backend
+// makes.
+namespace {
+class SdlSurfaceFactory final : public IDXGIVkSurfaceFactory {
+public:
+    explicit SdlSurfaceFactory(SDL_Window* w) : w_(w) {}
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID iid, void** out) override {
+        if (!out) return E_POINTER;
+        if (IsEqualGUID(iid, __uuidof(IUnknown)) || IsEqualGUID(iid, __uuidof(IDXGIVkSurfaceFactory))) {
+            AddRef();
+            *out = this;
+            return S_OK;
+        }
+        *out = nullptr;
+        return E_NOINTERFACE;
+    }
+    ULONG STDMETHODCALLTYPE AddRef() override { return ++refs_; }
+    ULONG STDMETHODCALLTYPE Release() override {
+        ULONG n = --refs_;
+        if (!n) delete this;
+        return n;
+    }
+    VkResult STDMETHODCALLTYPE CreateSurface(VkInstance instance, VkPhysicalDevice, VkSurfaceKHR* surface) override {
+        if (SDL_Vulkan_CreateSurface(w_, instance, nullptr, surface)) return VK_SUCCESS;
+        LOGE("d3d12: no Vulkan surface for the window: %s", SDL_GetError());
+        return VK_ERROR_INITIALIZATION_FAILED;
+    }
+
+private:
+    SDL_Window* w_;
+    std::atomic<ULONG> refs_{1};
+};
+
+class LinuxSwapChain {
+public:
+    bool Create(ID3D12CommandQueue* queue, SDL_Window* window, UINT w, UINT h, UINT count) {
+        ComPtr<IDXGIVkSwapChainFactory> factory;
+        if (FAILED(queue->QueryInterface(IID_PPV_ARGS(&factory)))) {
+            LOGE("d3d12: vkd3d-proton's queue has no swap chain factory");
+            return false;
+        }
+        surfaces_.Attach(new SdlSurfaceFactory(window));
+        desc_ = {};
+        desc_.Width = w;
+        desc_.Height = h;
+        desc_.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+        desc_.SampleDesc.Count = 1;
+        desc_.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+        desc_.BufferCount = count;
+        desc_.Scaling = DXGI_SCALING_STRETCH;
+        desc_.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+        desc_.AlphaMode = DXGI_ALPHA_MODE_IGNORE;
+        HRESULT hr = factory->CreateSwapChain(surfaces_.Get(), &desc_, &chain_);
+        if (FAILED(hr)) LOGE("d3d12: vkd3d-proton made no swap chain (%08X)", unsigned(hr));
+        return SUCCEEDED(hr);
+    }
+    HRESULT GetBuffer(UINT i, REFIID iid, void** out) { return chain_->GetImage(i, iid, out); }
+    UINT GetCurrentBackBufferIndex() { return chain_->GetImageIndex(); }
+    HRESULT Present(UINT sync, UINT flags) { return chain_->Present(sync, flags, nullptr); }
+    HRESULT ResizeBuffers(UINT count, UINT w, UINT h, DXGI_FORMAT format, UINT flags) {
+        desc_.BufferCount = count;
+        desc_.Width = w;
+        desc_.Height = h;
+        desc_.Format = format;
+        desc_.Flags = flags;
+        return chain_->ChangeProperties(&desc_, nullptr, nullptr);
+    }
+
+private:
+    ComPtr<IDXGIVkSurfaceFactory> surfaces_;
+    ComPtr<IDXGIVkSwapChain> chain_;
+    DXGI_SWAP_CHAIN_DESC1 desc_{};
+};
+
+// the game window's drawable size in pixels
+void WindowPixels(uint32_t& w, uint32_t& h) {
+    int pw = 0, ph = 0;
+    if (SDL_Window* win = static_cast<SDL_Window*>(app::Window())) SDL_GetWindowSizeInPixels(win, &pw, &ph);
+    w = uint32_t(std::max(pw, 1));
+    h = uint32_t(std::max(ph, 1));
+}
+}  // namespace
+#endif
 
 namespace gpu {
 
@@ -79,6 +179,7 @@ struct Perf {
     double sig = 0;
     double texup = 0;
     double compile = 0;
+    double pso = 0;  // breakdown-recomp patch: CreateGraphicsPipelineState (vkd3d-proton builds a Vulkan pipeline there)
     double clear = 0;
     double copy = 0;
     double present = 0;
@@ -104,6 +205,11 @@ struct Perf {
     uint64_t shaders_cached = 0;  // breakdown-recomp patch: loaded from the disk cache
     uint64_t raw = 0;
     uint64_t lates = 0;
+    // breakdown-recomp patch (perf pass): the GPU's own time, from time stamps around each command list
+    double gpu = 0;           // ms, frames whose time stamps were read
+    uint64_t gpu_frames = 0;  // those frames
+    double gpu_max = 0;       // the longest of them
+    uint64_t cube_copies = 0, cube_skips = 0;  // CubeFromTargets: faces copied, or still current
 };
 Perf g_perf;
 struct PerfScope {
@@ -624,6 +730,7 @@ private:
         uint64_t fence = 0;
         std::vector<ComPtr<ID3D12Resource>> garbage;
         uint32_t srv = 0;
+        uint32_t ts_used = 0;  // breakdown-recomp patch (perf pass): time stamps written in this frame's slot range
     };
     struct Alloc {
         ID3D12Resource* res;
@@ -850,10 +957,16 @@ private:
     ID3D12Resource* PrepareLateSource(Target& t, Late& l);
     void RecordLateCopy(Late& l, uint32_t slot, ID3D12Resource* src);
 
+#ifdef _WIN32
     ComPtr<IDXGIFactory4> factory_;
+#endif
     ComPtr<ID3D12Device> dev_;
     ComPtr<ID3D12CommandQueue> queue_;
+#ifdef _WIN32
     ComPtr<IDXGISwapChain3> swap_;
+#else
+    std::unique_ptr<LinuxSwapChain> swap_;  // breakdown-recomp patch (native Linux build)
+#endif
     ComPtr<ID3D12Resource> bb_[kFrames];
     ComPtr<ID3D12Fence> fence_;
     HANDLE event_ = nullptr;
@@ -890,6 +1003,9 @@ private:
     std::unordered_map<uint64_t, Target> targets_;
     std::unordered_map<uint64_t, Target> subs_;  // breakdown-recomp patch: SubCopy's copies, by texture
     std::unordered_map<uint32_t, Target> cubes_;  // breakdown-recomp patch: CubeFromTargets' cubes, by texture data
+    // breakdown-recomp patch (perf pass): the face targets each cube was last copied from, to skip copies of faces
+    // nothing has written since
+    std::unordered_map<uint32_t, std::array<ID3D12Resource*, 6>> cube_faces_;
     std::unordered_map<uint64_t, Target> depth_colours_;  // breakdown-recomp patch: DepthAsColour's, by texture
     // breakdown-recomp patch: targets set aside when a surface of another size took their address, by
     // (address, depth, size); Breakdown alternates two sizes at its glow and blur addresses every frame
@@ -969,6 +1085,21 @@ private:
     ComPtr<ID3D12QueryHeap> query_heap_;
     ComPtr<ID3D12Resource> query_rb_;
     const uint64_t* query_counts_ = nullptr;
+    // breakdown-recomp patch (perf pass): GPU time stamps with XBE_PERF, a range of kTimeStamps per frame slot; a
+    // command list gets one at its start (Begin) and one at its end (Submit), read once the frame's fence has passed
+    static constexpr uint32_t kTimeStamps = 128;
+    ComPtr<ID3D12QueryHeap> ts_heap_;
+    ComPtr<ID3D12Resource> ts_rb_;
+    const uint64_t* ts_ = nullptr;
+    double ts_ms_ = 0;     // milliseconds a tick
+    bool ts_open_ = false; // the open command list has its start time stamp
+    bool ts_failed_ = false;
+    void TimeStamp(bool start);
+    void ReadTimeStamps(Frame& f);
+    void LogMemory();  // with XBE_PERF, every 10 s: the process's memory and the video memory in use
+#ifdef _WIN32
+    ComPtr<IDXGIAdapter3> mem_adapter_;
+#endif
     uint32_t query_next_ = 0;
     std::vector<Query> counted_;  // since the last ClearReport
     std::deque<Report> reports_;
@@ -978,6 +1109,11 @@ private:
     std::chrono::steady_clock::time_point fps_t_ = std::chrono::steady_clock::now();
     uint64_t fps_n_ = 0;
 };
+
+namespace pipes {
+void Bind(ID3D12Device* dev, ID3D12RootSignature* root);  // breakdown-recomp patch: pipeline recipes
+bool ProgramSeen(uint64_t hash);
+}
 
 bool D3D12Backend::Init(uint32_t width, uint32_t height) {
     g_reversed_depth = true;
@@ -989,6 +1125,7 @@ bool D3D12Backend::Init(uint32_t width, uint32_t height) {
     CreateHeaps();
     CreateBackBufferViews();
     if (!CreateRootSignature()) return false;
+    pipes::Bind(dev_.Get(), root_.Get());  // breakdown-recomp patch: pipeline recipes
     CreateFrames();
     CreateGammaLut();
     ImGui_ImplDX12_Init(dev_.Get(), kFrames, DXGI_FORMAT_B8G8R8A8_UNORM, ui_heap_.Get(),
@@ -1004,6 +1141,15 @@ bool D3D12Backend::CreateDevice() {
         ComPtr<ID3D12Debug> dbg;
         if (SUCCEEDED(D3D12GetDebugInterface(IID_PPV_ARGS(&dbg)))) dbg->EnableDebugLayer();
     }
+#ifndef _WIN32
+    // breakdown-recomp patch (native Linux build): vkd3d-proton picks the Vulkan device (VKD3D_FILTER_DEVICE_NAME to
+    // choose another); no DXGI adapter to name
+    if (FAILED(D3D12CreateDevice(nullptr, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&dev_)))) {
+        LOGE("d3d12: no device (vkd3d-proton found no usable Vulkan device)");
+        return false;
+    }
+    LOGR("D3D12 device: vkd3d-proton (native)");
+#else
     if (FAILED(CreateDXGIFactory2(0, IID_PPV_ARGS(&factory_)))) return false;
     // dedicated GPU first on hybrid laptops
     ComPtr<IDXGIFactory6> f6;
@@ -1022,6 +1168,7 @@ bool D3D12Backend::CreateDevice() {
     DXGI_ADAPTER_DESC1 ad{};
     if (adapter) adapter->GetDesc1(&ad);
     LOGR("D3D12 adapter: %ls", adapter ? ad.Description : L"default");
+    if (adapter) adapter.As(&mem_adapter_);  // breakdown-recomp patch (perf pass): video memory in the perf log
     // breakdown-recomp patch: the ids, memory, driver version and feature level, for problem reports
     if (adapter) {
         LARGE_INTEGER umd{};
@@ -1033,6 +1180,7 @@ bool D3D12Backend::CreateDevice() {
              ad.VendorId, ad.DeviceId, ad.Revision, ad.DedicatedVideoMemory / 1048576.0, ad.SharedSystemMemory / 1048576.0,
              driver);
     }
+#endif
     {
         const D3D_FEATURE_LEVEL levels[] = {D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_12_0,
                                             D3D_FEATURE_LEVEL_12_1, D3D_FEATURE_LEVEL_12_2};
@@ -1046,14 +1194,26 @@ bool D3D12Backend::CreateDevice() {
     D3D12_COMMAND_QUEUE_DESC qd{};
     qd.Type = D3D12_COMMAND_LIST_TYPE_DIRECT;
     dev_->CreateCommandQueue(&qd, IID_PPV_ARGS(&queue_));
+#ifdef _WIN32
     ComPtr<IDXGIFactory5> f5;
     BOOL tear = FALSE;
     if (SUCCEEDED(factory_.As(&f5))) f5->CheckFeatureSupport(DXGI_FEATURE_PRESENT_ALLOW_TEARING, &tear, sizeof(tear));
     tearing_ = tear;
+#endif
     return true;
 }
 
 bool D3D12Backend::CreateSwapChain(HWND hwnd) {
+#ifndef _WIN32
+    (void)hwnd;
+    WindowPixels(bb_w_, bb_h_);
+    swap_ = std::make_unique<LinuxSwapChain>();
+    if (!swap_->Create(queue_.Get(), static_cast<SDL_Window*>(app::Window()), bb_w_, bb_h_, kFrames)) {
+        LOGE("d3d12: no swap chain");
+        return false;
+    }
+    return true;
+#else
     RECT rc;
     GetClientRect(hwnd, &rc);
     bb_w_ = std::max<LONG>(rc.right - rc.left, 1);
@@ -1075,6 +1235,7 @@ bool D3D12Backend::CreateSwapChain(HWND hwnd) {
     factory_->MakeWindowAssociation(hwnd, DXGI_MWA_NO_ALT_ENTER);
     sc1.As(&swap_);
     return true;
+#endif
 }
 
 uint32_t D3D12Backend::CreateHeap(D3D12_DESCRIPTOR_HEAP_TYPE t, uint32_t n, bool visible,
@@ -1142,7 +1303,9 @@ void D3D12Backend::CreateFrames() {
         f.upload->Map(0, nullptr, reinterpret_cast<void**>(&f.map));
     }
     dev_->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&fence_));
+#ifdef _WIN32
     event_ = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+#endif
     dev_->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, frames_[0].alloc.Get(), nullptr, IID_PPV_ARGS(&cl_));
 }
 
@@ -1170,11 +1333,97 @@ void D3D12Backend::Begin() {
     cl_->SetGraphicsRootSignature(root_.Get());
     bound_rt_ = bound_ds_ = nullptr;
     binds_ = {};
+    TimeStamp(true);  // breakdown-recomp patch (perf pass)
+}
+
+// breakdown-recomp patch (perf pass): with XBE_PERF, a time stamp at a command list's start or end into the frame
+// slot's range; the pairs are summed once the slot's fence has passed (ReadTimeStamps)
+void D3D12Backend::TimeStamp(bool start) {
+    if (!diag::Perf() || ts_failed_) return;
+    if (!ts_heap_) {
+        D3D12_QUERY_HEAP_DESC qd{D3D12_QUERY_HEAP_TYPE_TIMESTAMP, kTimeStamps * kFrames, 0};
+        D3D12_HEAP_PROPERTIES hp{D3D12_HEAP_TYPE_READBACK};
+        D3D12_RESOURCE_DESC bd = BufferDesc(uint64_t(kTimeStamps) * kFrames * sizeof(uint64_t));
+        void* p = nullptr;
+        UINT64 freq = 0;
+        if (FAILED(dev_->CreateQueryHeap(&qd, IID_PPV_ARGS(&ts_heap_))) ||
+            FAILED(dev_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &bd, D3D12_RESOURCE_STATE_COPY_DEST, nullptr,
+                                                 IID_PPV_ARGS(&ts_rb_))) ||
+            FAILED(ts_rb_->Map(0, nullptr, &p)) || FAILED(queue_->GetTimestampFrequency(&freq)) || !freq) {
+            ts_failed_ = true;
+            LOGR("perf: no GPU time stamps");
+            return;
+        }
+        ts_ = static_cast<const uint64_t*>(p);
+        ts_ms_ = 1000.0 / double(freq);
+    }
+    Frame& f = CurrentFrame();
+    if (start) {
+        ts_open_ = f.ts_used + 2 <= kTimeStamps;
+        if (!ts_open_) return;
+    } else if (!ts_open_) {
+        return;
+    }
+    uint32_t q = uint32_t(&f - frames_) * kTimeStamps + f.ts_used++;
+    cl_->EndQuery(ts_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, q);
+    if (!start) {
+        cl_->ResolveQueryData(ts_heap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, q - 1, 2, ts_rb_.Get(), uint64_t(q - 1) * 8);
+        ts_open_ = false;
+    }
+}
+
+// breakdown-recomp patch (perf pass): memory in the perf log every 10 s (600 presents)
+void D3D12Backend::LogMemory() {
+    if (presents_ % 600 != 0) return;
+    double ws = 0, priv = 0;
+#ifdef _WIN32
+    PROCESS_MEMORY_COUNTERS_EX pm{};
+    pm.cb = sizeof(pm);
+    if (K32GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&pm), sizeof(pm))) {
+        ws = pm.WorkingSetSize / 1048576.0;
+        priv = pm.PrivateUsage / 1048576.0;
+    }
+    DXGI_QUERY_VIDEO_MEMORY_INFO local{}, shared{};
+    if (mem_adapter_) {
+        mem_adapter_->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &local);
+        mem_adapter_->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL, &shared);
+    }
+    LOGR("perf: memory: working set %.0f MB, private %.0f MB | video memory %.0f MB (budget %.0f), shared %.0f MB | "
+         "%zu textures, %zu targets, %zu pipelines, %zu shaders",
+         ws, priv, local.CurrentUsage / 1048576.0, local.Budget / 1048576.0, shared.CurrentUsage / 1048576.0,
+         textures_.size(), targets_.size(), psos_.size(), shader_src_.size());
+#else
+    if (FILE* f = std::fopen("/proc/self/statm", "r")) {
+        unsigned long size = 0, resident = 0;
+        if (std::fscanf(f, "%lu %lu", &size, &resident) == 2) ws = resident * 4096.0 / 1048576.0;
+        std::fclose(f);
+    }
+    (void)priv;
+    LOGR("perf: memory: resident %.0f MB | %zu textures, %zu targets, %zu pipelines, %zu shaders", ws,
+         textures_.size(), targets_.size(), psos_.size(), shader_src_.size());
+#endif
+}
+
+// the GPU time of a frame slot whose fence has passed: the sum of its command lists' spans
+void D3D12Backend::ReadTimeStamps(Frame& f) {
+    if (!ts_ || f.ts_used < 2) {
+        f.ts_used = 0;
+        return;
+    }
+    const uint64_t* t = ts_ + uint32_t(&f - frames_) * kTimeStamps;
+    double ms = 0;
+    for (uint32_t i = 0; i + 1 < f.ts_used; i += 2)
+        if (t[i + 1] > t[i]) ms += double(t[i + 1] - t[i]) * ts_ms_;
+    f.ts_used = 0;
+    g_perf.gpu += ms;
+    g_perf.gpu_frames++;
+    g_perf.gpu_max = std::max(g_perf.gpu_max, ms);
 }
 
 void D3D12Backend::Submit(bool wait) {
     last_vsc_gpu_ = 0;
     last_dc_gpu_ = 0;
+    TimeStamp(false);  // breakdown-recomp patch (perf pass)
     cl_->Close();
     ID3D12CommandList* lists[] = {cl_.Get()};
     queue_->ExecuteCommandLists(1, lists);
@@ -1196,8 +1445,13 @@ void D3D12Backend::Submit(bool wait) {
 void D3D12Backend::Flush() { Submit(true); }
 
 void D3D12Backend::WaitFence(uint64_t value) {
+#ifdef _WIN32
     fence_->SetEventOnCompletion(value, event_);
     WaitForSingleObject(event_, INFINITE);
+#else
+    // breakdown-recomp patch (native Linux build): no event: a null one makes the call wait
+    if (value > fence_->GetCompletedValue()) fence_->SetEventOnCompletion(value, nullptr);
+#endif
 }
 
 void D3D12Backend::SetFullViewport(uint32_t w, uint32_t h) {
@@ -1666,21 +1920,217 @@ const std::filesystem::path& ShaderCacheDir() {
     }();
     return dir;
 }
-}  // namespace
 
-ID3DBlob* D3D12Backend::Compile(const std::string& src, const char* entry, const char* profile, uint64_t& hash) {
-    // one source can hold several entry points
+std::filesystem::path ShaderCacheFile(uint64_t hash) {
+    if (ShaderCacheDir().empty()) return {};
+    char name[40];
+    std::snprintf(name, sizeof(name), "%016llx.dxbc", static_cast<unsigned long long>(hash));
+    return ShaderCacheDir() / name;
+}
+
+// one source can hold several entry points
+uint64_t SourceHash(const std::string& src, const char* entry, const char* profile) {
     uint64_t profile_seed = Hash(profile, std::strlen(profile));
     uint64_t entry_seed = Hash(entry, std::strlen(entry), profile_seed);
-    hash = Hash(src.data(), src.size(), entry_seed);
+    return Hash(src.data(), src.size(), entry_seed);
+}
+
+// written aside and renamed: a second instance, another thread or a crash never leaves half a file under the real name
+void WriteShaderCache(const std::filesystem::path& cached, ID3DBlob* code) {
+    std::filesystem::path tmp = cached;
+    tmp += L".tmp" + std::to_wstring(GetCurrentProcessId()) + L"_" + std::to_wstring(GetCurrentThreadId());
+    if (FILE* f = _wfopen(tmp.c_str(), L"wb")) {
+        bool ok = std::fwrite(code->GetBufferPointer(), 1, code->GetBufferSize(), f) == code->GetBufferSize();
+        ok = std::fclose(f) == 0 && ok;
+        std::error_code ec;
+        if (ok) std::filesystem::rename(tmp, cached, ec);
+        if (!ok || ec) std::filesystem::remove(tmp, ec);
+    }
+}
+
+// breakdown-recomp patch: shaders compiled ahead, on worker threads, into the disk cache. A vertex program's shader is
+// large (a skinned mesh's is 15 to 20 KB of HLSL) and took 0.3 to 0.5 s to compile under Proton on a Steam Deck, which
+// froze a first visit to an area for seconds as its draws met them one by one. The title hands its programs to
+// CreateVertexShader while it loads, so the shader its draws will most likely need is built from there
+// (PrecompileVertexProgram). A draw whose shader is still queued takes it back and compiles it itself; one whose shader
+// is being compiled waits for it, then reads it from the disk cache like any other.
+namespace ahead {
+struct Job {
+    std::string src;
+    const char* entry = nullptr;
+    const char* profile = nullptr;
+};
+std::mutex g_m;
+std::condition_variable g_work, g_done;
+std::deque<uint64_t> g_queue;              // in order; hashes no longer in g_jobs were taken back
+std::unordered_map<uint64_t, Job> g_jobs;  // queued
+std::unordered_set<uint64_t> g_running;    // being compiled
+std::unordered_set<uint64_t> g_seen;       // handed in this run, so the same source is never queued twice
+uint32_t g_threads = 0;
+// the batch since the queue was last empty, logged when it empties
+uint32_t g_built = 0, g_failed = 0, g_taken = 0, g_waited = 0;
+double g_build_ms = 0, g_wait_ms = 0;
+PerfClock::time_point g_batch_start;
+
+void LogBatchLocked() {
+    if (!g_queue.empty() || !g_running.empty() || g_built + g_failed + g_taken == 0) return;
+    LOGR("d3d12: shaders compiled ahead: %u in %.0f ms on %u threads (%.0f ms of compiling, %u failed), %u taken back "
+         "by draws, %u draws waited %.0f ms",
+         g_built, PerfMs(g_batch_start), g_threads, g_build_ms, g_failed, g_taken, g_waited, g_wait_ms);
+    g_built = g_failed = g_taken = g_waited = 0;
+    g_build_ms = g_wait_ms = 0;
+}
+
+void Worker() {
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    for (;;) {
+        uint64_t hash;
+        Job job;
+        {
+            std::unique_lock lock(g_m);
+            g_work.wait(lock, [] { return !g_queue.empty(); });
+            hash = g_queue.front();
+            g_queue.pop_front();
+            auto it = g_jobs.find(hash);
+            if (it == g_jobs.end()) {  // taken back by a draw
+                LogBatchLocked();
+                continue;
+            }
+            job = std::move(it->second);
+            g_jobs.erase(it);
+            g_running.insert(hash);
+        }
+        auto t0 = PerfClock::now();
+        ComPtr<ID3DBlob> code, err;
+        HRESULT hr = D3DCompile(job.src.data(), job.src.size(), nullptr, nullptr, nullptr, job.entry, job.profile,
+                                D3DCOMPILE_OPTIMIZATION_LEVEL1, 0, &code, &err);
+        if (SUCCEEDED(hr)) WriteShaderCache(ShaderCacheFile(hash), code.Get());
+        double ms = PerfMs(t0);
+        {
+            std::lock_guard lock(g_m);
+            g_running.erase(hash);
+            (SUCCEEDED(hr) ? g_built : g_failed)++;
+            g_build_ms += ms;
+            LogBatchLocked();
+        }
+        g_done.notify_all();
+    }
+}
+
+// hands a source to the workers unless this run has seen it or the disk cache has it
+void Enqueue(std::string src, const char* entry, const char* profile) {
+    if (ShaderCacheDir().empty()) return;
+    uint64_t hash = SourceHash(src, entry, profile);
+    {
+        std::lock_guard lock(g_m);
+        if (!g_seen.insert(hash).second) return;
+    }
+    std::error_code ec;
+    if (std::filesystem::exists(ShaderCacheFile(hash), ec)) return;
+    {
+        std::lock_guard lock(g_m);
+        if (!g_threads) {
+            unsigned hc = std::thread::hardware_concurrency();
+            g_threads = hc >= 16 ? 4 : hc >= 8 ? 3 : hc >= 4 ? 2 : 1;  // the Steam Deck (8): 3
+            for (uint32_t i = 0; i < g_threads; i++) std::thread(Worker).detach();
+        }
+        if (g_queue.empty() && g_running.empty()) g_batch_start = PerfClock::now();
+        g_jobs.emplace(hash, Job{std::move(src), entry, profile});
+        g_queue.push_back(hash);
+    }
+    g_work.notify_one();
+}
+
+// a draw needs this shader now: take it back from the queue (the caller compiles it), or wait until a worker has
+// written it to the disk cache
+void Claim(uint64_t hash) {
+    std::unique_lock lock(g_m);
+    if (g_jobs.erase(hash)) {
+        g_taken++;
+        return;
+    }
+    if (!g_running.count(hash)) return;
+    auto t0 = PerfClock::now();
+    g_done.wait(lock, [&] { return !g_running.count(hash); });
+    g_waited++;
+    g_wait_ms += PerfMs(t0);
+}
+
+// a pipeline worker needs this shader: wait while it is queued or being compiled (false: stopped waiting at exit)
+void WaitFor(uint64_t hash, const std::atomic<bool>& stop) {
+    std::unique_lock lock(g_m);
+    while ((g_jobs.count(hash) || g_running.count(hash)) && !stop)
+        g_done.wait_for(lock, std::chrono::milliseconds(100));
+}
+
+// a shader's compiled code from the disk cache, null when it is not there
+ComPtr<ID3DBlob> ReadCached(uint64_t hash) {
+    std::filesystem::path cached = ShaderCacheFile(hash);
+    ComPtr<ID3DBlob> code;
+    if (cached.empty()) return code;
+    if (FILE* f = _wfopen(cached.c_str(), L"rb")) {
+        std::fseek(f, 0, SEEK_END);
+        long size = std::ftell(f);
+        std::fseek(f, 0, SEEK_SET);
+        if (size <= 0 || FAILED(D3DCreateBlob(SIZE_T(size), &code)) ||
+            std::fread(code->GetBufferPointer(), 1, size_t(size), f) != size_t(size))
+            code.Reset();
+        std::fclose(f);
+    }
+    return code;
+}
+}  // namespace ahead
+}  // namespace
+
+// breakdown-recomp patch: the programs this run has seen, by EnsureProgramHash's hash, so a recipe can make its vertex
+// shader again from the program hash it recorded (the program itself, the title's code, is never written anywhere)
+std::mutex g_programs_m;
+std::unordered_map<uint64_t, std::shared_ptr<const std::vector<uint32_t>>> g_programs;
+
+std::shared_ptr<const std::vector<uint32_t>> FindProgram(uint64_t hash) {
+    std::lock_guard lock(g_programs_m);
+    auto it = g_programs.find(hash);
+    return it == g_programs.end() ? nullptr : it->second;
+}
+
+void PrecompileVertexProgramNow(const VertexShader& vs) {
+    if (vs.program.empty()) return;
+    uint64_t hash = Hash(vs.program.data(), vs.program.size() * 4) | 1;  // as EnsureProgramHash
+    {
+        std::lock_guard lock(g_programs_m);
+        auto& p = g_programs[hash];
+        if (!p) p = std::make_shared<const std::vector<uint32_t>>(vs.program);
+    }
+    // with recipes, the shaders they recorded for this program are built instead (none: the program is likely unused)
+    if (pipes::ProgramSeen(hash)) return;
+    uint16_t regs;
+    uint64_t decode;
+    if (!PredictInputs(vs, regs, decode)) return;
+    // as EnsureVertexShader builds a program's shader for a draw that is neither a screen quad nor point sprites
+    ahead::Enqueue(ReversedDepthHlsl(VertexProgramHlsl(vs.program, regs, decode)), "main", "vs_5_0");
+}
+
+ID3DBlob* D3D12Backend::Compile(const std::string& src, const char* entry, const char* profile, uint64_t& hash) {
+    hash = SourceHash(src, entry, profile);
     auto it = blobs_.find(hash);
     if (it != blobs_.end()) return it->second.Get();
+    ahead::Claim(hash);
+    // breakdown-recomp patch: XBE_SHADER_SOURCES=<folder> writes each new source there as <hash>.hlsl, its entry
+    // point and profile on the first line, to check them all with another compiler (Wine's, which Proton uses)
+    static const char* sources = std::getenv("XBE_SHADER_SOURCES");
+    if (sources && *sources) {
+        char name[48];
+        std::snprintf(name, sizeof(name), "%016llx.hlsl", static_cast<unsigned long long>(hash));
+        std::filesystem::path p = std::filesystem::path(sources) / name;
+        std::error_code ec;
+        if (!std::filesystem::exists(p, ec)) {
+            std::filesystem::create_directories(sources, ec);
+            std::ofstream(p, std::ios::binary) << "// " << entry << " " << profile << "\n" << src;
+        }
+    }
     ComPtr<ID3DBlob> code;
-    std::filesystem::path cached;
-    if (!ShaderCacheDir().empty()) {
-        char name[40];
-        std::snprintf(name, sizeof(name), "%016llx.dxbc", static_cast<unsigned long long>(hash));
-        cached = ShaderCacheDir() / name;
+    std::filesystem::path cached = ShaderCacheFile(hash);
+    if (!cached.empty()) {
         if (FILE* f = _wfopen(cached.c_str(), L"rb")) {
             std::fseek(f, 0, SEEK_END);
             long size = std::ftell(f);
@@ -1707,18 +2157,10 @@ ID3DBlob* D3D12Backend::Compile(const std::string& src, const char* entry, const
         blobs_[hash] = nullptr;
         return nullptr;
     }
-    if (!cached.empty()) {
-        // written aside and renamed: a second instance or a crash never leaves half a file under the real name
-        std::filesystem::path tmp = cached;
-        tmp += L".tmp" + std::to_wstring(GetCurrentProcessId());
-        if (FILE* f = _wfopen(tmp.c_str(), L"wb")) {
-            bool ok = std::fwrite(code->GetBufferPointer(), 1, code->GetBufferSize(), f) == code->GetBufferSize();
-            ok = std::fclose(f) == 0 && ok;
-            std::error_code ec;
-            if (ok) std::filesystem::rename(tmp, cached, ec);
-            if (!ok || ec) std::filesystem::remove(tmp, ec);
-        }
-    }
+    if (!cached.empty()) WriteShaderCache(cached, code.Get());
+    if (diag::Perf())  // breakdown-recomp patch: which shaders a draw still had to wait for
+        LOGR("perf: compiled %s %016llx at the draw, %zu bytes of HLSL, %.1f ms", profile,
+             static_cast<unsigned long long>(hash), src.size(), PerfMs(perf_compile.t));
     blobs_[hash] = code;
     return code.Get();
 }
@@ -1873,9 +2315,18 @@ void FillDepthStencilDesc(const PsoKey& k, D3D12_DEPTH_STENCIL_DESC& ds) {
 }
 
 // everything of the pipeline but its input layout
+void FillPipelineDescWith(ID3D12RootSignature* root, const PsoKey& k, ID3DBlob* vs, ID3DBlob* ps,
+                          D3D12_GRAPHICS_PIPELINE_STATE_DESC& d);
+
 void D3D12Backend::FillPipelineDesc(const PsoKey& k, ID3DBlob* vs, ID3DBlob* ps,
                                     D3D12_GRAPHICS_PIPELINE_STATE_DESC& d) const {
-    d.pRootSignature = root_.Get();
+    FillPipelineDescWith(root_.Get(), k, vs, ps, d);
+}
+
+// breakdown-recomp patch: FillPipelineDesc for a root signature given, so pipeline workers can use it
+void FillPipelineDescWith(ID3D12RootSignature* root, const PsoKey& k, ID3DBlob* vs, ID3DBlob* ps,
+                          D3D12_GRAPHICS_PIPELINE_STATE_DESC& d) {
+    d.pRootSignature = root;
     d.VS = {vs->GetBufferPointer(), vs->GetBufferSize()};
     d.PS = {ps->GetBufferPointer(), ps->GetBufferSize()};
     auto& b = d.BlendState.RenderTarget[0];
@@ -1948,10 +2399,378 @@ float D3D12Backend::RenderTargetShift(const State& s, const DrawShaders& sh) con
     return offset ? -0.5f * TargetScale() : 0.0f;
 }
 
+// breakdown-recomp patch: pipeline recipes. A pipeline made the first time cost 20 to 30 ms under Proton on a Steam
+// Deck (vkd3d-proton builds a Vulkan pipeline), and an area wants dozens as it appears. A PsoKey is a recipe that is the
+// same in every run: shader hashes (of their HLSL), the vertex layout and render state, no pointers. With the pixel
+// shader's PixelKey beside it (combiner and stage settings, from which its HLSL is made again) a recipe is recorded per
+// stage (the area the title loads, gpu::SetPipelineStage) to runtime\shaders\pipelines.bin, and the release brings
+// the ones recorded playing every area (runtime\pipelines.txt, tools\export_pipelines.py). When an area starts
+// loading, its recipes go to worker threads: the pixel shader is compiled ahead, the vertex shader comes from the disk
+// cache (a program's, compiled ahead from CreateVertexShader), and the pipeline is built, while the title loads. A draw
+// whose pipeline is still queued takes it back and builds it itself; one being built is waited for.
+std::string SpriteSizeHlsl(std::string s);  // below
+
+namespace pipes {
+constexpr uint32_t kRecipeVersion = 1;  // bump when what a recipe builds changes: old files are then dropped
+constexpr size_t kStageChars = 32;
+// what EnsureVertexShader made the vertex shader from: a program (by hash) or the fixed function pipeline
+struct VertexGen {
+    uint64_t prog = 0;  // EnsureProgramHash, 0: fixed function
+    uint64_t decode = 0;
+    uint32_t prog_source = 0, prog_dwords = 0;  // VertexShader::source and the program's size
+    uint32_t regs = 0;
+    uint32_t quad = 0, sprite = 0, pretransformed = 0;
+    FixedKey fk;
+};
+struct Record {
+    char stage[kStageChars];
+    PsoKey k;
+    PixelKey pk;
+    VertexGen vg;
+};
+constexpr char kMagic[8] = {'B', 'D', 'P', 'I', 'P', 'E', 'S', 0};
+
+std::mutex g_m;
+std::condition_variable g_work, g_done;
+std::atomic<bool> g_stop{false};
+ComPtr<ID3D12Device> g_dev;
+ComPtr<ID3D12RootSignature> g_root;
+bool g_loaded = false;
+std::vector<Record> g_recipes;
+std::unordered_set<uint64_t> g_known;                               // stage hash ^ pipeline hash
+std::unordered_map<std::string, std::vector<uint32_t>> g_by_stage;  // stage -> indexes in g_recipes
+std::unordered_map<uint64_t, std::vector<uint32_t>> g_by_program;    // vertex program hash -> indexes in g_recipes
+std::string g_stage = "front";                                       // the front end until an area loads
+uint64_t g_stage_hash = 0;
+FILE* g_record = nullptr;
+std::deque<uint32_t> g_queue;                                         // recipe indexes
+std::unordered_map<uint64_t, uint32_t> g_queued;                      // pipeline hash -> recipe index
+std::unordered_set<uint64_t> g_running, g_handed;                     // being built, handed this run
+std::unordered_map<uint64_t, ComPtr<ID3D12PipelineState>> g_ready;   // built, not yet taken by a draw
+uint32_t g_threads = 0, g_busy = 0;
+uint32_t g_built = 0, g_failed = 0, g_no_shader = 0, g_taken = 0, g_waited = 0, g_shipped = 0, g_user = 0;
+double g_build_ms = 0, g_wait_ms = 0;
+PerfClock::time_point g_batch_start;
+
+uint64_t StageHash(const std::string& s) { return Hash(s.data(), s.size()); }
+std::filesystem::path UserFile() { return ShaderCacheDir().empty() ? std::filesystem::path() : ShaderCacheDir() / "pipelines.bin"; }
+
+// a record this run has not seen in its stage: kept, and true
+bool AddLocked(const Record& r) {
+    uint64_t h = Hash(&r.k, sizeof(r.k));
+    if (!g_known.insert(StageHash(r.stage) ^ h).second) return false;
+    g_by_stage[r.stage].push_back(uint32_t(g_recipes.size()));
+    if (r.vg.prog) g_by_program[r.vg.prog].push_back(uint32_t(g_recipes.size()));
+    g_recipes.push_back(r);
+    return true;
+}
+
+// the release's list: a header line "BDPIPES <version> <record bytes>", then a record in hex per line
+void LoadText(const std::filesystem::path& path) {
+    std::ifstream in(path);
+    std::string line;
+    char header[64];
+    std::snprintf(header, sizeof(header), "BDPIPES %u %zu", kRecipeVersion, sizeof(Record));
+    bool ok = false;
+    while (std::getline(in, line)) {
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) line.pop_back();
+        if (line.empty() || line[0] == '#') continue;
+        if (!ok) {
+            if (line != header) {
+                LOGR("d3d12: %s is from another version (%s), not used", path.string().c_str(), line.c_str());
+                return;
+            }
+            ok = true;
+            continue;
+        }
+        if (line.size() != sizeof(Record) * 2) continue;
+        Record r;
+        auto* b = reinterpret_cast<uint8_t*>(&r);
+        for (size_t i = 0; i < sizeof(Record); i++) b[i] = uint8_t(std::stoul(line.substr(i * 2, 2), nullptr, 16));
+        r.stage[kStageChars - 1] = 0;
+        g_shipped += AddLocked(r);
+    }
+}
+
+// this PC's recordings: kMagic, version, record bytes, then the records; false when missing or another version
+bool LoadUser() {
+    std::filesystem::path path = UserFile();
+    if (path.empty()) return false;
+    FILE* f = _wfopen(path.c_str(), L"rb");
+    if (!f) return false;
+    char magic[8];
+    uint32_t v[2] = {};
+    bool ok = std::fread(magic, 1, 8, f) == 8 && std::memcmp(magic, kMagic, 8) == 0 && std::fread(v, 4, 2, f) == 2 &&
+              v[0] == kRecipeVersion && v[1] == sizeof(Record);
+    Record r;
+    while (ok && std::fread(&r, sizeof(r), 1, f) == 1) {
+        r.stage[kStageChars - 1] = 0;
+        g_user += AddLocked(r);
+    }
+    std::fclose(f);
+    return ok;
+}
+
+void LoadLocked() {
+    if (g_loaded) return;
+    g_loaded = true;
+    g_stage_hash = StageHash(g_stage);
+    LoadText(app::Paths().runtime / "pipelines.txt");
+    bool user_ok = LoadUser();
+    if (!UserFile().empty()) {
+        g_record = _wfopen(UserFile().c_str(), user_ok ? L"ab" : L"wb");
+        if (g_record && !user_ok) {
+            uint32_t v[2] = {kRecipeVersion, uint32_t(sizeof(Record))};
+            std::fwrite(kMagic, 1, 8, g_record);
+            std::fwrite(v, 4, 2, g_record);
+        }
+    }
+    LOGR("d3d12: pipeline recipes: %u from the release, %u recorded on this PC, %zu stages", g_shipped, g_user,
+         g_by_stage.size());
+}
+
+void LogBatchLocked() {
+    if (!g_queue.empty() || !g_running.empty() || g_built + g_failed + g_no_shader + g_taken == 0) return;
+    LOGR("d3d12: pipelines built ahead for %s: %u in %.0f ms on %u threads (%.0f ms of building, %u failed, %u without "
+         "their vertex shader), %u taken back by draws, %u draws waited %.0f ms",
+         g_stage.c_str(), g_built, PerfMs(g_batch_start), g_threads, g_build_ms, g_failed, g_no_shader, g_taken,
+         g_waited, g_wait_ms);
+    g_built = g_failed = g_no_shader = g_taken = g_waited = 0;
+    g_build_ms = g_wait_ms = 0;
+}
+
+ComPtr<ID3D12PipelineState> Build(const Record& r) {
+    ComPtr<ID3D12PipelineState> pso;
+    ahead::WaitFor(r.k.vs, g_stop);
+    ahead::WaitFor(r.k.ps, g_stop);
+    ComPtr<ID3DBlob> vs = ahead::ReadCached(r.k.vs), ps = ahead::ReadCached(r.k.ps);
+    if (!ps && vs && !g_stop) {  // not handed to the shader workers (the stage began before the device was up)
+        std::string src = PixelHlsl(r.pk);
+        if (SourceHash(src, "main", "ps_5_0") == r.k.ps) {
+            ComPtr<ID3DBlob> err;
+            if (SUCCEEDED(D3DCompile(src.data(), src.size(), nullptr, nullptr, nullptr, "main", "ps_5_0",
+                                     D3DCOMPILE_OPTIMIZATION_LEVEL1, 0, &ps, &err)))
+                WriteShaderCache(ShaderCacheFile(r.k.ps), ps.Get());
+            else
+                ps.Reset();
+        }
+    }
+    if (!vs || !ps || g_stop) return pso;
+    D3D12_INPUT_ELEMENT_DESC el[16];
+    uint32_t n = FillInputLayout(r.k, el);
+    D3D12_GRAPHICS_PIPELINE_STATE_DESC d{};
+    d.InputLayout = {el, n};
+    FillPipelineDescWith(g_root.Get(), r.k, vs.Get(), ps.Get(), d);
+    if (FAILED(g_dev->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&pso)))) pso.Reset();
+    return pso;
+}
+
+void Worker() {
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    for (;;) {
+        uint64_t h;
+        Record r;  // a copy: the vector may grow while this one builds
+        {
+            std::unique_lock lock(g_m);
+            g_work.wait(lock, [] { return g_stop || !g_queue.empty(); });
+            if (g_stop) return;
+            uint32_t index = g_queue.front();
+            g_queue.pop_front();
+            h = Hash(&g_recipes[index].k, sizeof(PsoKey));
+            auto it = g_queued.find(h);
+            if (it == g_queued.end() || it->second != index) {  // taken back by a draw
+                LogBatchLocked();
+                continue;
+            }
+            g_queued.erase(it);
+            g_running.insert(h);
+            g_busy++;
+            r = g_recipes[index];
+        }
+        auto t0 = PerfClock::now();
+        ComPtr<ID3D12PipelineState> pso = Build(r);
+        bool have_vs = pso || ahead::ReadCached(r.k.vs);
+        {
+            std::lock_guard lock(g_m);
+            g_running.erase(h);
+            g_busy--;
+            if (pso) {
+                g_ready[h] = pso;
+                g_built++;
+            } else {
+                (have_vs ? g_failed : g_no_shader)++;
+            }
+            g_build_ms += PerfMs(t0);
+            LogBatchLocked();
+        }
+        g_done.notify_all();
+    }
+}
+
+void StopWorkers() {
+    {
+        std::lock_guard lock(g_m);
+        g_stop = true;
+        g_queue.clear();
+        g_queued.clear();
+    }
+    g_work.notify_all();
+    std::unique_lock lock(g_m);
+    g_done.wait_for(lock, std::chrono::seconds(3), [] { return g_busy == 0; });
+}
+
+// the stage's recipes to the workers, with their pixel shaders to the shader workers first
+void HandStageLocked(const std::string& stage) {
+    auto it = g_by_stage.find(stage);
+    if (it == g_by_stage.end() || !g_dev) return;
+    uint32_t handed = 0;
+    for (uint32_t index : it->second) {
+        const Record& r = g_recipes[index];
+        if (r.k.topo == uint32_t(Topology::Points)) continue;  // their geometry shader is made at the draw
+        uint64_t h = Hash(&r.k, sizeof(PsoKey));
+        if (!g_handed.insert(h).second) continue;
+        if (!g_threads) {
+            unsigned hc = std::thread::hardware_concurrency();
+            g_threads = hc >= 16 ? 4 : hc >= 8 ? 3 : hc >= 4 ? 2 : 1;  // the Steam Deck (8): 3
+            for (uint32_t i = 0; i < g_threads; i++) std::thread(Worker).detach();
+            std::atexit(StopWorkers);
+        }
+        if (g_queue.empty() && g_running.empty()) g_batch_start = PerfClock::now();
+        g_queued[h] = index;
+        g_queue.push_back(index);
+        handed++;
+    }
+    if (handed) g_work.notify_all();
+}
+
+// the vertex shader's HLSL as EnsureVertexShader makes it; empty when the program has not been seen this run
+std::string VertexSource(const VertexGen& g) {
+    std::string src;
+    if (g.prog) {
+        auto program = FindProgram(g.prog);
+        // not seen yet this run: read again where the title keeps it, if the same program is there
+        if (!program && g.prog_source && g.prog_dwords && g.prog_dwords < 0x10000 && mem::IsCommitted(g.prog_source) &&
+            mem::IsCommitted(g.prog_source + g.prog_dwords * 4 - 1)) {
+            std::vector<uint32_t> words(g.prog_dwords);
+            std::memcpy(words.data(), kernel::HostPtr(g.prog_source), words.size() * 4);
+            if ((Hash(words.data(), words.size() * 4) | 1) == g.prog) {
+                auto p = std::make_shared<const std::vector<uint32_t>>(std::move(words));
+                std::lock_guard lock(g_programs_m);
+                g_programs[g.prog] = p;
+                program = p;
+            }
+        }
+        if (!program) return src;
+        src = VertexProgramHlsl(*program, uint16_t(g.regs), g.decode);
+        if (g.sprite) src = SpriteSizeHlsl(std::move(src));
+    } else {
+        src = FixedVertexHlsl(uint16_t(g.regs), g.pretransformed != 0, g.decode, g.fk);
+    }
+    src = ReversedDepthHlsl(std::move(src));
+    return g.quad ? QuadHlsl(std::move(src)) : src;
+}
+
+// a program the title just made: the vertex shaders the recipes made from it go to the shader workers; false when there
+// are no recipes at all (then the shader its declaration predicts is built)
+bool ProgramSeen(uint64_t hash) {
+    std::vector<std::string> sources;
+    {
+        std::lock_guard lock(g_m);
+        LoadLocked();
+        if (g_recipes.empty()) return false;
+        auto it = g_by_program.find(hash);
+        if (it == g_by_program.end()) return true;
+        for (uint32_t index : it->second) {
+            const Record& r = g_recipes[index];
+            std::string src = VertexSource(r.vg);
+            if (!src.empty() && SourceHash(src, "main", "vs_5_0") == r.k.vs) sources.push_back(std::move(src));
+        }
+    }
+    for (std::string& src : sources) ahead::Enqueue(std::move(src), "main", "vs_5_0");
+    return true;
+}
+
+void Bind(ID3D12Device* dev, ID3D12RootSignature* root) {
+    std::lock_guard lock(g_m);
+    g_dev = dev;
+    g_root = root;
+    LoadLocked();
+    HandStageLocked(g_stage);
+}
+
+void SetStage(const std::string& name) {
+    std::vector<std::string> pixel_sources, vertex_sources;
+    {
+        std::lock_guard lock(g_m);
+        if (name == g_stage) return;
+        g_stage = name.substr(0, kStageChars - 1);
+        g_stage_hash = StageHash(g_stage);
+        if (!g_loaded) return;  // Bind hands the stage once the device is up
+        auto it = g_by_stage.find(g_stage);
+        if (it != g_by_stage.end())
+            for (uint32_t index : it->second) {
+                const Record& r = g_recipes[index];
+                if (g_handed.count(Hash(&r.k, sizeof(PsoKey)))) continue;
+                pixel_sources.push_back(PixelHlsl(r.pk));
+                std::string vs = VertexSource(r.vg);
+                if (!vs.empty() && SourceHash(vs, "main", "vs_5_0") == r.k.vs) vertex_sources.push_back(std::move(vs));
+            }
+    }
+    // the shaders first, so the pipelines find them compiled (or being compiled)
+    for (std::string& src : vertex_sources) ahead::Enqueue(std::move(src), "main", "vs_5_0");
+    for (std::string& src : pixel_sources) ahead::Enqueue(std::move(src), "main", "ps_5_0");
+    std::lock_guard lock(g_m);
+    HandStageLocked(g_stage);
+}
+
+// the draw's pipeline when a worker built it: taken out of the ready ones (waiting while it is being built); null when
+// the caller builds it (a queued one is taken back)
+ComPtr<ID3D12PipelineState> Take(uint64_t h) {
+    std::unique_lock lock(g_m);
+    if (g_queued.erase(h)) {
+        g_taken++;
+        return nullptr;
+    }
+    if (g_running.count(h)) {
+        auto t0 = PerfClock::now();
+        g_done.wait(lock, [&] { return !g_running.count(h); });
+        g_waited++;
+        g_wait_ms += PerfMs(t0);
+    }
+    auto it = g_ready.find(h);
+    if (it == g_ready.end()) return nullptr;
+    ComPtr<ID3D12PipelineState> pso = std::move(it->second);
+    g_ready.erase(it);
+    return pso;
+}
+
+// a pipeline a draw used in the current stage, first time in this stage: appended to this PC's recipes
+void Note(const PsoKey& k, uint64_t h, const PixelKey& pk, const VertexGen& vg) {
+    if (k.topo == uint32_t(Topology::Points)) return;
+    std::lock_guard lock(g_m);
+    if (!g_loaded || g_known.count(g_stage_hash ^ h)) return;
+    Record r{};
+    std::snprintf(r.stage, sizeof(r.stage), "%s", g_stage.c_str());
+    r.k = k;
+    r.pk = pk;
+    r.vg = vg;
+    AddLocked(r);
+    g_handed.insert(h);
+    if (g_record) {
+        std::fwrite(&r, sizeof(r), 1, g_record);
+        std::fflush(g_record);
+    }
+}
+}  // namespace pipes
+
 ID3D12PipelineState* D3D12Backend::EnsurePipeline(const PsoKey& k, ID3DBlob* vs, ID3DBlob* ps) {
     uint64_t h = Hash(&k, sizeof(k));
     auto it = psos_.find(h);
     if (it != psos_.end()) return it->second.Get();
+    if (ComPtr<ID3D12PipelineState> ready = pipes::Take(h)) {  // breakdown-recomp patch: built ahead
+        psos_[h] = ready;
+        return ready.Get();
+    }
     D3D12_INPUT_ELEMENT_DESC el[16];
     uint32_t n = FillInputLayout(k, el);
     D3D12_GRAPHICS_PIPELINE_STATE_DESC d{};
@@ -1960,7 +2779,10 @@ ID3D12PipelineState* D3D12Backend::EnsurePipeline(const PsoKey& k, ID3DBlob* vs,
     if (k.topo == uint32_t(Topology::Points)) ExpandPoints(d, k.sprite);
     ComPtr<ID3D12PipelineState> pso;
     g_perf.psos++;
-    if (FAILED(dev_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&pso)))) LOGE("d3d12: pipeline creation failed");
+    {
+        PerfScope perf_pso{g_perf.pso};
+        if (FAILED(dev_->CreateGraphicsPipelineState(&d, IID_PPV_ARGS(&pso)))) LOGE("d3d12: pipeline creation failed");
+    }
     psos_[h] = pso;
     return pso.Get();
 }
@@ -2487,6 +3309,7 @@ ID3D12Resource* D3D12Backend::CubeFromTargets(const TextureDesc& d, int stage, D
         c.state = D3D12_RESOURCE_STATE_COPY_DEST;
         if (FAILED(dev_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &td, c.state, nullptr, IID_PPV_ARGS(&c.res)))) {
             cubes_.erase(d.data);
+            cube_faces_.erase(d.data);  // breakdown-recomp patch (perf pass)
             return nullptr;
         }
         c.w = first->w;
@@ -2497,20 +3320,37 @@ ID3D12Resource* D3D12Backend::CubeFromTargets(const TextureDesc& d, int stage, D
         c.data = d.data;
         c.epoch = ~0ull;
     }
-    Transition(c.res.Get(), c.state, D3D12_RESOURCE_STATE_COPY_DEST);
+    // breakdown-recomp patch (perf pass): the faces are copied again only when one may have changed. A target is
+    // written only in a writable state (render target, copy destination), so a face still in the copy source state
+    // this copy left it in, and still the same resource, holds what the cube already has. The sewer's water samples its
+    // cube in hundreds of draws a frame, and six copies each cost the renderer about 5 ms a frame on Windows.
+    std::array<ID3D12Resource*, 6> srcs{};
+    bool fresh = c.state == D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
     for (uint32_t f = 0; f < 6; f++) {
-        if (!faces[f]) continue;
-        Transition(faces[f]->res.Get(), faces[f]->state, D3D12_RESOURCE_STATE_COPY_SOURCE);
-        D3D12_TEXTURE_COPY_LOCATION dst{}, src{};
-        dst.pResource = c.res.Get();
-        dst.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
-        dst.SubresourceIndex = f;
-        src.pResource = faces[f]->res.Get();
-        src.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
-        D3D12_BOX box{0, 0, 0, c.w, c.h, 1};
-        cl_->CopyTextureRegion(&dst, 0, 0, 0, &src, &box);
+        srcs[f] = faces[f] ? faces[f]->res.Get() : nullptr;
+        if (faces[f] && faces[f]->state != D3D12_RESOURCE_STATE_COPY_SOURCE) fresh = false;
     }
-    Transition(c.res.Get(), c.state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    auto known = cube_faces_.find(d.data);
+    if (fresh && known != cube_faces_.end() && known->second == srcs) {
+        g_perf.cube_skips++;
+    } else {
+        cube_faces_[d.data] = srcs;
+        g_perf.cube_copies++;
+        Transition(c.res.Get(), c.state, D3D12_RESOURCE_STATE_COPY_DEST);
+        for (uint32_t f = 0; f < 6; f++) {
+            if (!faces[f]) continue;
+            Transition(faces[f]->res.Get(), faces[f]->state, D3D12_RESOURCE_STATE_COPY_SOURCE);
+            D3D12_TEXTURE_COPY_LOCATION dst{}, src{};
+            dst.pResource = c.res.Get();
+            dst.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+            dst.SubresourceIndex = f;
+            src.pResource = faces[f]->res.Get();
+            src.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+            D3D12_BOX box{0, 0, 0, c.w, c.h, 1};
+            cl_->CopyTextureRegion(&dst, 0, 0, 0, &src, &box);
+        }
+        Transition(c.res.Get(), c.state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    }
     D3D12_SHADER_RESOURCE_VIEW_DESC& sv = stages.sv[stage];
     sv.Format = c.fmt;
     sv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBE;
@@ -3618,6 +4458,19 @@ void D3D12Backend::Draw(const State& s, uint32_t prim, uint32_t start, uint32_t 
     }
     ID3D12PipelineState* pso = EnsurePipeline(k, sh.vs_code, sh.ps_code);
     if (!pso) return;
+    {  // breakdown-recomp patch: pipeline recipes
+        pipes::VertexGen vg;
+        vg.prog = sh.prog ? s.vs->hash : 0;
+        vg.prog_source = sh.prog ? s.vs->source : 0;
+        vg.prog_dwords = sh.prog ? uint32_t(s.vs->program.size()) : 0;
+        vg.decode = a.decode;
+        vg.regs = a.regs;
+        vg.quad = sh.quad;
+        vg.sprite = sh.sprite;
+        vg.pretransformed = !sh.prog && a.pretransformed;
+        if (!sh.prog) vg.fk = sh.fk;
+        pipes::Note(k, Hash(&k, sizeof(k)), pk, vg);
+    }
     if (ext_) binds_ = {};  // the extension may set anything
     if (pso != binds_.pso) cl_->SetPipelineState(pso);
     binds_.pso = pso;
@@ -3934,11 +4787,16 @@ void D3D12Backend::Copy(const Surface& src, const Surface& dst, uint32_t count, 
 }
 
 void D3D12Backend::ResizeSwap() {
+#ifdef _WIN32
     HWND hwnd = static_cast<HWND>(app::Window());
     RECT rc;
     GetClientRect(hwnd, &rc);
     uint32_t w = std::max<LONG>(rc.right - rc.left, 1);
     uint32_t h = std::max<LONG>(rc.bottom - rc.top, 1);
+#else
+    uint32_t w = 1, h = 1;
+    WindowPixels(w, h);
+#endif
     if (w == bb_w_ && h == bb_h_) return;
     Flush();
     for (auto& f : frames_) {
@@ -4221,7 +5079,11 @@ ID3D12Resource* D3D12Backend::Sharpen(ID3D12Resource* frame, DXGI_FORMAT fmt) {
 void D3D12Backend::RenderUi() {
     std::lock_guard lock(app::UiLock());
     ImGui_ImplDX12_NewFrame();
+#ifdef _WIN32
     ImGui_ImplWin32_NewFrame();
+#else
+    ImGui_ImplSDL3_NewFrame();
+#endif
     ImGui::NewFrame();
     app::DrawOverlay();  // breakdown-recomp patch: FPS counter, diagnostics, settings menu
     if (app::kGame.ui) app::kGame.ui(fps_);
@@ -4296,6 +5158,7 @@ void D3D12Backend::ResetFrame() {
         WaitFence(f.fence);
         g_perf.wait += PerfMs(perf_wait);
     }
+    ReadTimeStamps(f);  // breakdown-recomp patch (perf pass)
     f.alloc->Reset();
     f.garbage.clear();
     f.used = 0;
@@ -4320,6 +5183,62 @@ void LogPerf() {
     static PerfClock::time_point perf_start = PerfClock::now();
     static uint64_t perf_frames = 0;
     perf_frames++;
+    // breakdown-recomp patch: a frame that took over 40 ms (XBE_LONG_FRAME_MS) is logged with the shaders and pipelines
+    // made in it, to tell a pipeline or shader build (stutter on a first visit) from anything else
+    {
+        static const double long_ms = [] {
+            const char* v = std::getenv("XBE_LONG_FRAME_MS");
+            return v && *v ? std::atof(v) : 40.0;
+        }();
+        static PerfClock::time_point last = PerfClock::now();
+        static uint64_t frame = 0, last_shaders = 0, last_cached = 0, last_psos = 0;
+        static double last_compile = 0, last_pso = 0;
+        frame++;
+        double ms = PerfMs(last);
+        last = PerfClock::now();
+        // breakdown-recomp patch (perf pass): frame pacing over 10 s: the average, the 1% and 0.1% lows (the frame rate
+        // of the slowest 1% and 0.1% of frames), the spread and the spikes
+        {
+            static std::vector<float> times;
+            static PerfClock::time_point window = PerfClock::now();
+            if (frame > 1) times.push_back(float(ms));
+            if (PerfMs(window) >= 10000.0 && times.size() >= 20) {
+                std::vector<float> t = times;
+                std::sort(t.begin(), t.end());
+                double sum = 0, sq = 0;
+                for (float x : t) sum += x, sq += double(x) * x;
+                double n = double(t.size()), avg = sum / n, sd = std::sqrt(std::max(0.0, sq / n - avg * avg));
+                // the mean of the slowest share of frames, as a rate
+                auto low = [&](double share) {
+                    size_t k = std::max<size_t>(1, size_t(n * share));
+                    double s = 0;
+                    for (size_t i = t.size() - k; i < t.size(); i++) s += t[i];
+                    return 1000.0 / (s / double(k));
+                };
+                size_t over = 0;  // frames 1.5 times the median or longer: a visible hitch
+                for (float x : t) over += x > 1.5f * t[t.size() / 2];
+                LOGR("perf: frame times over %.0f s: %zu frames, avg %.2f ms (%.1f fps), 1%% low %.1f fps, 0.1%% low %.1f fps, "
+                     "median %.2f, p99 %.2f, max %.2f, spread (sd) %.2f ms, %zu over 1.5x the median",
+                     PerfMs(window) / 1000.0, t.size(), avg, 1000.0 / avg, low(0.01), low(0.001), t[t.size() / 2],
+                     t[std::min(t.size() - 1, size_t(n * 0.99))], t.back(), sd, over);
+                times.clear();
+                window = PerfClock::now();
+            }
+        }
+        const Perf& p = g_perf;
+        if (ms > long_ms)
+            LOGR("perf: long frame %llu: %.1f ms, %llu shaders compiled (%.1f ms), %llu from the disk cache, %llu psos "
+                 "(%.1f ms)",
+                 (unsigned long long)frame, ms, (unsigned long long)(p.shaders - last_shaders), p.compile - last_compile,
+                 (unsigned long long)(p.shaders_cached - last_cached), (unsigned long long)(p.psos - last_psos),
+                 p.pso - last_pso);
+        bool reset = PerfMs(perf_start) >= 1000.0;  // g_perf starts again below
+        last_shaders = reset ? 0 : p.shaders;
+        last_cached = reset ? 0 : p.shaders_cached;
+        last_psos = reset ? 0 : p.psos;
+        last_compile = reset ? 0 : p.compile;
+        last_pso = reset ? 0 : p.pso;
+    }
     double el = PerfMs(perf_start);
     if (el >= 1000.0) {
         Perf& p = g_perf;
@@ -4330,6 +5249,11 @@ void LogPerf() {
              n * 1000.0 / el, el / n, host / n, p.draw / n, p.assemble / n, p.bind / n, p.sig / n, p.texup / n,
              p.compile / n, p.clear / n, p.copy / n, p.sync / n, p.present / n, p.swap / n, p.wait / n,
              (el - host) / n);
+        // breakdown-recomp patch (perf pass): the GPU's own time (time stamps around each command list)
+        if (p.gpu_frames || p.cube_copies || p.cube_skips)
+            LOGR("perf: gpu %.2f ms/frame, max %.2f (%llu frames) | cube maps from targets per frame: %.1f copied, %.1f "
+                 "still current", p.gpu_frames ? p.gpu / double(p.gpu_frames) : 0.0, p.gpu_max,
+                 (unsigned long long)p.gpu_frames, p.cube_copies / n, p.cube_skips / n);
         LOGR("perf: title thread per frame: recording %.2f ms, waiting %.2f ms (%.1f waits: read-back %.2f "
              "resource %.2f fence %.2f flush %.2f copy %.2f, next frame %.2f) | read-backs waited for: %.1f lock, "
              "%.1f NOOVERWRITE",
@@ -4341,11 +5265,11 @@ void LogPerf() {
              g_perf_sync_late.exchange(0) / n);
         LOGR("perf: per frame %.0f draws (%.0f raw) %.0fk verts %.1f MB upload %.1f overflow | %.0f checks %.2f MB "
              "hashed | %.1f tex uploads %.2f MB, %.1f new tex, %.1f new targets, %.1f target uploads, %.1f shrinks, "
-             "%.1f read-backs %.1f late | %llu shaders compiled, %llu from the disk cache, %llu psos this second",
+             "%.1f read-backs %.1f late | %llu shaders compiled, %llu from the disk cache, %llu psos (%.1f ms) this second",
              p.draws / n, p.raw / n, p.verts / n / 1000.0, p.upload / n / 1048576.0, p.overflow / n, p.sigs / n,
              p.sig_bytes / n / 1048576.0, p.texups / n, p.texup_bytes / n / 1048576.0, p.newtex / n,
              p.targets / n, p.rtups / n, p.shrinks / n, p.syncs / n, p.lates / n,
-             (unsigned long long)p.shaders, (unsigned long long)p.shaders_cached, (unsigned long long)p.psos);
+             (unsigned long long)p.shaders, (unsigned long long)p.shaders_cached, (unsigned long long)p.psos, p.pso);
         g_perf = Perf{};
         perf_start = PerfClock::now();
         perf_frames = 0;
@@ -4534,7 +5458,10 @@ void D3D12Backend::Present(const Surface& front) {
     ReleaseOldTextures();
     ResetFrame();
     CountFps();
-    if (diag::Perf()) LogPerf();
+    if (diag::Perf()) {
+        LogPerf();
+        LogMemory();  // breakdown-recomp patch (perf pass)
+    }
     ApplySettings();
 }
 
@@ -4873,5 +5800,7 @@ void D3D12Backend::SetGamma(const uint8_t* ramp) {
 }  // namespace
 
 std::unique_ptr<Backend> CreateBackend() { return std::make_unique<D3D12Backend>(); }
+void PrecompileVertexProgram(const VertexShader& vs) { PrecompileVertexProgramNow(vs); }  // breakdown-recomp patch
+void SetPipelineStage(const std::string& name) { pipes::SetStage(name); }                // breakdown-recomp patch
 
 }  // namespace gpu

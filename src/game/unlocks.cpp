@@ -11,6 +11,7 @@
 // With the option on, the two getters answer as if both endings were seen and the ending area reached, but only to
 // those Extras rules (by their return address). Nothing is written: the game keeps recording the player's own
 // progress and saving it, and switching the option off brings that back.
+#include "common/app_build.h"  // breakdown-recomp patch: BREAKDOWN_APP
 #include <cstdint>
 #include <cstdlib>
 
@@ -29,7 +30,7 @@ constexpr uint32_t kExtrasFrom = 0x127700, kExtrasTo = 0x127A40;  // the Extras 
 constexpr uint32_t kEndingArea = 21;                              // the furthest index 0x2B580 maps
 
 bool On() {
-#if !defined(_WIN32)
+#if !defined(BREAKDOWN_APP)
     static const bool env = std::getenv("BD_COMPLETE") != nullptr;  // harness
     return env || g_completion_100;
 #else

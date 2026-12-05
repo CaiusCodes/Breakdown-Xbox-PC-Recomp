@@ -7,6 +7,7 @@
 // With the option on, those names answer 1 without starting anything, so each task moves straight on. The opening
 // movie is skipped only the first time it would play after starting the game; later (the title screen's idle
 // replay) it plays as usual.
+#include "common/app_build.h"  // breakdown-recomp patch: BREAKDOWN_APP
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -23,7 +24,7 @@ bool g_skip_intro = false;
 namespace {
 
 bool On() {
-#if !defined(_WIN32)
+#if !defined(BREAKDOWN_APP)
     static const bool env = std::getenv("BD_SKIP_INTRO") != nullptr;  // harness
     return env || g_skip_intro;
 #else

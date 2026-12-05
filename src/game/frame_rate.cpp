@@ -18,6 +18,7 @@
 //
 // Harness (bettou, tests/look_around.txt, the right stick held right): 8.56 degrees a frame at 30 fps, 4.29 at 60 and
 // 2.13 at 120, the same turn a second. At 120 the frames took 9 ms (median; the harness draws in software).
+#include "common/app_build.h"  // breakdown-recomp patch: BREAKDOWN_APP
 #include <cstdint>
 #include <algorithm>
 #include <chrono>
@@ -26,11 +27,12 @@
 #include <thread>
 
 #include "core/log.h"
+#include "core/precise_sleep.h"
 #include "kernel/kernel.h"
 #include "xdk/d3d8.h"
 #include "xdk/hle.h"
 
-#ifdef _WIN32
+#ifdef BREAKDOWN_APP
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif
@@ -56,7 +58,7 @@ uint32_t g_asked = 0;                     // the interval the game last asked fo
 
 // frames a second in play
 uint32_t Fps() {
-#if !defined(_WIN32)
+#if !defined(BREAKDOWN_APP)
     if (const char* env = std::getenv("BD_FPS")) return uint32_t(std::atoi(env));  // harness: 30, 60, 120, 144
     if (std::getenv("BD_FPS60")) return 60;
 #endif
@@ -108,17 +110,13 @@ constexpr uint32_t kMainLoopReturn = 0x18EAAF;
 
 // waits until 1/fps after the last frame's end (a late frame starts the next period from now)
 void PaceFrame(uint32_t fps) {
+    d3d::BlankWaitTimer timer;  // the title frame log counts this as waiting, not work
     using clock = std::chrono::steady_clock;
     static clock::time_point next{};
     auto period = std::chrono::nanoseconds(1000000000ull / std::max<uint32_t>(fps, 1));
     auto now = clock::now();
     next = next + period < now ? now : next + period;
-#ifdef _WIN32
-    while (clock::now() + std::chrono::milliseconds(2) < next) Sleep(1);  // 1 ms timer resolution (main.cpp)
-    while (clock::now() < next) std::this_thread::yield();
-#else
-    std::this_thread::sleep_until(next);
-#endif
+    timing::SleepUntil(next);  // a high resolution timer, not 1 ms sleeps and a 2 ms spin (core/precise_sleep.h)
 }
 // The end of the frame (0x18EBEA, return 0x18EBEF): with an interval of 1 and 0x434F48 not 0x80000000, the game
 // calls BlockUntilVerticalBlank where a longer interval waits at the main loop. Fast play paces there instead.
@@ -151,7 +149,7 @@ X86_FUNC(sub_0019D180) {
     const bool main_loop = kernel::R32(ctx.esp) == breakdown::kMainLoopReturn;
     __imp__sub_0019D180(ctx, base);
     if (!main_loop) return;
-#ifdef _WIN32
+#ifdef BREAKDOWN_APP
     app::SetTitleFps(breakdown::Fast() ? breakdown::Fps() : 0);  // the F1 frame-rate limit (60 by default) must not hold it
 #endif
     uint32_t interval = kernel::R32(breakdown::kInterval);

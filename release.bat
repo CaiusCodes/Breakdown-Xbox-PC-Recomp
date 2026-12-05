@@ -22,6 +22,8 @@ copy /y "%OUT%\%GAME_EXE%.exe" "%PKG%\" >nul || exit /b 1
 copy /y docs\release\README.txt "%PKG%\README.txt" >nul
 copy /y "docs\release\Make a problem report.bat" "%PKG%\" >nul || exit /b 1
 copy /y "docs\release\Check my Breakdown copy.bat" "%PKG%\" >nul || exit /b 1
+rem breakdown-recomp: RecompLauncher reads it from the top of the release, beside the executable
+copy /y recomplauncher.json "%PKG%\" >nul || (echo recomplauncher.json missing & exit /b 1)
 copy /y "%SDK%\THIRD_PARTY.txt" "%PKG%\licenses\" >nul
 copy /y "%SDK%\LICENSE" "%PKG%\licenses\XboxXBE-Recomp-LICENSE.txt" >nul
 copy /y "%SDK%\tools\LLVM-LICENSE.txt" "%PKG%\licenses\" >nul
@@ -30,8 +32,14 @@ robocopy "%OUT%\compiler" "%PKG%\resources\runtime\compiler" /e /xd work /xf *.d
 if errorlevel 8 exit /b 1
 rem the import library of Breakdown.exe, which the game DLL links against on the player's PC (no game code)
 copy /y "%OUT%\compiler\Breakdown.lib" "%PKG%\resources\runtime\compiler\" >nul || (echo Breakdown.lib missing from %OUT%\compiler & exit /b 1)
+rem breakdown-recomp: pipeline recipes recorded playing every area (tools\export_pipelines.py), built while an area
+rem loads so a first visit does not freeze (sdk\runtime\gpu\d3d12.cpp "pipeline recipes")
+if exist config\pipelines.txt copy /y config\pipelines.txt "%PKG%\resources\runtime\pipelines.txt" >nul
 rem xbe_recomp.exe is linked statically as well; older builds needed the VC runtime beside it
 if not exist "%OUT%\compiler\xbe_recomp.exe" (echo compiler\xbe_recomp.exe missing & exit /b 1)
-where 7z >nul 2>nul || (echo 7-Zip not found: the package folder is ready, zip it by hand: %PKG% & exit /b 0)
-7z a "%GAME_EXE%.zip" "%OUT%\package\%GAME_EXE%" >nul || exit /b 1
-echo %GAME_EXE%.zip written from %PKG%
+rem breakdown-recomp: the zip is written by tools\make_zip.ps1: entry names with "/" and Unix permissions, so Linux
+rem unzip, Ark and bsdtar unpack it as Windows does (Steam Deck players run it under Proton). Compress-Archive in
+rem Windows PowerShell 5.1 writes "\" in entry names, which unzip turns into folders nothing inside can be opened from.
+rem breakdown-recomp: named with the system words RecompLauncher picks a release's file by; F1 > Check for updates looks
+rem for this name (and Breakdown.zip, the name up to v0.8)
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\make_zip.ps1 "%PKG%" "%OUT%\%GAME_EXE%-Windows-x64.zip" || exit /b 1

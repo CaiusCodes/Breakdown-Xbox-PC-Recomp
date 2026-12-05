@@ -15,6 +15,7 @@
 #include <atomic>
 #include <chrono>
 #include <fstream>
+#include <functional>
 #include <string_view>
 #include <thread>
 
@@ -759,6 +760,35 @@ std::thread g_installer_worker;
 bool GameCodeStale(const GameFiles& game) {
     std::vector<Image> images = Images();
     return !StaleTargets(game, images).empty();
+}
+
+// breakdown-recomp patch: --prepare's build (prepare.cpp): no window and no questions; report gets the share done and
+// the stage about every half second
+std::wstring BuildGameCodeQuietly(const GameFiles& game, const std::function<void(float, const std::wstring&)>& report) {
+    std::vector<Image> images = Images();
+    std::vector<Target> stale = StaleTargets(game, images);
+    if (stale.empty()) return {};
+    if (std::wstring blocker = Blocker(stale); !blocker.empty()) return blocker;
+    for (const Target& target : stale) LOGR("Game code: building %ls.dll without a window", target.image->exe.c_str());
+    ResetProgress();
+    std::atomic<bool> done{false};
+    bool ok = false;
+    SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED);  // no sleep while it works
+    std::thread worker([&] {
+        ok = Build(stale);
+        done = true;
+    });
+    while (!done) {
+        report(Fraction(), StageText());
+        for (int i = 0; i < 5 && !done; i++) Sleep(100);
+    }
+    worker.join();
+    SetThreadExecutionState(ES_CONTINUOUS);
+    if (ok) {
+        g_progress.stage = Stage::Ready;
+        return {};
+    }
+    return g_failure.empty() ? std::wstring(L"Building the game's code failed.") : g_failure;
 }
 
 std::wstring StartGameCodeBuild(const GameFiles& game, void* hwnd, uint32_t msg) {

@@ -20,6 +20,7 @@
 #include "app/app.h"
 #include "core/input.h"
 #include "core/log.h"
+#include "gpu/backend.h"  // SetPipelineStage
 #include "kernel/kernel.h"
 #include "kernel/memory.h"
 #include "xdk/hle.h"
@@ -125,11 +126,20 @@ std::vector<std::string> BugState() {
         if (uint32_t pl = PlayerObject(); pl && mem::IsCommitted(pl) && mem::IsCommitted(pl + 0x7FFF)) {
             std::time_t t = std::time(nullptr);
             std::tm tm{};
+#ifdef _WIN32
             localtime_s(&tm, &t);
+#else
+            localtime_r(&t, &tm);  // breakdown-recomp: the Linux harness
+#endif
             std::snprintf(line, sizeof(line), "player-%04d%02d%02d-%02d%02d%02d-%08X.bin", tm.tm_year + 1900, tm.tm_mon + 1,
                           tm.tm_mday, tm.tm_hour, tm.tm_min, tm.tm_sec, pl);
             std::filesystem::path f = app::Paths().logs / "bugs" / line;
-            if (FILE* o = _wfopen(f.c_str(), L"wb")) {
+#ifdef _WIN32
+            FILE* o = _wfopen(f.c_str(), L"wb");
+#else
+            FILE* o = std::fopen(f.c_str(), "wb");
+#endif
+            if (o) {
                 fwrite(kernel::HostPtr(pl), 1, 0x8000, o);
                 fclose(o);
                 out.push_back(std::string("Player object dump: ") + line);
@@ -168,6 +178,7 @@ X86_FUNC(sub_0002DF10) {
             if (n != breakdown::g_area || b != breakdown::g_block) {
                 breakdown::g_area = n, breakdown::g_block = b;
                 LOGR("breakdown: area %s %s", n.c_str(), b.c_str());
+                gpu::SetPipelineStage(n);  // the area's recorded pipelines are built while it loads
             }
         }
     }

@@ -87,5 +87,6 @@ int VBlankEvery() { return 0; }
 bool Testing() { return false; }
 void TestEnd(const char*) {}
 std::string TestOption(const char*) { return {}; }
+uint64_t TestFrames() { return 0; }
 
 }  // namespace app

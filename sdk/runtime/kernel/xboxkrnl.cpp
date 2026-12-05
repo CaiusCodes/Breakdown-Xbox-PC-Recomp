@@ -5,6 +5,7 @@
 #include <ctime>
 
 #include "app/app.h"
+#include "core/precise_sleep.h"  // breakdown-recomp patch (perf pass)
 #include "kernel/crypto.h"
 #include "kernel/exports.h"
 #include "xbe/xbe.h"
@@ -251,11 +252,20 @@ KERNEL_EXPORT(127, KeQueryPerformanceFrequency, 0) {
 
 KERNEL_EXPORT(151, KeStallExecutionProcessor, 1) {
     auto until = std::chrono::steady_clock::now() + std::chrono::microseconds(a[0]);
-    while (std::chrono::steady_clock::now() < until) std::this_thread::yield();
+    timing::SleepUntil(until);  // breakdown-recomp patch (perf pass): a timer, then yields for the last 0.25 ms
+    AddThreadWait(uint64_t(a[0]) * 1000);  // breakdown-recomp patch: ThreadWaitNs
     return 0;
 }
 
+// breakdown-recomp patch: the time it blocked counts in ThreadWaitNs
+static uint32_t DelayExecution(const ::kernel::Args& a);
 KERNEL_EXPORT(99, KeDelayExecutionThread, 3) {
+    auto t0 = std::chrono::steady_clock::now();
+    uint32_t r = DelayExecution(a);
+    AddThreadWait(uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - t0).count()));
+    return r;
+}
+static uint32_t DelayExecution(const ::kernel::Args& a) {
     int64_t interval = int64_t(R64(a[2]));
     bool alertable = a[1] & 0xFF;
     Thread* t = Current();

@@ -2,11 +2,20 @@
 // breakdown-recomp patch: the F1 menu's help for players: a problem report on the Desktop (report.cpp) and updates
 // from the project's GitHub releases, installed through the setup (update.cpp). Each runs on its own worker thread;
 // the menu reads its state every frame.
+#include <cstdlib>
 #include <filesystem>
 #include <string>
 #include <vector>
 
 namespace app {
+
+// breakdown-recomp patch: started by RecompLauncher (it sets RECOMPLAUNCHER=1 for the game and its setup step). The
+// launcher installs every release itself, so the game then never checks for, downloads or installs one.
+inline bool FromRecompLauncher() {
+    const char* v = std::getenv("RECOMPLAUNCHER");
+    return v && v[0] == '1' && !v[1];
+}
+inline constexpr const char* kLauncherUpdates = "RecompLauncher keeps Breakdown up to date";
 
 // Windows' own tar.exe (System32, Windows 10 1803 and later) run without a window, for the report's zip and the
 // update's extraction; its exit code, or -1 when it could not start or ran past timeout_ms
@@ -44,10 +53,12 @@ struct UpdateState {
     std::string message;  // a failure's reason, for the menu
     float progress = 0;   // Downloading: 0 to 1, negative when the size is unknown
 };
-void CheckForUpdates();  // starts the worker; Available when a newer release has a Breakdown.zip
+void CheckForUpdates();  // starts the worker; Available when a newer release has its Windows zip; under RecompLauncher
+                         // nothing is asked: UpToDate with kLauncherUpdates
 void InstallUpdate();    // Available only, portable releases only: downloads, swaps the exe, starts the setup, exits
 UpdateState Update();
-bool CanInstallUpdates();  // a portable release; a build folder updates through git
+bool CanInstallUpdates();  // a portable release, not under Wine; a build folder updates through git
+void OpenUpdatePage();     // breakdown-recomp patch: the latest release's page in the browser (under Wine)
 
 // tag and version numbers compared: v0.5 and v0.5.1 against kGame.version up to '+' or ' ' (v0.4+21 counts as v0.4)
 bool NewerVersion(const std::string& tag, const std::string& current);
@@ -58,7 +69,13 @@ std::string CurrentVersion();  // kGame.version as UTF-8, empty without one
 void CleanUpAfterUpdate(bool updated);
 // --check-updates (any layout, with or without --test): the check without a window, its result in the log; with
 // --install-update as well it installs a newer release but does not start it. The process's exit code: 0 up to date or
-// no releases, 1 failed, 10 a newer release, 20 installed.
+// no releases, 1 failed, 2 refused under RecompLauncher (RECOMPLAUNCHER=1), 10 a newer release, 20 installed.
 int UpdateCommand(bool install);
+
+// breakdown-recomp patch: --prepare [--game=<disc image or folder>] (prepare.cpp, RecompLauncher's setup step): the
+// setup's import and game code build without a window or questions, "progress <0..1> <text>" lines on stdout. Already
+// set up: "progress 1 Already built", copy or no copy. The exit code: 0 ready, 1 failed, 2 the copy given is not one this
+// build takes ("wrong-input game <reason>"), 3 not imported and no copy given.
+int PrepareCommand();
 
 }  // namespace app

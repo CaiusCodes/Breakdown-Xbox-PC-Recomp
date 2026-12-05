@@ -7,7 +7,14 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#ifdef _WIN32
 #include <psapi.h>
+#else
+#include <sys/resource.h>
+#include <filesystem>
+#include <thread>
+#include "platform/linux/linux_host.h"  // breakdown-recomp patch (native Linux build)
+#endif
 
 #include <algorithm>
 #include <atomic>
@@ -39,12 +46,85 @@ namespace {
 std::atomic<bool> g_menu{false};
 std::atomic<int> g_open_page{-1};  // breakdown-recomp patch: OpenMenuPage's page, taken by the next Menu()
 bool g_menu_drawn = false;  // the menu window was up last frame (render thread)
+// breakdown-recomp patch (j, 2026-11-29, Steam Deck: "the f1 menu works up and down but not once I select a submenu to
+// enable or disable things"): on a controller, Right or A on a page in the list moves into that page's settings (the
+// list and the page are side by side, and the pad's Right never left the list)
+bool g_focus_page = false;
+uint32_t g_pad_pressed = 0;  // MenuPad buttons that went down this frame (ImGui's navigation keeps the d-pad to itself)
 
 struct Resolution {
     uint32_t w, h;
     bool operator==(const Resolution&) const = default;
 };
 
+#ifndef _WIN32
+// breakdown-recomp patch (native Linux build): the display's modes, refresh rates and the process's use through SDL and
+// /proc. Linux keeps the desktop's mode (a window cannot change it), so the sizes are render sizes.
+SDL_DisplayID GameDisplay() {
+    SDL_Window* w = static_cast<SDL_Window*>(Window());
+    SDL_DisplayID d = w ? SDL_GetDisplayForWindow(w) : 0;
+    return d ? d : SDL_GetPrimaryDisplay();
+}
+std::vector<Resolution> Resolutions() {
+    std::vector<Resolution> out;
+    int n = 0;
+    if (SDL_DisplayMode** modes = SDL_GetFullscreenDisplayModes(GameDisplay(), &n)) {
+        for (int i = 0; i < n; i++) {
+            Resolution r{uint32_t(modes[i]->w * modes[i]->pixel_density), uint32_t(modes[i]->h * modes[i]->pixel_density)};
+            if (r.w >= 640 && r.h >= 480 && std::find(out.begin(), out.end(), r) == out.end()) out.push_back(r);
+        }
+        SDL_free(modes);
+    }
+    std::sort(out.begin(), out.end(), [](const Resolution& a, const Resolution& b) {
+        return a.w != b.w ? a.w > b.w : a.h > b.h;
+    });
+    return out;
+}
+std::vector<uint32_t> RefreshRates(uint32_t, uint32_t) {
+    std::vector<uint32_t> out;
+    if (uint32_t hz = uint32_t(linuxhost::RefreshRate() + 0.5)) out.push_back(hz);
+    return out;
+}
+bool EvenFor60(uint32_t hz) {
+    for (uint32_t k = 1; k <= 4; k++)
+        if (hz + 1 >= 60 * k && hz <= 60 * k + 1) return true;
+    return false;
+}
+uint32_t RefreshHz() { return uint32_t(linuxhost::RefreshRate() + 0.5); }
+struct ProcessUse {
+    double cpu_percent = 0;
+    double cpu_cores = 0;
+    double working_mb = 0, private_mb = 0;
+};
+ProcessUse SampleProcess() {
+    static ProcessUse use;
+    static double last_wall = 0, last_cpu = 0;
+    static auto next = std::chrono::steady_clock::now();
+    auto now = std::chrono::steady_clock::now();
+    if (now < next) return use;
+    next = now + std::chrono::milliseconds(500);
+    rusage ru{};
+    getrusage(RUSAGE_SELF, &ru);
+    double cpu = ru.ru_utime.tv_sec + ru.ru_utime.tv_usec / 1e6 + ru.ru_stime.tv_sec + ru.ru_stime.tv_usec / 1e6;
+    double wall = std::chrono::duration<double>(now.time_since_epoch()).count();
+    if (last_wall && wall > last_wall) {
+        use.cpu_cores = (cpu - last_cpu) / (wall - last_wall);
+        use.cpu_percent = 100.0 * use.cpu_cores / std::max(1u, std::thread::hardware_concurrency());
+    }
+    last_wall = wall;
+    last_cpu = cpu;
+    if (FILE* f = std::fopen("/proc/self/statm", "r")) {
+        unsigned long size = 0, resident = 0, shared = 0;
+        if (std::fscanf(f, "%lu %lu %lu", &size, &resident, &shared) == 3) {
+            double page = double(sysconf(_SC_PAGESIZE)) / 1048576.0;
+            use.working_mb = resident * page;
+            use.private_mb = (resident - shared) * page;
+        }
+        std::fclose(f);
+    }
+    return use;
+}
+#else
 // the window's monitor's modes, largest first, 640x480 and up
 std::vector<Resolution> Resolutions() {
     MONITORINFOEXW mi{};
@@ -137,6 +217,7 @@ ProcessUse SampleProcess() {
     }
     return use;
 }
+#endif
 
 void Changed(bool display = false) {
     Save();
@@ -388,6 +469,10 @@ void FeedControllers(const input::MenuPad& m) {
         {ImGuiKey_GamepadDpadLeft, input::kMenuLeft}, {ImGuiKey_GamepadDpadRight, input::kMenuRight},
         {ImGuiKey_GamepadL1, input::kMenuLB},       {ImGuiKey_GamepadR1, input::kMenuRB}};
     for (auto [key, bit] : kKeys) io.AddKeyEvent(key, (m.buttons & bit) != 0);
+    static uint32_t held = 0;  // breakdown-recomp patch: g_pad_pressed, the stick pushed right counting as Right
+    uint32_t now = m.buttons | (m.lx > 0.5f ? input::kMenuRight : 0u);
+    g_pad_pressed = now & ~held;
+    held = now;
     auto stick = [&](ImGuiKey key, float v) { io.AddKeyAnalogEvent(key, v > 0.3f, std::clamp(v, 0.0f, 1.0f)); };
     stick(ImGuiKey_GamepadLStickLeft, -m.lx);
     stick(ImGuiKey_GamepadLStickRight, m.lx);
@@ -566,7 +651,7 @@ std::string UpdateLine(const UpdateState& u) {
     return {};
 }
 
-// breakdown-recomp patch: the foot of the page list, bottom up: Close, Reset (Display and Graphics) and Check for
+// breakdown-recomp patch: the foot of the page list, bottom up: Exit game, Close, Reset (Display and Graphics) and Check for
 // updates. A task's state is a line of muted text under its button while it has one.
 void NavFoot(Settings& s, bool video, float w, float body_h, bool& open) {
     const ImGuiStyle& st = ImGui::GetStyle();
@@ -575,7 +660,7 @@ void NavFoot(Settings& s, bool video, float w, float body_h, bool& open) {
     std::string update_line = UpdateLine(u);
     const bool offer = u.stage == UpdateStage::Available;
     auto lines = [&](const std::string& t) { return t.empty() ? 0.0f : ImGui::CalcTextSize(t.c_str(), nullptr, false, w).y + gap; };
-    float h = button * (2 + (video ? 1 : 0) + (offer ? 1 : 0)) + gap * (1 + (video ? 1 : 0) + (offer ? 1 : 0)) +
+    float h = button * (3 + (video ? 1 : 0) + (offer ? 1 : 0)) + gap * (2 + (video ? 1 : 0) + (offer ? 1 : 0)) +
               lines(update_line);
     ImGui::SetCursorPosY(std::max(ImGui::GetCursorPosY(), body_h - h));
     auto status = [&](const std::string& t) {
@@ -594,6 +679,11 @@ void NavFoot(Settings& s, bool video, float w, float body_h, bool& open) {
             if (QuietButton(label.c_str())) InstallUpdate();
             Hint("Downloads the new version, closes the game and opens the setup, which gets it ready for your PC. Your "
                  "saves, settings and game stay as they are.");
+        } else if (OnWine() && Paths().portable) {  // breakdown-recomp patch: Proton, no tar.exe to unpack with
+            std::string label = "Download " + latest;
+            if (QuietButton(label.c_str())) OpenUpdatePage();
+            Hint("Opens the release page in your browser. Unpack its Windows zip over this folder; your saves, "
+                 "settings and game stay as they are.");
         } else {
             QuietButton("Updates through git");
             Hint("This is a build folder, not a release: update it with git pull and build.bat.");
@@ -606,7 +696,11 @@ void NavFoot(Settings& s, bool video, float w, float body_h, bool& open) {
         Hint("Puts every Display and Graphics setting back to its default.");
     }
     if (QuietButton("Close  F1")) open = false;
-    Hint("Closes the menu. On a controller: B, or Back and Start together.");
+    Hint("Closes the menu. On a controller: B, or View (Back) and Menu (Start) together.");
+    // breakdown-recomp patch (j, 2026-11-29: "there is no Exit game in the main menu"): the console game has no way
+    // out, which on a Steam Deck or a controller only PC left the Steam menu or a keyboard
+    if (QuietButton("Exit game")) PostMessageW(static_cast<HWND>(Window()), WM_CLOSE, 0, 0);
+    Hint("Closes Breakdown. Anything since your last save in the game is lost.");
 }
 
 // breakdown-recomp patch: the version, small, spaced and faint, in the panel's bottom left corner below the page list
@@ -696,7 +790,15 @@ void Menu() {
                 ImVec2 p = ImGui::GetCursorScreenPos();
                 char id[16];
                 std::snprintf(id, sizeof(id), "##page%d", i);
-                if (ImGui::Selectable(id, tab == i, 0, ImVec2(nav_w, item_h))) tab = i;
+                if (ImGui::Selectable(id, tab == i, 0, ImVec2(nav_w, item_h))) {
+                    tab = i;
+                    if (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false)) g_focus_page = true;
+                }
+                if (tab == i) ImGui::SetItemDefaultFocus();  // the controller starts on the page shown
+                if (ImGui::IsItemFocused() && (g_pad_pressed & input::kMenuRight)) {
+                    tab = i;
+                    g_focus_page = true;
+                }
                 bool sel = tab == i, hov = ImGui::IsItemHovered();
                 float cy = p.y + item_h * 0.5f;
                 if (sel) {  // the band runs in from the panel's edge, as the game's menu highlight does
@@ -721,6 +823,10 @@ void Menu() {
             ImGui::BeginChild("##body", ImVec2(0, body_h), ImGuiChildFlags_NavFlattened,
                               ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
             ImGui::BeginChild("##page", ImVec2(0, -foot_h), ImGuiChildFlags_NavFlattened);
+            if (g_focus_page) {  // the page's first setting takes the controller's focus
+                ImGui::SetKeyboardFocusHere();
+                g_focus_page = false;
+            }
             Page(s, tab);
             ImGui::EndChild();
             ImGui::Separator();
@@ -854,6 +960,19 @@ void LoadMenuFont() {
     char dir[MAX_PATH];
     UINT n = GetWindowsDirectoryA(dir, MAX_PATH);
     if (n && n < MAX_PATH) path = std::string(dir) + "\\Fonts\\segoeui.ttf";
+#else
+    // breakdown-recomp patch (native Linux build): a sans serif the system has (the release may ship its own)
+    for (const char* f : {"resources/menu.ttf", "/usr/share/fonts/noto/NotoSans-Regular.ttf",
+                          "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+                          "/usr/share/fonts/google-noto/NotoSans-Regular.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf",
+                          "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"}) {
+        std::filesystem::path p = f[0] == '/' ? std::filesystem::path(f) : ExeDir() / f;
+        std::error_code ec;
+        if (std::filesystem::is_regular_file(p, ec)) {
+            path = p.string();
+            break;
+        }
+    }
 #endif
     if (const char* f = std::getenv("BD_MENU_FONT")) path = f;  // another font, or a preview off Windows
     if (path.empty() || GetFileAttributesA(path.c_str()) == INVALID_FILE_ATTRIBUTES) return;

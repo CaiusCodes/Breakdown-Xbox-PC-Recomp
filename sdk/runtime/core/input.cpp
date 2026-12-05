@@ -7,6 +7,13 @@
 #include <mutex>
 #include <utility>
 
+#ifdef _WIN32  // breakdown-recomp patch: SteamVirtualGamepadInfo dropped under Wine
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#include <stdlib.h>
+#endif
+
 #include <SDL3/SDL.h>
 
 #include "app/app.h"
@@ -53,12 +60,18 @@ void UpdatePads() {
     uint64_t now = SDL_GetTicks();
     if (!g_sdl || now == last) return;
     last = now;
+#ifndef _WIN32
+    // breakdown-recomp patch (native Linux build): SDL owns the window here too, so the main thread pumps the events
+    // (and passes the controllers' comings and goings on, DeviceEvent); the pads' state is read fresh here
+    SDL_UpdateGamepads();
+#else
     SDL_PumpEvents();
     SDL_Event e;
     while (SDL_PeepEvents(&e, 1, SDL_GETEVENT, SDL_EVENT_FIRST, SDL_EVENT_LAST) == 1) {
         if (e.type == SDL_EVENT_GAMEPAD_ADDED) AddPad(e.gdevice.which);
         else if (e.type == SDL_EVENT_GAMEPAD_REMOVED) RemovePad(e.gdevice.which);
     }
+#endif
 }
 
 // breakdown-recomp patch: Back and Start together open the PC menu. Read under g_lock by the game's polls and the
@@ -68,14 +81,53 @@ bool g_combo_pending = false;  // pressed, not yet read by the menu
 bool g_combo_latch = false;    // kept from the game until Back and Start are both let go
 bool g_menu_was_open = false;  // the menu closed: buttons kept from the game until all are let go
 
+// breakdown-recomp patch (j, 2026-12-04, Steam Deck: View and Menu should open the menu, there are no F keys): pressed
+// alone, Start or Back reaches the game kComboWaitMs late, so the other one pressed a moment after still makes the
+// combo and the game never sees the first (Start first used to open the pause menu under the PC menu). A tap shorter
+// than the wait still reaches the game, held for kTapMs.
+constexpr uint64_t kComboWaitMs = 80, kTapMs = 50;
+enum class Held : uint8_t { Up, Waiting, Passed, Tap, Combo };
+struct HeldBack {
+    Held state = Held::Up;
+    uint64_t until = 0;  // Waiting: when it reaches the game; Tap: when the made-up press ends
+};
+HeldBack g_held_back[4][2];     // per port: Start, Back
+uint16_t g_hide[4], g_show[4];  // for Poll: report bits to clear and to set (Start 0x10, Back 0x20)
+
 void UpdateCombo() {
     bool both = false, either = false;
-    for (SDL_Gamepad* pad : g_pads) {
-        if (!pad) continue;
-        bool start = SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_START);
-        bool back = SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_BACK);
-        both |= start && back;
-        either |= start || back;
+    uint64_t now = SDL_GetTicks();
+    for (int i = 0; i < 4; i++) {
+        SDL_Gamepad* pad = g_pads[i];
+        bool down[2] = {pad && SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_START),
+                        pad && SDL_GetGamepadButton(pad, SDL_GAMEPAD_BUTTON_BACK)};
+        bool pair = down[0] && down[1];
+        both |= pair;
+        either |= down[0] || down[1];
+        g_hide[i] = g_show[i] = 0;
+        for (int b = 0; b < 2; b++) {
+            HeldBack& h = g_held_back[i][b];
+            const uint16_t bit = uint16_t(0x10 << b);
+            switch (h.state) {
+                case Held::Up:
+                    if (down[b]) h = {Held::Waiting, now + kComboWaitMs};
+                    break;
+                case Held::Waiting:
+                    if (!down[b]) h = {Held::Tap, now + kTapMs};
+                    else if (now >= h.until) h.state = Held::Passed;
+                    break;
+                case Held::Passed:
+                case Held::Combo:
+                    if (!down[b]) h.state = Held::Up;
+                    break;
+                case Held::Tap:
+                    if (now >= h.until) h.state = down[b] ? Held::Passed : Held::Up;
+                    break;
+            }
+            if (pair) h.state = Held::Combo;
+            if (h.state == Held::Waiting || h.state == Held::Combo) g_hide[i] |= bit;
+            if (h.state == Held::Tap) g_show[i] |= bit;
+        }
     }
     if (both && !g_combo_down) {
         g_combo_pending = true;
@@ -97,6 +149,21 @@ void Init() {
     SDL_SetHint(SDL_HINT_JOYSTICK_RAWINPUT, "0");
     SDL_SetHint(SDL_HINT_XINPUT_ENABLED, "0");
     SDL_SetHint(SDL_HINT_JOYSTICK_DIRECTINPUT, "0");
+    // breakdown-recomp patch (j, 2026-11-29, Steam Deck Game Mode: "the left stick up moves my character left ... the
+    // right thumbstick punches"): started by Steam, the game gets Steam Input's virtual Xbox 360 pad (28DE:11FF), and
+    // SteamVirtualGamepadInfo, a file that tells SDL to present that pad as the real controller (a "Steam Deck
+    // Controller", 28DE:1205). The Linux SDL skips the file under Wine, but this Windows SDL reads it (the Unix path
+    // works from Z:), and the Deck's mapping applied to the 360 pad's report crossed the sticks and buttons. Under
+    // Wine the file is dropped, so the pad stays an Xbox 360 pad, read through XInput as Proton games do (WGI off).
+    // Without Steam, HIDAPI still reads the Deck's own controls directly.
+#ifdef _WIN32
+    if (app::OnWine()) {
+        SetEnvironmentVariableA("SteamVirtualGamepadInfo", nullptr);
+        _putenv_s("SteamVirtualGamepadInfo", "");
+        SDL_SetHint(SDL_HINT_JOYSTICK_WGI, "0");
+        SDL_SetHint(SDL_HINT_XINPUT_ENABLED, "1");
+    }
+#endif
     if (!SDL_Init(SDL_INIT_GAMEPAD)) {
         LOGE("input: SDL failed to start, no controllers: %s", SDL_GetError());
         return;
@@ -111,6 +178,16 @@ void Init() {
         SDL_free(ids);
     }
 }
+
+#ifndef _WIN32
+// breakdown-recomp patch (native Linux build): the main thread's event loop passes these on
+void DeviceEvent(uint32_t id, bool added) {
+    std::lock_guard lock(g_lock);
+    if (!g_sdl) return;
+    if (added) AddPad(SDL_JoystickID(id));
+    else RemovePad(SDL_JoystickID(id));
+}
+#endif
 
 Pad Poll(int port) {
     Pad p;
@@ -145,6 +222,7 @@ Pad Poll(int port) {
             p.ly = int16_t(-1 - axis(SDL_GAMEPAD_AXIS_LEFTY));
             p.rx = int16_t(axis(SDL_GAMEPAD_AXIS_RIGHTX));
             p.ry = int16_t(-1 - axis(SDL_GAMEPAD_AXIS_RIGHTY));
+            p.buttons = uint16_t((p.buttons & ~g_hide[port]) | g_show[port]);
             if (g_combo_latch) p.buttons &= uint16_t(~0x30);  // Start and Back
         }
     }
@@ -174,7 +252,20 @@ Pad Poll(int port) {
 
 MenuPad ReadMenuPad() {
     MenuPad m;
-    if (app::Testing()) return m;  // breakdown-recomp patch: no menu in a test run
+    // breakdown-recomp patch: in a test run the file's pad 1 presses drive the menu too (the menu only opens there with
+    // the test option "menu"), so the menu's controller navigation can be tested; no real controller reaches it
+    if (app::Testing()) {
+        if (!app::MenuOpen()) return m;  // the presses are the game's otherwise
+        Pad p;
+        app::TestPad(0, p);
+        constexpr uint32_t kDpad[] = {kMenuUp, kMenuDown, kMenuLeft, kMenuRight};
+        for (int i = 0; i < 4; i++)
+            if (p.buttons >> i & 1) m.buttons |= kDpad[i];
+        constexpr uint32_t kFaces[] = {kMenuA, kMenuB, kMenuX, kMenuY, kMenuRB, kMenuLB};  // A B X Y black white
+        for (int i = 0; i < 6; i++)
+            if (p.analog[i]) m.buttons |= kFaces[i];
+        return m;
+    }
     std::lock_guard lock(g_lock);
     UpdatePads();
     UpdateCombo();

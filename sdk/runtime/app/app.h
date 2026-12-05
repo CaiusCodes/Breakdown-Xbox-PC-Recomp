@@ -1,6 +1,7 @@
 #pragma once
 #include <cstdint>
 #include <filesystem>
+#include <functional>
 #include <mutex>
 #include <string>
 #include <utility>
@@ -75,6 +76,8 @@ void Load();
 void Save();
 void LogSettings();  // every setting, as the settings file has them
 void LogSystem();    // the machine and the settings, at a run's start
+// breakdown-recomp patch: running under Wine (Proton on Linux and the Steam Deck)
+bool OnWine();
 void ApplyDisplay();  // any thread
 struct Mode {
     uint32_t width, height;
@@ -134,6 +137,9 @@ bool GameCodeStale(const GameFiles& game);  // a DLL to build or rebuild
 // starts the build on its own thread; msg is posted to hwnd with wp 1 (built) or 0 (failed or cancelled). Returns
 // what stops it from starting, for the player; empty when it started (or there was nothing to build)
 std::wstring StartGameCodeBuild(const GameFiles& game, void* hwnd, uint32_t msg);
+// breakdown-recomp patch: the build on the calling thread with no window or questions (--prepare, Windows); report gets
+// the share done (0 to 1) and the stage about every half second. Empty when built or current, else why it failed
+std::wstring BuildGameCodeQuietly(const GameFiles& game, const std::function<void(float, const std::wstring&)>& report);
 void CancelGameCodeBuild();
 bool GameCodeBuildCancelled();
 void JoinGameCodeBuild();

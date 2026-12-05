@@ -1,8 +1,13 @@
+#include "common/app_build.h"  // breakdown-recomp patch: BREAKDOWN_APP
 #include <string>
 #include <vector>
 
 #include "app/app.h"
+#if __has_include("breakdown_version.h")
 #include "breakdown_version.h"  // CMake writes it (src/common/version.h.in)
+#else
+#define BREAKDOWN_VERSION L""  // the Linux harness (sdk/harness/build.sh) builds without CMake
+#endif
 #include "core/diag.h"
 #include "core/game_import.h"
 #include "core/input.h"
@@ -49,7 +54,7 @@ void TestInit() {
         std::error_code ec;
         std::filesystem::create_directories(diag::g_detailed_dir, ec);
     }
-#ifdef _WIN32
+#ifdef BREAKDOWN_APP
     if (!app::Testing()) return;
     breakdown::g_skip_intro = app::TestOption("skip_intro") != "0";
     breakdown::g_infinite_health = app::TestOption("infinite_health") == "1";
@@ -155,6 +160,6 @@ const app::GameInfo app::kGame = {
     .version = BREAKDOWN_VERSION[0] ? BREAKDOWN_VERSION : nullptr,  // the installer's header
     .frame_crop = breakdown::FrameCrop,   // F1 > Display > Black bars: the 16 black lines left off (src/game/widescreen.cpp)
     .issues_url = "https://github.com/CaiusCodes/breakdown-xbox-pc-recomp/issues",  // F1 > Report a problem
-    .update_repo = "CaiusCodes/breakdown-xbox-pc-recomp",  // F1 > Check for updates: its latest release's Breakdown.zip
+    .update_repo = "CaiusCodes/breakdown-xbox-pc-recomp",  // F1 > Check for updates: its latest release's Windows zip
     .bug_state = breakdown::BugState,     // F8's bug mark: area, position, recent input (src/game/bug_state.cpp)
 };
