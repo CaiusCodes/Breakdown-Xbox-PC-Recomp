@@ -40,6 +40,7 @@
 #include "app/app.h"
 #include "app/update.h"
 #include "core/log.h"
+#include "platform/linux/linux_host.h"  // Args
 
 extern char** environ;
 

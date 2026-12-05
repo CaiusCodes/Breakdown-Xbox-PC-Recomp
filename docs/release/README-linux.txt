@@ -26,6 +26,13 @@ Steam Deck
 Add it to Steam in desktop mode: Steam > Games > Add a Non-Steam Game > Browse > this folder's Breakdown. It then
 starts from Game Mode with the Deck's controls. Do the first start (step 3) in desktop mode.
 
+Updates
+-------
+F1 > Check for updates looks for a newer release on GitHub (with your system's curl, or wget). Update to ... then
+downloads Breakdown-Linux-x64.tar.gz, installs it over this folder, closes the game and starts the new version, which
+builds its game code again first (a few minutes, as at the first start). Your game files, saves, settings and logs stay
+as they are. Without curl or wget the button opens the release page instead: extract the tar.gz over this folder.
+
 Keys, settings and folders
 --------------------------
 As in the Windows version: F1 opens the settings (on a controller hold Back and press Start), F2 the FPS counter,
