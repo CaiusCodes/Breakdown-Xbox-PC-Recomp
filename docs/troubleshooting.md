@@ -10,9 +10,9 @@ A disc image (`.iso`, a full disc dump or an xiso) or a folder of extracted game
 
 On Windows, run **Check my Breakdown copy.bat** from the Breakdown folder and pick your game folder (the one with `default.xbe`). It writes `Breakdown-copy-check.txt` on your Desktop, saying which release and version your copy is. It only reads your files. Attach that file if you report the problem.
 
-## Linux and Steam Deck
+## Linux
 
-- **Importing without a desktop:** setup needs a window, so do the first launch in Desktop Mode. From a terminal you can also import directly with `./Breakdown --import /path/to/your/copy`.
+- **Importing without a desktop:** setup needs a window. From a terminal you can also import directly with `./Breakdown --import /path/to/your/copy`. On a Steam Deck, see [Steam Deck setup](steam-deck.md).
 - **Importing a different copy:** delete `resources/game` in the Breakdown folder and launch again.
 - **Crash details:** run `./Breakdown` from a terminal to see a crash's call stack. The log has it too.
 
