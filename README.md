@@ -12,7 +12,7 @@ Widescreen, higher resolutions, **up to 144 FPS** and full keyboard and mouse co
 
 [All releases](https://github.com/CaiusCodes/Breakdown-Xbox-PC-Recomp/releases)
 
-<sub>Requires your own copy of Breakdown for the original Xbox.<br>No original game files or assets are included.</sub>
+<em>Requires your own copy of Breakdown for the original Xbox.<br>No original game files or assets are included.</em>
 
 Free and open-source.
 
