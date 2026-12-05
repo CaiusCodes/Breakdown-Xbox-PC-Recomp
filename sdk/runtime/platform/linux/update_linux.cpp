@@ -204,9 +204,13 @@ Response Get(const std::string& url, const fs::path& file, bool json, uint64_t t
     if (curl) {
         r.status = std::strtol(ReadFile(out).c_str(), nullptr, 10);
     } else {
-        for (size_t at = errors.find("HTTP/"); at != std::string::npos; at = errors.find("HTTP/", at + 5)) {
-            size_t sp = errors.find(' ', at);
-            if (sp != std::string::npos) r.status = std::strtol(errors.c_str() + sp + 1, nullptr, 10);
+        // the status lines only ("  HTTP/1.1 200 OK"): a header may hold "HTTP/" too (Server: SimpleHTTP/0.6)
+        std::istringstream lines(errors);
+        for (std::string line; std::getline(lines, line);) {
+            size_t at = line.find_first_not_of(' ');
+            if (at == std::string::npos || line.compare(at, 5, "HTTP/") != 0) continue;
+            size_t sp = line.find(' ', at);
+            if (sp != std::string::npos) r.status = std::strtol(line.c_str() + sp + 1, nullptr, 10);
         }
     }
     if (rc != 0 || !r.status) {
