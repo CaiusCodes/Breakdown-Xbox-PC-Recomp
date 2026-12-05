@@ -4,13 +4,11 @@
 
 <img src="docs/screenshots/title-16x9.jpg" alt="Breakdown title screen in 16:9" width="100%">
 
-A native Windows and Linux PC port of **Breakdown**, Namco's 2004 first-person action game for the original Xbox, built using static recompilation.
+A native Windows and Linux PC port of **Breakdown**, Namco's 2004 first-person action game for the original Xbox.
 
-Widescreen, higher resolutions, **up to 144 FPS** and full keyboard and mouse controls. No emulator required.
+Widescreen, higher resolutions, **up to 144 FPS** and full keyboard and mouse controls.
 
 ### [Download&nbsp;for&nbsp;Windows](https://github.com/CaiusCodes/Breakdown-Xbox-PC-Recomp/releases/latest/download/Breakdown-Windows-x64.zip) &nbsp;·&nbsp; [Download&nbsp;for&nbsp;Linux](https://github.com/CaiusCodes/Breakdown-Xbox-PC-Recomp/releases/latest/download/Breakdown-Linux-x64.tar.gz)
-
-[All releases](https://github.com/CaiusCodes/Breakdown-Xbox-PC-Recomp/releases)
 
 <em>Requires your own copy of Breakdown for the original Xbox.<br>No original game files or assets are included.</em>
 
@@ -24,13 +22,13 @@ Free and open-source.
 
 ### Graphics & Performance
 
-- **Widescreen and ultrawide support:** fills your screen without stretching, up to 32:9 (ultrawide is less tested)
+- **Widescreen and ultrawide support:** fills your screen without stretching, up to 32:9
 - **Render scaling:** 1.5x, 2x or 3x the original resolution, or Auto to match your display
 - **High frame rates:** 30, 60, 120 or 144 FPS at the game's normal speed
 - **Anti-aliasing:** FXAA or SMAA
 - **Image quality:** sharpening, anisotropic filtering and enhanced texture detail
 - **Display options:** fullscreen, borderless or windowed, V-Sync, FPS limit and FPS counter
-- **Visual options:** glow, motion blur and black bars can be turned off, and the HUD can sit at the screen edges or in the 4:3 area
+- **Visual options:** glow, motion blur and black bars can be turned off and adjustable HUD
 
 ### Controls & Quality of Life
 
