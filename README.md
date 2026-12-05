@@ -19,7 +19,9 @@ tip me on [Ko-fi](https://ko-fi.com/caiuscodes).
 
 ## Download & Installation
 
-**[Download the latest release](https://github.com/CaiusCodes/Breakdown-Xbox-PC-Recomp/releases/latest)**
+**[Download for Windows](https://github.com/CaiusCodes/Breakdown-Xbox-PC-Recomp/releases/latest/download/Breakdown-Windows-x64.zip)** · **[Download for Linux and Steam Deck](https://github.com/CaiusCodes/Breakdown-Xbox-PC-Recomp/releases/latest/download/Breakdown-Linux-x64.tar.gz)**
+
+### Windows
 
 1. Download `Breakdown-Windows-x64.zip` and extract the **Breakdown** folder anywhere you can write to (not Program Files).
 2. Run `Breakdown.exe`.
@@ -33,10 +35,21 @@ After setup, simply run `Breakdown.exe` to play. Your original copy is never cha
 
 Everything lives inside the Breakdown folder, so you can move it anywhere. If you'd rather keep your saves somewhere else, such as another drive or a synced folder, pick a folder under **Game saves** in setup.
 
+### Linux and Steam Deck
+
+A native Linux version, with no Wine or Proton needed.
+
+1. Download `Breakdown-Linux-x64.tar.gz` and extract the **Breakdown** folder anywhere you can write to, for example `~/Games/Breakdown`.
+2. Run `./Breakdown`, from your file manager or a terminal.
+3. Select your copy of the game in the setup window: a disc image (`.iso`) or a folder of game files.
+4. The first start builds the game for your PC. This takes a few minutes on a Steam Deck and only happens once.
+
+**Steam Deck:** do the first start in Desktop Mode. Then add it to Steam (**Games > Add a Non-Steam Game > Browse**, and pick `Breakdown` in the folder) to play from Game Mode with the Deck's controls.
+
 ### System Requirements
 
-- Windows 10 or 11 (64-bit)
-- A DirectX 12 compatible graphics card
+- Windows 10 or 11 (64-bit) with a DirectX 12 compatible graphics card, or
+- 64-bit Linux with Vulkan 1.3 drivers and glibc 2.39 or newer (SteamOS 3.7 and later, CachyOS, Arch, Fedora 40, Ubuntu 24.04 and later)
 - Your own copy of **Breakdown (USA)** for the original Xbox
 
 Region-free and HDD-ready copies work too. If setup doesn't accept your copy, run `Check my Breakdown copy.bat` to find out why.
