@@ -44,6 +44,8 @@ A native Linux version, with no Wine or Proton needed.
 
 **Steam Deck:** do the first start in Desktop Mode. Then add it to Steam (**Games > Add a Non-Steam Game > Browse**, and pick `Breakdown` in the folder) to play from Game Mode with the Deck's controls.
 
+![Locked on in the office](docs/screenshots/office-soldiers.jpg)
+
 ### System Requirements
 
 - Windows 10 or 11 (64-bit) with a DirectX 12 compatible graphics card, or
@@ -51,8 +53,6 @@ A native Linux version, with no Wine or Proton needed.
 - Your own copy of **Breakdown (USA)** for the original Xbox
 
 Region-free and HDD-ready copies work too. If setup doesn't accept your copy, run `Check my Breakdown copy.bat` to find out why.
-
-![Locked on in the office](docs/screenshots/office-soldiers.jpg)
 
 ## Features
 
