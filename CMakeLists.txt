@@ -64,6 +64,13 @@ if(GIT_FOUND)
         endif()
     endif()
 endif()
+# breakdown-recomp: a copy of the sources without git (the Linux build machine gets a git archive) takes the version
+# from version.txt, which the copy's maker writes (git describe, as above); the updater offers nothing without one
+if(BREAKDOWN_VERSION STREQUAL "" AND EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/version.txt)
+    file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/version.txt BREAKDOWN_VERSION LIMIT_COUNT 1)
+    string(STRIP "${BREAKDOWN_VERSION}" BREAKDOWN_VERSION)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/version.txt)
+endif()
 configure_file(src/common/version.h.in ${CMAKE_CURRENT_BINARY_DIR}/version/breakdown_version.h @ONLY)
 set_source_files_properties(src/common/game_info.cpp PROPERTIES INCLUDE_DIRECTORIES ${CMAKE_CURRENT_BINARY_DIR}/version)
 message(STATUS "Breakdown version: ${BREAKDOWN_VERSION}")

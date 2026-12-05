@@ -234,8 +234,7 @@ void WriteDefaultSettings() {
 void MarkPrepared() {
     std::ofstream f(Paths().runtime / kPrepared);
     f << "# written by Breakdown --prepare once the game was imported and its code built for this PC\n";
-    // kGame.version directly: CurrentVersion() lives in update.cpp, which the Linux build leaves out
-    f << "version = \"" << (kGame.version ? Utf8(kGame.version) : std::string()) << "\"\n";
+    f << "version = \"" << CurrentVersion() << "\"\n";
 }
 
 }  // namespace

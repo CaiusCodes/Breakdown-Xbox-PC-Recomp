@@ -341,16 +341,24 @@ int main(int argc, char** argv) {
     SDL_SetHint(SDL_HINT_APP_NAME, "Breakdown");
 
     bool relaunched = app::HasArg("--relaunched");
+    // breakdown-recomp patch: what an update left is removed first (update_linux.cpp); --check-updates checks without
+    // a window and exits, into its own log so the player's is not rotated
+    bool updated = app::HasArg("--updated");
+    bool check_updates = app::HasArg("--check-updates");
+    if (!relaunched) app::CleanUpAfterUpdate(updated);
     std::string log = app::kGame.log;
     if (app::Instance() > 1) log += "-" + std::to_string(app::Instance());
     if (app::Testing()) log += "-test";
     // breakdown-recomp patch: RecompLauncher's setup step (app/prepare.cpp), without a window, into its own log
     bool prepare = app::HasArg("--prepare");
-    if (prepare) log += "-prepare";
+    if (check_updates) log += "-update";
+    else if (prepare) log += "-prepare";
     logx::Init((app::Testing() ? app::TestOut() : app::Paths().logs).string(), log, relaunched);
     if (prepare) return app::PrepareCommand();
+    if (check_updates) return app::UpdateCommand(app::HasArg("--install-update"));
     app::Load();
     if (app::kGame.init) app::kGame.init();
+    if (updated) LOGR("Started by an update");
 
     app::GameFiles game;
     bool have_game = false;
@@ -454,5 +462,6 @@ int main(int argc, char** argv) {
     }
     app::TestEnd("closed before the end");
     logx::Flush();
+    app::StartUpdatedVersion();  // breakdown-recomp patch: an installed update takes the process over
     kernel::Shutdown(0);
 }
