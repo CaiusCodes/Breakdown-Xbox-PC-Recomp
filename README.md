@@ -1,6 +1,6 @@
 # Breakdown Xbox PC Recomp
 
-<p align="center"><img src="docs/images/cover.png" alt="Breakdown cover art" width="360"></p>
+![Breakdown title screen in 16:9](docs/screenshots/title-16x9.jpg)
 
 A native Windows and Linux PC port of **Breakdown**, Namco's 2004 first-person action game for the original Xbox.
 
@@ -12,8 +12,6 @@ Like the recomp and want to support future projects? You can
 tip me on [Ko-fi](https://ko-fi.com/caiuscodes).
 
 [![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/caiuscodes)
-
-![Breakdown title screen in 16:9](docs/screenshots/title-16x9.jpg)
 
 > **You must provide your own copy of Breakdown for the original Xbox.** No original game files, code or assets are distributed with this project. The setup imports everything it needs from your own copy the first time you play.
 
@@ -67,7 +65,7 @@ Region-free and HDD-ready copies work too. If setup doesn't accept your copy, ru
 - Fullscreen, borderless or windowed, with V-Sync and an optional FPS counter
 - Starts out looking exactly like the Xbox version. Everything else is one press of **F1** away
 
-![Solus](docs/screenshots/solus-6.jpg)
+![The desert outside](docs/screenshots/desert.jpg)
 
 ### Controls & Quality of Life
 
@@ -79,7 +77,7 @@ Region-free and HDD-ready copies work too. If setup doesn't accept your copy, ru
 - Built-in update checker
 - Portable, with saves and settings kept in the game folder
 
-![The desert outside](docs/screenshots/desert.jpg)
+![Solus](docs/screenshots/solus-6.jpg)
 
 ### Extras & Cheats
 
