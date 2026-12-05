@@ -4,7 +4,7 @@
 
 <img src="docs/screenshots/title-16x9.jpg" alt="Breakdown title screen in 16:9" width="100%">
 
-A free and open-source native Windows and Linux PC port of **Breakdown**, Namco's 2004 first-person action game for the original Xbox, built using static recompilation.
+A native Windows and Linux PC port of **Breakdown**, Namco's 2004 first-person action game for the original Xbox, built using static recompilation.
 
 Widescreen, higher resolutions, **up to 144 FPS** and full keyboard and mouse controls. No emulator required.
 
@@ -12,11 +12,13 @@ Widescreen, higher resolutions, **up to 144 FPS** and full keyboard and mouse co
 
 [All releases](https://github.com/CaiusCodes/Breakdown-Xbox-PC-Recomp/releases)
 
+<sub>Requires your own copy of Breakdown for the original Xbox.<br>No original game files or assets are included.</sub>
+
+Free and open-source.
+
 [![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/caiuscodes)
 
 </div>
-
-> **You must provide your own copy of Breakdown for the original Xbox.** No original game files, code or assets are included.
 
 ## Features
 
