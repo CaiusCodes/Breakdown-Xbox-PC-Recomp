@@ -34,6 +34,9 @@ ReportState Report();
 // --save-report: the same zip without the menu, nor Explorer or the browser afterwards, then exits (0 written). The
 // environment variable BREAKDOWN_REPORT_DIR puts it in another folder than the Desktop.
 int ReportCommand();
+// --check-copy [folder]: what release a game copy's default.xbe is, written to <name>-copy-check.txt on the Desktop
+// (or BREAKDOWN_REPORT_DIR) and opened there (copy_check.cpp); asks for the folder when none is given
+int CopyCheckCommand();
 
 // the machine in a few lines (system_info.cpp): version, OS, CPU, RAM, GPUs, display; for the log and info.txt
 std::vector<std::string> SystemSummary();

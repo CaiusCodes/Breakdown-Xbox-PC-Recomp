@@ -91,6 +91,11 @@ const gameimport::Profile kProfile = [] {
                        // one code byte at 0x1AD5D6 jnl -> jmp, which skips the media check's failure path in the XAPI
                        // start-up (0x1AD39E succeeds here anyway); whole file 28c53bd859f37f636ca2cb128685789fee7e7d2d
                        "7b66c7c5712ab2accde329255d0b2a069f6b25ba"};
+    // Check my Breakdown copy (Breakdown.exe --check-copy): the blocks a copy changed from this release
+    p.xbe_size = 2715648;
+    p.xbe_blocks =
+#include "xbe_blocks.inc"
+        ;
     p.required = {"default.xbe",           "stream/bgm.sth",         "stream/bgm.stw",
                   "stream/voice.sth",      "stream/voice.stw",       "stream/se.sth",
                   "stream/se.stw",         "romdata/common/base.pak", "romdata/common/title.pak",

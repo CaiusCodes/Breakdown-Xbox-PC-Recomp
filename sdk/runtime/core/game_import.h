@@ -22,6 +22,10 @@ struct Profile {
     std::vector<std::string> required;      // files the game needs, '/' separated, from the game's root
     std::vector<std::string> required_dirs; // folders, the same way
     uint32_t min_files = 0;                 // a complete copy has at least this many files
+    // breakdown-recomp patch: --check-copy (app/copy_check.cpp) compares a player's default.xbe of this size with the
+    // supported release in 1 KB blocks: the first 8 bytes of each block's SHA-1, as hex; empty leaves it out
+    uint32_t xbe_size = 0;
+    const char* xbe_blocks = nullptr;
 };
 
 enum class Kind { None, Folder, DiscImage, Xiso };

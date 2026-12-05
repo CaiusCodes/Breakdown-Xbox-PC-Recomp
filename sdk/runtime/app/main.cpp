@@ -407,6 +407,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     bool updated = std::wcsstr(GetCommandLineW(), L"--updated") != nullptr;
     bool check_updates = std::wcsstr(GetCommandLineW(), L"--check-updates") != nullptr;
     bool save_report = std::wcsstr(GetCommandLineW(), L"--save-report") != nullptr;
+    bool check_copy = std::wcsstr(GetCommandLineW(), L"--check-copy") != nullptr;  // copy_check.cpp
     // breakdown-recomp patch: RecompLauncher's setup step (prepare.cpp), without a window, into its own log
     bool prepare = std::wcsstr(GetCommandLineW(), L"--prepare") != nullptr;
     if (!relaunched) app::CleanUpAfterUpdate(updated);
@@ -414,11 +415,12 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     if (app::Instance() > 1) log += "-" + std::to_string(app::Instance());
     // breakdown-recomp patch: Paths(); a test run's log goes into its own folder (test_mode.cpp)
     if (app::Testing()) log += "-test";
-    if (check_updates || save_report) log += "-update";  // breakdown-recomp patch
+    if (check_updates || save_report || check_copy) log += "-update";  // breakdown-recomp patch
     else if (prepare) log += "-prepare";                 // breakdown-recomp patch
     logx::Init((app::Testing() ? app::TestOut() : app::Paths().logs).string(), log, relaunched);
     if (!relaunched && !app::Testing()) app::PruneCrashDumps();  // breakdown-recomp patch
     if (save_report) return app::ReportCommand();  // breakdown-recomp patch
+    if (check_copy) return app::CopyCheckCommand();  // breakdown-recomp patch
     if (prepare) return app::PrepareCommand();     // breakdown-recomp patch
     if (check_updates) {  // breakdown-recomp patch
         for (const std::string& l : app::SystemSummary()) LOGR("%s", l.c_str());

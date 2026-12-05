@@ -8,7 +8,7 @@ Only **Breakdown (USA)** is supported. Region-free, HDD-ready and other copies p
 
 A disc image (`.iso`, a full disc dump or an xiso) or a folder of extracted game files both work. A folder needs `default.xbe` and the `romdata` and `stream` folders.
 
-On Windows, run **Check my Breakdown copy.bat** from the Breakdown folder and pick your game folder (the one with `default.xbe`). It writes `Breakdown-copy-check.txt` on your Desktop, saying which release and version your copy is. It only reads your files. Attach that file if you report the problem.
+On Windows, run **Check my Breakdown copy.bat** from the Breakdown folder (or `Breakdown.exe --check-copy`) and pick your game folder (the one with `default.xbe`). It writes `Breakdown-copy-check.txt` on your Desktop, saying which release and version your copy is. It only reads your files. Attach that file if you report the problem.
 
 ## Linux
 
