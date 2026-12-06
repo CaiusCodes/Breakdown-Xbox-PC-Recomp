@@ -165,8 +165,10 @@ X86_FUNC(sub_0018E7B0) {
 // must match whatever the frame rate.
 namespace breakdown {
 bool PlayerPose(float pos[3], float& yaw, float& pitch);  // mouse_look.cpp
+void WatchAbsFrame();                                     // mouse_look.cpp
 namespace {
 void PoseLog() {
+    WatchAbsFrame();
 #ifdef BREAKDOWN_APP
     static const double every = app::Testing() ? std::atof(app::TestOption("pose_log").c_str()) / 1000.0 : 0;
     if (every <= 0) return;

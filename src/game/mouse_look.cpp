@@ -405,6 +405,40 @@ void Step(uint32_t player, long frame) {
         }
     }
 }
+// test aid (overnight audit): "watch_abs addr,len,from,to", the same for a guest address (hex), from the main loop
+// whether or not a hero is up (frame_rate.cpp calls it each frame)
+void StepAbs(long frame) {
+    static unsigned addr = 0, len = 0;
+    static long from = 0, to = 0;
+    static bool ok = std::sscanf(app::TestOption("watch_abs").c_str(), "%x,%x,%ld,%ld", &addr, &len, &from, &to) == 4;
+    static bool started = false, done = false;
+    if (!ok || done) return;
+    if (!started && frame >= from) {
+        started = true;
+        uintptr_t a = uintptr_t(kernel::g_base + addr);
+        g_page = reinterpret_cast<uint8_t*>(a & ~uintptr_t(4095));
+        g_lo = a;
+        g_hi = a + len;
+        AddVectoredExceptionHandler(1, Veh);
+        g_on = true;
+        DWORD old;
+        VirtualProtect(g_page, 4096, PAGE_READONLY, &old);
+        LOGR("watch: %08X..+%X from %ld", addr, len, frame);
+    } else if (started && frame >= to) {
+        done = true;
+        g_on = false;
+        DWORD old;
+        VirtualProtect(g_page, 4096, PAGE_READWRITE, &old);
+        HMODULE dll = GetModuleHandleW(L"Breakdown.dll");
+        for (int i = 0; i < g_nhits.load(); i++) {
+            const Hit& h = g_hits[i];
+            LOGR("watch: %zu writes from %s+%llX, guest returns %08X %08X %08X %08X %08X %08X", size_t(h.count),
+                 dll && h.rip >= uintptr_t(dll) && h.rip < uintptr_t(dll) + 0x4000000 ? "Breakdown.dll" : "exe",
+                 (unsigned long long)(h.rip - (dll ? uintptr_t(dll) : 0)), h.ret[0], h.ret[1], h.ret[2], h.ret[3],
+                 h.ret[4], h.ret[5]);
+        }
+    }
+}
 }  // namespace wwatch
 #endif
 
@@ -641,6 +675,29 @@ void Release() {
 #endif
 
 }  // namespace
+
+// frame_rate.cpp: the absolute watch test aid, each main loop frame
+void WatchAbsFrame() {
+#if defined(_WIN32) && defined(BREAKDOWN_APP)
+    if (app::Testing()) wwatch::StepAbs(long(app::TestFrames()));
+    // test aid: "peek ptr,off,count,every" logs count dwords at [ptr]+off every that many frames
+    if (app::Testing()) {
+        static unsigned ptr = 0, off = 0, count = 0, every = 0;
+        static bool ok = std::sscanf(app::TestOption("peek").c_str(), "%x,%x,%x,%u", &ptr, &off, &count, &every) == 4;
+        static long last = -1000000;
+        long f = long(app::TestFrames());
+        if (ok && every && f - last >= long(every)) {
+            last = f;
+            uint32_t b = kernel::R32(ptr);
+            char line[600];
+            int n = std::snprintf(line, sizeof(line), "peek %ld [%X]=%X:", f, ptr, b);
+            for (unsigned i = 0; b && i < count && i < 48 && n < 560; i++)
+                n += std::snprintf(line + n, sizeof(line) - n, " %08X", kernel::R32(b + off + i * 4));
+            LOGR("%s", line);
+        }
+    }
+#endif
+}
 
 // bug_state.cpp: the player object while walking (0 otherwise)
 uint32_t PlayerObject() { return g_dp.cam && g_dp.frames - g_dp.seen <= 2 ? g_dp.cam - 0x3A0 : 0; }
