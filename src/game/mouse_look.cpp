@@ -119,7 +119,7 @@ float FrameScale() {
     float dt;
     std::memcpy(&dt, &u, 4);
     if (!(dt > 0)) return 1;
-    return std::clamp(dt * 30.0f, 0.25f, 2.0f);
+    return std::clamp(dt * 30.0f, 0.1f, 2.0f);  // breakdown-recomp patch (overnight audit): 0.25 cut 144 fps (0.21) short; 0.1 down to 300 fps
 }
 
 float Wrap(float deg) { return std::remainder(deg, 360.0f); }

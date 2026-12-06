@@ -1,4 +1,5 @@
 #include "common/app_build.h"  // breakdown-recomp patch: BREAKDOWN_APP
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -23,6 +24,7 @@ void GameMenu(app::MenuTab tab);
 void DrawBuildTag(double fps);
 extern bool g_frame_rate_60;
 extern uint32_t g_frame_rate;
+extern uint32_t g_test_fps;
 extern const wchar_t* const kFrameRates[];
 void MigrateFrameRate();
 extern bool g_mouse_look;
@@ -33,6 +35,7 @@ extern bool g_completion_100;
 extern bool g_skip_intro;
 extern bool g_hud_edges;
 extern bool g_hide_black_bars;
+extern uint32_t g_field_of_view;
 extern bool g_matching_punches;
 float FrameCrop();
 extern bool g_infinite_health;
@@ -64,6 +67,10 @@ void TestInit() {
     gpu::wide::g_glow = app::TestOption("glow") != "0";
     gpu::wide::g_motion_blur = app::TestOption("motion_blur") != "0";
     diag::g_detailed = app::TestOption("detailed_captures") == "1";
+    // breakdown-recomp patch (overnight audit): the new picture settings, to compare them in test runs
+    if (std::string v = app::TestOption("field_of_view"); !v.empty()) breakdown::g_field_of_view = uint32_t(std::atoi(v.c_str()));
+    if (std::string v = app::TestOption("brightness"); !v.empty()) gpu::wide::g_brightness = uint32_t(std::atoi(v.c_str()));
+    if (std::string v = app::TestOption("glow_strength"); !v.empty()) gpu::wide::g_glow_strength = uint32_t(std::atoi(v.c_str()));
     if (diag::g_detailed) {
         diag::g_detailed_dir = app::TestOption("out").empty() ? diag::g_detailed_dir
                                                                : std::filesystem::path(app::TestOption("out")) / "captures";
@@ -71,7 +78,12 @@ void TestInit() {
         std::filesystem::create_directories(diag::g_detailed_dir, ec);
     }
     std::string rate = app::TestOption("frame_rate");
-    breakdown::g_frame_rate = rate.size() == 1 && rate[0] >= '0' && rate[0] <= '3' ? uint32_t(rate[0] - '0') : 0;
+    breakdown::g_frame_rate = rate.size() == 1 && rate[0] >= '0' && rate[0] <= '6' ? uint32_t(rate[0] - '0') : 0;
+    // "fps N": play at any rate above 60 (or 60), for checking the game's timing at rates the menu does not offer
+    if (uint32_t n = uint32_t(std::atoi(app::TestOption("fps").c_str())); n >= 60 && n <= 1000) {
+        breakdown::g_test_fps = n;
+        if (!breakdown::g_frame_rate) breakdown::g_frame_rate = 1;
+    }
 #endif
 }
 
@@ -123,7 +135,7 @@ const app::GameInfo app::kGame = {
     .missing = L"Put the game in the assets folder: its disc image (.iso), or default.xbe with its folders beside it.",
     .images = {{"default.xbe", "Breakdown"}},  // breakdown-recomp: exe/DLL name; each recompiled xbe and its exe, for title launches
     .options = {{"frame_rate_60", &breakdown::g_frame_rate_60, nullptr},  // game settings kept in the settings file
-                {"frame_rate", nullptr, &breakdown::g_frame_rate},  // 0 30 fps, 1 60, 2 120, 3 144 (src/game/frame_rate.cpp)
+                {"frame_rate", nullptr, &breakdown::g_frame_rate},  // 0 30 fps, 1 60, 2 120, 3 144, 4 165, 5 240, 6 display (src/game/frame_rate.cpp)
                 {"mouse_look", &breakdown::g_mouse_look, nullptr},
                 {"mouse_sensitivity", nullptr, &breakdown::g_mouse_sensitivity},  // percent, 100 = 0.04 degrees a count
                 {"mouse_invert_y", &breakdown::g_mouse_invert_y, nullptr},
@@ -133,6 +145,9 @@ const app::GameInfo app::kGame = {
                 {"matching_punches", &breakdown::g_matching_punches, nullptr},  // F1 > Controls (keyboard_pad.cpp)
                 {"glow", &gpu::wide::g_glow, nullptr},  // the glow pass (gpu/widescreen.h; F1 > Display > Glow)
                 {"motion_blur", &gpu::wide::g_motion_blur, nullptr},  // F1 > Graphics > Motion blur (d3d12.cpp)
+                {"glow_strength", nullptr, &gpu::wide::g_glow_strength},  // percent, F1 > Graphics (d3d12.cpp)
+                {"brightness", nullptr, &gpu::wide::g_brightness},  // percent, F1 > Graphics (d3d12.cpp gamma lookup)
+                {"field_of_view", nullptr, &breakdown::g_field_of_view},  // degrees at 4:3, 0 the game's (widescreen.cpp)
                 {"detailed_captures", &diag::g_detailed, nullptr},  // F8 saves the frame's draws (core/diag.h; F1 > Game)
                 {"completion_100", &breakdown::g_completion_100, nullptr},  // Extras all open (src/game/unlocks.cpp)
                 {"skip_intro", &breakdown::g_skip_intro, nullptr},  // start at the title (src/game/intro_skip.cpp)

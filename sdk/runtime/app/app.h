@@ -79,6 +79,7 @@ void LogSystem();    // the machine and the settings, at a run's start
 // breakdown-recomp patch: running under Wine (Proton on Linux and the Steam Deck)
 bool OnWine();
 void ApplyDisplay();  // any thread
+void ToggleFullscreen();  // breakdown-recomp patch: Alt+Enter / F11, window <-> full screen (settings.cpp)
 struct Mode {
     uint32_t width, height;
 };

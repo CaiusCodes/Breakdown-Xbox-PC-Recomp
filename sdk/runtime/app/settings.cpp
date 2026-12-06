@@ -51,6 +51,8 @@ void Load() {
             else t.insert(key, int64_t(std::strtoll(v.c_str(), nullptr, 10)));
         }
         if (TestOption("dump_textures") == "1") t.insert("dump_textures", true);  // to look at the game's own textures
+        // breakdown-recomp patch (overnight audit): "vsync 0" to measure frame rates above the display's
+        if (std::string v = TestOption("vsync"); !v.empty()) t.insert("vsync", v != "0");
         // and the title's own on/off settings a test file names (e.g. hide_black_bars 1)
         for (const Option& o : kGame.options)
             if (o.flag && !TestOption(o.key).empty()) t.insert(o.key, TestOption(o.key) == "1");
@@ -130,8 +132,35 @@ toml::table Table() {
 
 void Save() {
     if (Testing()) return;  // breakdown-recomp patch: a test run leaves the player's settings alone
-    std::ofstream f(File());
-    f << Table() << "\n";
+    // breakdown-recomp patch (overnight audit, after upstream b848b1b): written beside the real file and renamed over
+    // it, so a crash or power cut mid save keeps the old settings instead of an empty file
+    std::filesystem::path tmp = File();
+    tmp += ".tmp";
+    {
+        std::ofstream f(tmp);
+        f << Table() << "\n";
+        f.close();
+        if (!f) return;
+    }
+    std::error_code ec;
+    std::filesystem::rename(tmp, File(), ec);
+    if (ec) LOGR("settings: could not save (%s)", ec.message().c_str());
+}
+
+// breakdown-recomp patch (overnight audit, 2026-12-06; j's wishlist): Alt+Enter and F11 switch between a window and
+// the full screen mode last used (borderless until one was), saved like the menu's own change
+void ToggleFullscreen() {
+    Settings& s = Get();
+    static DisplayMode last_full = DisplayMode::Borderless;
+    if (s.display_mode == DisplayMode::Windowed) {
+        s.display_mode = last_full;
+    } else {
+        last_full = s.display_mode;
+        s.display_mode = DisplayMode::Windowed;
+    }
+    LOGR("display: %s (Alt+Enter or F11)", kModes[uint32_t(s.display_mode)]);
+    Save();
+    ApplyDisplay();
 }
 
 void LogSettings() {

@@ -24,6 +24,7 @@ extern bool g_completion_100;   // src/game/unlocks.cpp
 extern bool g_skip_intro;       // src/game/intro_skip.cpp
 extern bool g_hud_edges;        // src/game/widescreen.cpp
 extern bool g_hide_black_bars;  // src/game/widescreen.cpp
+extern uint32_t g_field_of_view;  // src/game/widescreen.cpp
 extern bool g_infinite_health;  // src/game/cheats.cpp
 extern bool g_no_clip;          // src/game/cheats.cpp
 extern bool g_all_key_items;    // src/game/cheats.cpp
@@ -87,10 +88,22 @@ void GameMenu(app::MenuTab tab) {
             LOGR("settings menu: black bars %s", g_hide_black_bars ? "hidden" : "shown");
             app::Save();
         }
-        const char* rates[] = {"30 fps (original)", "60 fps", "120 fps", "144 fps"};
-        if (Combo("Frame rate", g_frame_rate, rates, 4,
-                  "The game runs at its normal speed at any of these, only smoother. 120 and 144 need a display that "
-                  "fast. Menus stay at 60.")) {
+        // breakdown-recomp patch (overnight audit, 2026-12-06): field of view, j's wishlist
+        {
+            uint32_t fov = g_field_of_view < 65 ? 65 : g_field_of_view;
+            app::Row("Field of view");
+            if (app::Slider("##fov", fov, 65, 110, fov == 65 ? "65 (game)" : "%d")) {
+                g_field_of_view = fov <= 65 ? 0 : fov;
+                app::Save();
+            }
+            app::Hint("How wide the view is while you play, in degrees across a 4:3 picture (wider screens see more "
+                      "at the sides on top). 65 is the game's own. Cutscenes keep the game's framing.");
+        }
+        const char* rates[] = {"30 fps (original)", "60 fps", "120 fps", "144 fps", "165 fps", "240 fps",
+                               "Display refresh rate"};
+        if (Combo("Frame rate", g_frame_rate, rates, 7,
+                  "The game runs at its normal speed at any of these, only smoother. Above 60 needs a display that "
+                  "fast (Display refresh rate follows yours, up to 360). Menus stay at 60.")) {
             ApplyFrameRate();
             app::Save();
         }
@@ -106,10 +119,20 @@ void GameMenu(app::MenuTab tab) {
             app::Save();
         // breakdown-recomp patch (j, 2026-11-17: flips look smeared): the game's motion blur, the last frame laid
         // over the new one while flipping, falling and the like
+        if (gpu::wide::g_glow) {  // breakdown-recomp patch (overnight audit): how strong, j's wishlist
+            app::Row("Glow strength");
+            if (app::Slider("##glowk", gpu::wide::g_glow_strength, 10, 200, "%d%%")) app::Save();
+            app::Hint("How much light the glow adds: 100% is the game's own.");
+        }
         if (Check("Motion blur", gpu::wide::g_motion_blur,
                   "The game's motion blur: during flips, falls and fast moves the last frame shows through the new "
                   "one, as on the Xbox. Off for a clear picture all the time."))
             app::Save();
+        // breakdown-recomp patch (overnight audit, 2026-12-06): j's wishlist
+        app::Row("Brightness");
+        if (app::Slider("##bright", gpu::wide::g_brightness, 50, 200, "%d%%")) app::Save();
+        app::Hint("Lifts or lowers the darker parts of the picture without washing out the brightest: 100% is the "
+                  "game's own. The game itself is dark in places, as on the Xbox.");
         break;
     }
     case app::MenuTab::Game: {

@@ -11,6 +11,7 @@
 #include "common/app_build.h"  // breakdown-recomp patch: BREAKDOWN_APP
 #include <algorithm>
 #include <bit>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -25,12 +26,47 @@
 #include "xdk/hle.h"
 
 namespace breakdown {
+
+uint32_t PlayerObject();  // mouse_look.cpp: the hero while walking with the camera on it, else 0
+
+// breakdown-recomp patch (overnight audit, 2026-12-06; j's wishlist and players' feedback, FOV at 32:9): F1 > Display
+// > Field of view. The game's view is 65 degrees across at 4:3 (the angle it gives its own view test, 0x24880); the
+// setting is that angle, 65 the game's own, up to 110. It widens the view both ways (clip x and y columns, on top of
+// the widescreen's x), only while the hero is walking with the camera on it (mouse_look.cpp PlayerObject): cutscenes,
+// the bed, the training glass rooms and menus keep the game's framing. The change eases in and out over a quarter of a
+// second so a switch between the two is not a jump. Every culling test the widescreen widens (the projection's own
+// frustum, the camera objects' 0x18B080, the game's view test 0x24880) is widened by the same amount, so nothing at
+// the wider edges is left out. settings.toml: field_of_view (0 or 65: the game's).
+uint32_t g_field_of_view = 0;
+
 namespace {
+
+constexpr float kGameFov = 65.0f;
+constexpr float kDeg = 3.14159265f / 180;
+
+// how many times wider (tan of the half angle) the view is than the game's, both ways; eased toward the target
+float FovFactor() {
+    static float current = 1;
+    static auto last = std::chrono::steady_clock::now();
+    float want = 1;
+    if (g_field_of_view > kGameFov + 0.5f && PlayerObject()) {
+        float fov = std::min(float(g_field_of_view), 110.0f);
+        want = std::tan(fov * 0.5f * kDeg) / std::tan(kGameFov * 0.5f * kDeg);
+    }
+    auto now = std::chrono::steady_clock::now();
+    float dt = std::chrono::duration<float>(now - last).count();
+    last = now;
+    if (current != want) {
+        float step = std::max(dt, 0.0f) * 4.0f * std::max(want, current);  // a quarter of a second for the whole way
+        current = current < want ? std::min(want, current + step) : std::max(want, current - step);
+    }
+    return current;
+}
 
 constexpr uint32_t kProjection = 0x4355B0;
 
 std::mutex g_lock;
-float g_in[16], g_out[16], g_k = 1;  // the game's last matrix, what it became, by how much
+float g_in[16], g_out[16], g_k = 1, g_f = 1;  // the game's last matrix, what it became, by how much (across, both ways)
 bool g_have = false;
 
 void Read(float m[16]) {
@@ -43,19 +79,25 @@ void Write(const float m[16]) {
 void Widen() {
     float k = app::WideView();
     std::lock_guard lock(g_lock);
+    float f = FovFactor();
     float m[16];
     Read(m);
     if (g_have && std::memcmp(m, g_out, sizeof(m)) == 0) {
-        if (k == g_k) return;               // already widened by this much
+        if (k == g_k && f == g_f) return;   // already widened by this much
         std::memcpy(m, g_in, sizeof(m));    // the setting changed: start again from the game's
     }
     if (m[11] == 0) return;                 // orthographic: flat draws, the renderer's (row major, _24)
     std::memcpy(g_in, m, sizeof(m));
-    for (int r = 0; r < 4; r++) m[r * 4] /= k;
+    for (int r = 0; r < 4; r++) {
+        m[r * 4] /= k * f;
+        m[r * 4 + 1] /= f;
+    }
     std::memcpy(g_out, m, sizeof(m));
+    bool changed = k != g_k || f != g_f;
     g_k = k;
+    g_f = f;
     g_have = true;
-    if (k != 1) Write(m);
+    if (k != 1 || f != 1 || changed) Write(m);
     static int logged = 0;
     if (logged++ < 4) LOGR("breakdown: camera x scale %.4f -> %.4f (view %.3f times 4:3)", g_in[0], m[0], k);
 }
@@ -117,15 +159,16 @@ X86_FUNC(sub_0018D730) {
 // from a copy of the matrix widened as Widen does. A matrix already widened only culls a little less.
 X86_EXTERN_FUNC(__imp__sub_0018B080);
 X86_FUNC(sub_0018B080) {
-    float k = app::WideView();
+    float k = app::WideView(), f = breakdown::g_f;  // f: the field of view's factor Widen last used
     uint32_t arg = ctx.esp + 4, m = kernel::R32(arg);
     static uint32_t copy = 0;
-    if (k > 1.001f && m && mem::IsCommitted(m) && mem::IsCommitted(m + 63) &&
+    if ((k > 1.001f || f > 1.001f) && m && mem::IsCommitted(m) && mem::IsCommitted(m + 63) &&
         std::bit_cast<float>(kernel::R32(m + 11 * 4)) != 0) {  // perspective only (row major _24)
         if (!copy) copy = mem::AllocSystem(64);
         for (uint32_t i = 0; i < 16; i++) {
             float v = std::bit_cast<float>(kernel::R32(m + i * 4));
-            if (i % 4 == 0) v /= k;  // the clip x column, as Widen
+            if (i % 4 == 0) v /= k * f;  // the clip x column, as Widen
+            if (i % 4 == 1) v /= f;      // and y for the field of view
             kernel::W32(copy + i * 4, std::bit_cast<uint32_t>(v));
         }
         static uint32_t seen[8];  // each caller once
@@ -330,15 +373,17 @@ X86_FUNC(sub_00192A90) {
 // (tan(half) times WideView); the aspect is changed with it so the angle up and down stays the game's.
 X86_EXTERN_FUNC(__imp__sub_00024880);
 X86_FUNC(sub_00024880) {
-    float k = app::WideView();
+    float k = app::WideView(), f = breakdown::g_f;  // f: the field of view's factor (both ways), as Widen last set
     uint32_t pf = ctx.esp + 8, pa = ctx.esp + 12;  // after the return address: matrix, field of view, aspect, far
     uint32_t f0 = kernel::R32(pf), a0 = kernel::R32(pa);
     float fov = std::bit_cast<float>(f0), aspect = std::bit_cast<float>(a0);
-    if (k > 1.001f && fov > 1 && fov < 170 && aspect > 0.1f) {
+    if ((k > 1.001f || f > 1.001f) && fov > 1 && fov < 170 && aspect > 0.1f) {
         constexpr float kRad = 3.14159265f / 180;
-        float wide = 2 * std::atan(k * std::tan(fov * 0.5f * kRad)) / kRad;
+        float wide = 2 * std::atan(k * f * std::tan(fov * 0.5f * kRad)) / kRad;
+        // the angle up and down is the field of view over the aspect (the game's); widened by f as the projection
+        float up = fov / aspect, up_wide = 2 * std::atan(f * std::tan(up * 0.5f * kRad)) / kRad;
         kernel::W32(pf, std::bit_cast<uint32_t>(wide));
-        kernel::W32(pa, std::bit_cast<uint32_t>(aspect * wide / fov));
+        kernel::W32(pa, std::bit_cast<uint32_t>(wide / up_wide));
         static int logged = 0;
         if (logged++ < 2) LOGR("breakdown: the game's view test widened from %.1f to %.1f degrees across", fov, wide);
     }

@@ -146,9 +146,9 @@ std::vector<std::string> BugState() {
             }
         }
     }
-    static const char* const kRates[] = {"30", "60", "120", "144"};
+    static const char* const kRates[] = {"30", "60", "120", "144", "165", "240", "display"};
     std::snprintf(line, sizeof(line), "Settings: %s fps, infinite health %s, mouse look %s, level select %s",
-                  kRates[g_frame_rate < 4 ? g_frame_rate : 0], g_infinite_health ? "on" : "off",
+                  kRates[g_frame_rate < 7 ? g_frame_rate : 0], g_infinite_health ? "on" : "off",
                   g_mouse_look ? "on" : "off", g_start_area.empty() ? "off" : g_start_area.c_str());
     out.push_back(line);
     std::lock_guard l(g_lock);

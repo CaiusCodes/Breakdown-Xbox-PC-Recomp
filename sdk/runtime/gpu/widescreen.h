@@ -17,6 +17,11 @@ inline bool g_glow = true;
 // breakdown-recomp patch: Breakdown's motion blur (flips, falls): the last frame laid over the new one half see-through
 // (a game setting, F1 > Graphics > Motion blur; d3d12.cpp Draw)
 inline bool g_motion_blur = true;
+// breakdown-recomp patch (overnight audit, 2026-12-06; j's wishlist): F1 > Graphics > Brightness, a gamma curve on the
+// finished frame after the title's own gamma ramp, percent (100 unchanged, 50 darker .. 200 brighter shadows); and
+// Glow strength, percent of the glow pass's light added to the frame (100 as the game)
+inline uint32_t g_brightness = 100;
+inline uint32_t g_glow_strength = 100;
 
 // once a frame, from the renderer's thread: app::WideView()
 void SetView(float view);

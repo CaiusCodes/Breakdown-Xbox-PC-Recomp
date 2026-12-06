@@ -45,11 +45,14 @@
 
 namespace breakdown {
 
-// settings.toml: frame_rate (0 30 fps as on the console, j's default; 1 60; 2 120; 3 144); frame_rate_60, the older
-// on/off for 60, moves into it at start (MigrateFrameRate)
+// settings.toml: frame_rate (0 30 fps as on the console, j's default; 1 60; 2 120; 3 144; 4 165; 5 240; 6 the
+// display's own refresh rate); frame_rate_60, the older on/off for 60, moves into it at start (MigrateFrameRate)
 bool g_frame_rate_60 = false;
 uint32_t g_frame_rate = 0;
-extern const wchar_t* const kFrameRates[] = {L"30 fps (as on the Xbox)", L"60 fps", L"120 fps", L"144 fps", nullptr};
+uint32_t g_test_fps = 0;  // a test run's "fps N": any rate, for checking (game_info.cpp)
+extern const wchar_t* const kFrameRates[] = {L"30 fps (as on the Xbox)", L"60 fps", L"120 fps", L"144 fps",
+                                             L"165 fps", L"240 fps", L"Display refresh rate", nullptr};
+constexpr uint32_t kFrameRateCount = 7;
 namespace {
 
 constexpr uint32_t kInterval = 0x434F60;  // blanks a frame the main loop waits for
@@ -62,8 +65,19 @@ uint32_t Fps() {
     if (const char* env = std::getenv("BD_FPS")) return uint32_t(std::atoi(env));  // harness: 30, 60, 120, 144
     if (std::getenv("BD_FPS60")) return 60;
 #endif
-    constexpr uint32_t kRates[] = {30, 60, 120, 144};
-    return kRates[g_frame_rate < 4 ? g_frame_rate : 0];
+    if (g_test_fps) return g_test_fps;
+    // breakdown-recomp patch (overnight audit, 2026-12-06): 165 and 240, and the display's own rate (measured by
+    // the vertical blank thread, vblank.cpp; 60 until it is known, at most 360)
+    constexpr uint32_t kRates[] = {30, 60, 120, 144, 165, 240};
+    if (g_frame_rate == 6) {
+#ifdef BREAKDOWN_APP
+        double hz = app::DisplayHz();
+        return hz >= 50 ? std::min<uint32_t>(uint32_t(hz + 0.5), 360) : 60;
+#else
+        return 60;
+#endif
+    }
+    return kRates[g_frame_rate < 6 ? g_frame_rate : 0];
 }
 
 uint32_t Blanks(uint32_t asked) { return Fps() >= 60 && asked == kPlayBlanks ? 1 : asked; }
@@ -76,6 +90,7 @@ bool Fast() { return g_asked == kPlayBlanks && Fps() > 60; }
 // the older frame_rate_60 = true becomes frame_rate 1 (60 fps), once
 void MigrateFrameRate() {
     if (g_frame_rate_60 && g_frame_rate == 0) g_frame_rate = 1;
+    if (g_frame_rate >= kFrameRateCount) g_frame_rate = 0;
     g_frame_rate_60 = false;
 }
 
@@ -144,11 +159,46 @@ X86_FUNC(sub_0018E7B0) {
     }
 }
 
+// breakdown-recomp patch (overnight audit, 2026-12-06): test option "pose_log MS" logs the hero's position and view
+// every MS milliseconds of GAME time (the sum of the frame steps at 0x29BD38 the simulation moves by), with the wall
+// time and frame, so runs at 30, 60, 120 and 144 fps can be compared: walking speed and turn rate a game second
+// must match whatever the frame rate.
+namespace breakdown {
+bool PlayerPose(float pos[3], float& yaw, float& pitch);  // mouse_look.cpp
+namespace {
+void PoseLog() {
+#ifdef BREAKDOWN_APP
+    static const double every = app::Testing() ? std::atof(app::TestOption("pose_log").c_str()) / 1000.0 : 0;
+    if (every <= 0) return;
+    static double game = 0, next = 0;
+    static uint64_t frames = 0;
+    static const auto start = std::chrono::steady_clock::now();
+    float dt = 0;
+    uint32_t u = kernel::R32(0x29BD38);
+    std::memcpy(&dt, &u, 4);
+    frames++;
+    if (!(dt > 0 && dt < 1)) return;
+    game += dt;
+    if (game < next) return;
+    next = game + every;
+    float pos[3], yaw = 0, pitch = 0;
+    double wall = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    if (PlayerPose(pos, yaw, pitch))
+        LOGR("pose: game %.3f s, wall %.3f s, frame %llu, dt %.5f, at %.3f %.3f %.3f, yaw %.3f, pitch %.3f", game, wall,
+             (unsigned long long)frames, dt, pos[0], pos[1], pos[2], yaw, pitch);
+    else
+        LOGR("pose: game %.3f s, wall %.3f s, frame %llu, dt %.5f, no hero", game, wall, (unsigned long long)frames, dt);
+#endif
+}
+}  // namespace
+}  // namespace breakdown
+
 X86_EXTERN_FUNC(__imp__sub_0019D180);
 X86_FUNC(sub_0019D180) {
     const bool main_loop = kernel::R32(ctx.esp) == breakdown::kMainLoopReturn;
     __imp__sub_0019D180(ctx, base);
     if (!main_loop) return;
+    breakdown::PoseLog();
 #ifdef BREAKDOWN_APP
     app::SetTitleFps(breakdown::Fast() ? breakdown::Fps() : 0);  // the F1 frame-rate limit (60 by default) must not hold it
 #endif

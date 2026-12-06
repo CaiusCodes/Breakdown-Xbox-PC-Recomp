@@ -1044,6 +1044,8 @@ private:
     Tex smaa_area_, smaa_search_;
     uint8_t ramp_[768] = {};
     bool ramp_dirty_ = false;
+    bool ramp_set_ = false;          // breakdown-recomp patch: the title has set a ramp (else identity)
+    uint32_t ramp_brightness_ = 100;  // breakdown-recomp patch: gpu::wide::g_brightness the lookup was made with
     bool gamma_ = false;
     Target* bound_rt_ = nullptr;
     Target* bound_ds_ = nullptr;
@@ -3448,6 +3450,8 @@ D3D12_SAMPLER_DESC StageSampler(const State& s, int i, const DrawTextures& stage
     // breakdown-recomp patch: Texture sharpness, where the title filters across mip levels the texture has
     if (bias != 0 && lin(min) && mip && stages.sv[i].Texture2D.MipLevels > 1 && !stages.info[i].shadow)
         sd.MipLODBias += bias;
+    // breakdown-recomp patch (overnight audit, from upstream 655fdcd): the title can ask past the hardware's range
+    sd.MipLODBias = std::clamp(sd.MipLODBias, D3D12_MIP_LOD_BIAS_MIN, D3D12_MIP_LOD_BIAS_MAX);
     sd.MinLOD = float(t[kTssMaxMipLevel]);
     sd.MaxLOD = mip ? D3D12_FLOAT32_MAX : sd.MinLOD;
     Color(t[kTssBorderColor], sd.BorderColor);
@@ -4438,10 +4442,17 @@ void D3D12Backend::Draw(const State& s, uint32_t prim, uint32_t start, uint32_t 
     // breakdown-recomp patch: the glow switch (F1 > Display > Glow, gpu::wide::g_glow). Breakdown's glow ends in one
     // additive (ONE, ONE) full screen quad that adds its 256x128 glow target to the 640x480 frame; with the glow off
     // that draw is left out, everything before it only fills targets nothing else reads
-    if (!gpu::wide::g_glow && k.blend && k.src == 1 && k.dst == 1 && !k.zen && count == 4 && stages.rt[0] && bound_rt_ &&
-        bound_rt_->gw >= 640) {
+    // breakdown-recomp patch (overnight audit, 2026-12-06): Glow strength scales that quad's light by the blend
+    // factor (ONE -> BLEND_FACTOR) instead of leaving it out
+    float glow_scale = -1;
+    if (k.blend && k.src == 1 && k.dst == 1 && !k.zen && count == 4 && stages.rt[0] && bound_rt_ &&
+        bound_rt_->gw >= 640 && (!gpu::wide::g_glow || gpu::wide::g_glow_strength != 100)) {
         TextureDesc gd;
-        if (s.textures[0] && Describe(s.textures[0], gd) && gd.width == 256 && gd.height == 128) return;
+        if (s.textures[0] && Describe(s.textures[0], gd) && gd.width == 256 && gd.height == 128) {
+            if (!gpu::wide::g_glow || gpu::wide::g_glow_strength == 0) return;
+            glow_scale = std::min(gpu::wide::g_glow_strength, 200u) / 100.0f;
+            k.src = 0x8001;  // D3DBLEND_CONSTANTCOLOR
+        }
     }
     // breakdown-recomp patch (j, 2026-11-17: "the bloom didn't fix what I think is motion blur ... a backflip or
     // sideflip"): during flips and the like the game lays the other frame buffer (the last frame, 640x448) over the new
@@ -4492,6 +4503,11 @@ void D3D12Backend::Draw(const State& s, uint32_t prim, uint32_t start, uint32_t 
     SetTextureViewsAndSamplers(s, a, stages);
     SetViewportScissor(s, size.w);
     SetBlendFactorStencilRef(s);
+    if (glow_scale >= 0) {  // breakdown-recomp patch: Glow strength (above)
+        float f[4] = {glow_scale, glow_scale, glow_scale, glow_scale};
+        cl_->OMSetBlendFactor(f);
+        binds_.output = false;  // the next draw sets its own again
+    }
 
     // geometry, counted while the title runs a visibility test
     uint32_t query = BeginCountedDraw(s);
@@ -4848,13 +4864,22 @@ void D3D12Backend::UploadGammaRamp() {
     ramp_dirty_ = false;
     Alloc a = Upload(kRampBytes + D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT, D3D12_TEXTURE_DATA_PLACEMENT_ALIGNMENT);
     bool identity = true;
+    // breakdown-recomp patch (overnight audit): the brightness setting, a gamma curve after the title's ramp
+    ramp_brightness_ = std::clamp<uint32_t>(gpu::wide::g_brightness, 50, 200);
+    uint8_t curve[256];
+    for (int i = 0; i < 256; i++)
+        curve[i] = ramp_brightness_ == 100
+                       ? uint8_t(i)
+                       : uint8_t(std::lround(255.0 * std::pow(i / 255.0, 100.0 / double(ramp_brightness_))));
     for (int i = 0; i < 256; i++) {
         uint8_t* p = a.cpu + i * 4;
-        p[0] = ramp_[kRampBlue + i];
-        p[1] = ramp_[kRampGreen + i];
-        p[2] = ramp_[kRampRed + i];
+        uint8_t r = ramp_set_ ? ramp_[kRampRed + i] : uint8_t(i), g = ramp_set_ ? ramp_[kRampGreen + i] : uint8_t(i),
+                b = ramp_set_ ? ramp_[kRampBlue + i] : uint8_t(i);
+        p[0] = curve[b];
+        p[1] = curve[g];
+        p[2] = curve[r];
         p[3] = 255;
-        identity &= ramp_[kRampRed + i] == i && ramp_[kRampGreen + i] == i && ramp_[kRampBlue + i] == i;
+        identity &= p[2] == i && p[1] == i && p[0] == i;
     }
     gamma_ = !identity;
     Transition(lut_.Get(), lut_state_, D3D12_RESOURCE_STATE_COPY_DEST);
@@ -5424,7 +5449,7 @@ void D3D12Backend::Present(const Surface& front) {
         app::TestFrame(presents_ + 1);
     }
     if (shot.empty() && t && !t->depth) app::BugShotDue(shot);  // F8's picture (app/bug_mark.cpp)
-    if (ramp_dirty_) UploadGammaRamp();
+    if (ramp_dirty_ || ramp_brightness_ != std::clamp<uint32_t>(gpu::wide::g_brightness, 50, 200)) UploadGammaRamp();
     Transition(lut_.Get(), lut_state_, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
 
     uint32_t bi = swap_->GetCurrentBackBufferIndex();
@@ -5795,6 +5820,7 @@ void D3D12Backend::Capture(Target& t, const char* tag, float mul) {
 void D3D12Backend::SetGamma(const uint8_t* ramp) {
     std::memcpy(ramp_, ramp, sizeof(ramp_));
     ramp_dirty_ = true;
+    ramp_set_ = true;
 }
 
 }  // namespace

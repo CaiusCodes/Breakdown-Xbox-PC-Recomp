@@ -133,6 +133,7 @@ int Vk(SDL_Scancode sc) {
 void HostKey(int vk, bool repeat) {
     if (repeat) return;
     if (vk == 0x70) ToggleMenu();  // F1: the settings menu
+    if (vk == 0x7A) ToggleFullscreen();  // breakdown-recomp patch: F11, window <-> full screen
     if (vk == 0x71) {              // F2: the performance overlay, off, FPS counter, counter and diagnostics
         Get().perf_overlay = (Get().perf_overlay + 1) % 3;
         Save();
@@ -188,6 +189,8 @@ bool HandleEvent(const SDL_Event& e) {
             if (vk && kGame.message && kGame.message(g_window, down ? WM_KEYDOWN : WM_KEYUP, uintptr_t(vk), intptr_t(lp), &result))
                 break;
             if (down && vk) HostKey(vk, e.key.repeat);
+            // breakdown-recomp patch: Alt+Enter, window <-> full screen
+            if (down && !e.key.repeat && vk == 0x0D && (e.key.mod & SDL_KMOD_ALT)) ToggleFullscreen();
             break;
         }
         case SDL_EVENT_MOUSE_MOTION: {

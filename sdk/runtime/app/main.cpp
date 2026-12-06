@@ -267,12 +267,20 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
                 }
             }
             if (wp == VK_F1 && !(lp & 0x40000000)) ToggleMenu();  // breakdown-recomp patch: settings menu, not on repeats
+            if (wp == VK_F11 && !(lp & 0x40000000) && !Testing()) ToggleFullscreen();  // breakdown-recomp patch
             // breakdown-recomp patch: F2 steps the performance overlay: off, FPS counter, counter and diagnostics
             if (wp == VK_F2 && !(lp & 0x40000000)) {
                 Get().perf_overlay = (Get().perf_overlay + 1) % 3;
                 Save();
             }
             return 0;
+        case WM_SYSKEYDOWN:
+            // breakdown-recomp patch (overnight audit): Alt+Enter, window <-> full screen (DXGI's own is off)
+            if (wp == VK_RETURN && (lp & (1 << 29))) {
+                if (!(lp & 0x40000000) && !Testing()) ToggleFullscreen();
+                return 0;
+            }
+            break;
         case WM_ACTIVATE:
             if (LOWORD(wp) == WA_INACTIVE) {
                 // a changed display mode steps aside for the desktop, minimized, and comes back on return; not while
