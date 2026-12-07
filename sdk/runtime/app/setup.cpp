@@ -418,7 +418,8 @@ void PaintGame(HDC dc, int x, int y, int right) {
     if (!imported) Paragraph(dc, {in, cy, inr, top + h - S(6)}, hint, g->fonts.caption, kAsh);
     y = top + h + S(18);
 
-    Label(dc, x, y, right, L"Optional extras · applied when you press Play");
+    // breakdown-recomp patch (j, 2026-12-07): was "applied when you press Play"
+    Label(dc, x, y, right, L"Optional extras · also in game with F1");
     top = y;
     // one line of detail under each: a tighter pitch than the game box so seven rows fit above the footer; the
     // setup's own two share the first row, and a game extra marked half shares its row with the next
