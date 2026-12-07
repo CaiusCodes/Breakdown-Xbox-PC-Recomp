@@ -28,7 +28,7 @@ Free and open-source.
 - **Anti-aliasing:** FXAA or SMAA
 - **Image quality:** sharpening, anisotropic filtering and enhanced texture detail
 - **Display options:** fullscreen, borderless or windowed (Alt+Enter or F11), field of view, V-Sync and FPS counter
-- **Visual options:** glow, motion blur and black bars can be turned off and adjustable HUD
+- **Visual options:** glow, motion blur, the game's ghost image and black bars can be turned off and adjustable HUD
 
 ### Controls & Quality of Life
 

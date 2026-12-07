@@ -35,6 +35,7 @@ extern bool g_completion_100;
 extern bool g_skip_intro;
 extern bool g_hud_edges;
 extern bool g_hide_black_bars;
+extern bool g_ghost_image;  // src/game/ghost_image.cpp
 extern uint32_t g_field_of_view;
 extern bool g_matching_punches;
 float FrameCrop();
@@ -66,6 +67,7 @@ void TestInit() {
     breakdown::g_start_spot = app::TestOption("spot");
     gpu::wide::g_glow = app::TestOption("glow") != "0";
     gpu::wide::g_motion_blur = app::TestOption("motion_blur") != "0";
+    breakdown::g_ghost_image = app::TestOption("ghost_image") != "0";  // breakdown-recomp patch
     diag::g_detailed = app::TestOption("detailed_captures") == "1";
     // breakdown-recomp patch (overnight audit): the new picture settings, to compare them in test runs
     if (std::string v = app::TestOption("field_of_view"); !v.empty()) breakdown::g_field_of_view = uint32_t(std::atoi(v.c_str()));
@@ -145,6 +147,7 @@ const app::GameInfo app::kGame = {
                 {"matching_punches", &breakdown::g_matching_punches, nullptr},  // F1 > Controls (keyboard_pad.cpp)
                 {"glow", &gpu::wide::g_glow, nullptr},  // the glow pass (gpu/widescreen.h; F1 > Display > Glow)
                 {"motion_blur", &gpu::wide::g_motion_blur, nullptr},  // F1 > Graphics > Motion blur (d3d12.cpp)
+                {"ghost_image", &breakdown::g_ghost_image, nullptr},  // F1 > Graphics > Ghost image (ghost_image.cpp)
                 {"glow_strength", nullptr, &gpu::wide::g_glow_strength},  // percent, F1 > Graphics (d3d12.cpp)
                 {"brightness", nullptr, &gpu::wide::g_brightness},  // percent, F1 > Graphics (d3d12.cpp gamma lookup)
                 {"field_of_view", nullptr, &breakdown::g_field_of_view},  // degrees at 4:3, 0 the game's (widescreen.cpp)

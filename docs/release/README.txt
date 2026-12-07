@@ -41,9 +41,10 @@ or 60 Hz, or pick Fullscreen in F1 > Display and a refresh rate marked "smooth 6
 Keys
 ----
 F1      settings, in a panel down the left of the screen, on four pages: Display (mode, resolution, aspect
-        ratio, V-Sync, frame rates), Graphics (render resolution, filtering, anti-aliasing, sharpening, FPS
-        counter), Game (language, intro, extras, cheats) and Controls (mouse look and every key and mouse
-        button). The line at the bottom explains the setting under the mouse.
+        ratio, field of view, V-Sync, frame rate, FPS counter), Graphics (render resolution, filtering,
+        anti-aliasing, sharpening, glow, motion blur, ghost image, brightness), Game (language, intro, extras,
+        cheats) and Controls (mouse look and every key and mouse button). The line at the bottom explains the
+        setting under the mouse.
 F3      saves a thread dump to the log (for bug reports)
 F8      marks a bug: saves a picture, where you are and what you pressed (see Reporting a problem)
         F1 also has Report a problem and Check for updates under its pages, and the version at the bottom

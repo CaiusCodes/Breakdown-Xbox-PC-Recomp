@@ -24,6 +24,7 @@ extern bool g_completion_100;   // src/game/unlocks.cpp
 extern bool g_skip_intro;       // src/game/intro_skip.cpp
 extern bool g_hud_edges;        // src/game/widescreen.cpp
 extern bool g_hide_black_bars;  // src/game/widescreen.cpp
+extern bool g_ghost_image;      // src/game/ghost_image.cpp
 extern uint32_t g_field_of_view;  // src/game/widescreen.cpp
 extern bool g_infinite_health;  // src/game/cheats.cpp
 extern bool g_no_clip;          // src/game/cheats.cpp
@@ -127,6 +128,11 @@ void GameMenu(app::MenuTab tab) {
         if (Check("Motion blur", gpu::wide::g_motion_blur,
                   "The game's motion blur: during flips, falls and fast moves the last frame shows through the new "
                   "one, as on the Xbox. Off for a clear picture all the time."))
+            app::Save();
+        // breakdown-recomp patch (j, 2026-12-07: a double image with motion blur and glow off): the game's glow filter
+        if (Check("Ghost image", g_ghost_image,
+                  "The game's soft second copy of the picture: bright edges get a faint, slightly offset double in "
+                  "many scenes, as on the Xbox. Off for a sharper picture."))
             app::Save();
         // breakdown-recomp patch (overnight audit, 2026-12-06): j's wishlist
         app::Row("Brightness");
