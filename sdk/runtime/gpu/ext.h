@@ -36,6 +36,13 @@ struct Target {
     DXGI_FORMAT fmt = DXGI_FORMAT_B8G8R8A8_UNORM;
     float range = 1;         // colour held divided by it until the extension resolves the target
     uint64_t tag = ~0ull;    // the extension's
+    // breakdown-recomp patch (MSAA): a frame sized target's multisampled copy, which draws go to (d3d12.cpp
+    // BindTargets); res stays what everything else reads and is brought up to date from it before each read
+    Microsoft::WRL::ComPtr<ID3D12Resource> ms;
+    D3D12_RESOURCE_STATES ms_state = D3D12_RESOURCE_STATE_COMMON;
+    uint32_t ms_view = 0;
+    bool ms_ahead = false;   // draws went to ms since res was last resolved from it
+    bool ms_behind = false;  // res was written outside a draw since ms was last filled from it
 };
 
 // what the renderer lends an extension, on the render thread

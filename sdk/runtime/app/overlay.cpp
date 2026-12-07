@@ -566,6 +566,11 @@ void GraphicsPage(Settings& s) {
     if (RowChoice<uint32_t>("Anti-aliasing", s.anti_aliasing, {{"Off", 0}, {"FXAA", 1}, {"SMAA", 2}},
                             "Smooths jagged edges. SMAA is sharper than FXAA."))
         Changed();
+    // breakdown-recomp patch (j, 2026-12-07): multisampling, which the console never had
+    if (RowChoice<uint32_t>("MSAA", s.msaa, {{"Off", 0}, {"2x", 2}, {"4x", 4}, {"8x", 8}},
+                            "Multisampling: smooths the jagged edges of 3D objects as they are drawn, without blurring "
+                            "textures or text. Costs GPU time, more at higher render resolutions."))
+        Changed();
     if (RowChoice<uint32_t>("Texture filtering", s.aniso,
                             {{"Original", 0}, {"2x", 2}, {"4x", 4}, {"8x", 8}, {"16x", 16}},
                             "Anisotropic filtering: keeps floors and walls sharp at an angle."))
@@ -591,6 +596,7 @@ void ResetVideo(Settings& s) {
     s.perf_overlay = d.perf_overlay;
     s.diagnostics_log = d.diagnostics_log;
     s.anti_aliasing = d.anti_aliasing;
+    s.msaa = d.msaa;
     s.sharpen = d.sharpen;
     s.texture_detail = d.texture_detail;
     s.refresh_hz = d.refresh_hz;
