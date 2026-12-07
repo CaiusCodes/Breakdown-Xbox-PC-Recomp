@@ -22,6 +22,10 @@ inline bool g_motion_blur = true;
 // Glow strength, percent of the glow pass's light added to the frame (100 as the game)
 inline uint32_t g_brightness = 100;
 inline uint32_t g_glow_strength = 100;
+// breakdown-recomp patch (j, 2026-12-07: "smoother glows"): Breakdown's glow buffers (256x128, its bloom and the light
+// glows' depth) drawn 2.5 times finer, as fine as the frame, so the halos are smooth instead of blocky (d3d12.cpp
+// CreateTargetResource); off keeps the console's 256x128 at the render scale
+inline bool g_smooth_glow = false;
 
 // once a frame, from the renderer's thread: app::WideView()
 void SetView(float view);

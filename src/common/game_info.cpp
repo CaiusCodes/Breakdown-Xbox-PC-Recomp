@@ -149,6 +149,7 @@ const app::GameInfo app::kGame = {
                 {"motion_blur", &gpu::wide::g_motion_blur, nullptr},  // F1 > Graphics > Motion blur (d3d12.cpp)
                 {"ghost_image", &breakdown::g_ghost_image, nullptr},  // F1 > Graphics > Ghost image (ghost_image.cpp)
                 {"glow_strength", nullptr, &gpu::wide::g_glow_strength},  // percent, F1 > Graphics (d3d12.cpp)
+                {"smooth_glow", &gpu::wide::g_smooth_glow, nullptr},  // F1 > Graphics > Smooth glow (d3d12.cpp)
                 {"brightness", nullptr, &gpu::wide::g_brightness},  // percent, F1 > Graphics (d3d12.cpp gamma lookup)
                 {"field_of_view", nullptr, &breakdown::g_field_of_view},  // degrees at 4:3, 0 the game's (widescreen.cpp)
                 {"detailed_captures", &diag::g_detailed, nullptr},  // F8 saves the frame's draws (core/diag.h; F1 > Game)

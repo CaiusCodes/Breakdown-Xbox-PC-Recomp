@@ -124,6 +124,11 @@ void GameMenu(app::MenuTab tab) {
             app::Row("Glow strength");
             if (app::Slider("##glowk", gpu::wide::g_glow_strength, 10, 200, "%d%%")) app::Save();
             app::Hint("How much light the glow adds: 100% is the game's own.");
+            // breakdown-recomp patch (j, 2026-12-07: "smoother glows"): the glow buffers as fine as the picture
+            if (Check("Smooth glow", gpu::wide::g_smooth_glow,
+                      "Draws the glow as finely as the rest of the picture, so halos are smooth instead of blocky. "
+                      "Off is the Xbox's coarser glow."))
+                app::Save();
         }
         if (Check("Motion blur", gpu::wide::g_motion_blur,
                   "The game's motion blur: during flips, falls and fast moves the last frame shows through the new "

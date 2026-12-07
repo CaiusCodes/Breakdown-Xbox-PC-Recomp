@@ -641,6 +641,7 @@ struct DrawTextures {
     bool rt[4] = {};            // stage samples a render target
     float k[4] = {1, 1, 1, 1};  // Extension::Sample's k
     float wide[4] = {};         // host texels per console texel of a target read into a smaller one, 0 otherwise
+    float box[4] = {};          // breakdown-recomp patch: console texels across the box each wide tap averages
     bool no_wrap[4] = {};       // breakdown-recomp patch: a projected light's spot: WRAP read as CLAMP (StageSampler)
 };
 
@@ -1057,6 +1058,9 @@ private:
     uint32_t bb_w_ = 0;
     uint32_t bb_h_ = 0;
     float scale_ = 1.0f;
+    bool smooth_glow_ = false;  // breakdown-recomp patch: gpu::wide::g_smooth_glow the targets were made with
+    // breakdown-recomp patch (smoother glows): a target the size of Breakdown's glow buffers
+    bool GlowBuffer(uint32_t gw, uint32_t gh) const { return gw == 256 && gh == 128 && guest_w_ == 640; }
     // surfaces locked without a wait: copies in flight, the newest finished one goes to guest memory
     struct Late {
         ComPtr<ID3D12Resource> rb[kFrames];
@@ -1322,6 +1326,7 @@ void D3D12Backend::CreateGammaLut() {
 
 void D3D12Backend::LoadSettings() {
     scale_ = app::RenderScale(guest_h_);
+    smooth_glow_ = gpu::wide::g_smooth_glow;  // breakdown-recomp patch: the targets' first size, so not made twice
     texturedumper::Update();
     ext_ = g_extension.get();
     if (ext_) {
@@ -1531,6 +1536,9 @@ void D3D12Backend::ReleaseTarget(std::unordered_map<uint64_t, Target>::iterator 
 // the host texture of a new target, at render scale or the extension's
 bool D3D12Backend::CreateTargetResource(Target& t, const Surface& s) {
     float sc = scale_;
+    // breakdown-recomp patch (smoother glows): Breakdown's 256x128 glow buffers, colour and depth alike (its light
+    // glows are tested against a depth copy at that size), as fine as the frame: 2.5 times the render scale
+    if (smooth_glow_ && GlowBuffer(t.gw, t.gh)) sc *= float(guest_w_) / float(t.gw);
     if (ext_) ext_->MakeTarget(s, t.depth, t.gw, t.gh, sc, t.fmt);
     t.w = std::max(1u, uint32_t(std::lround(t.gw * sc)));
     t.h = std::max(1u, uint32_t(std::lround(t.gh * sc)));
@@ -2799,6 +2807,7 @@ TexKind TextureKind(const TextureDesc& d) {
 }
 
 constexpr float kUpscaledMin = 1.01f;  // host texels per console texel past rounding: the target is upscaled
+constexpr float kGlowBoxTexels = 3.0f;  // console texels across the box each wide tap of a shrinking pass averages
 
 ID3D12Resource* D3D12Backend::BindTargetTexture(const State& s, int stage, const TextureDesc& d, Target& t, bool box,
                                                 DrawTextures& stages) {
@@ -2817,8 +2826,21 @@ ID3D12Resource* D3D12Backend::BindTargetTexture(const State& s, int stage, const
     // a pass shrinking it averages each tap over a console texel, else upscaled taps skip texels and ghost
     Target* rt = FindTarget(s.rt, false);
     float k = float(t.w) / (t.gw * stages.k[stage]);
-    if (!t.depth && box && k > kUpscaledMin && rt && rt != &t && (t.gw > rt->gw || t.gh > rt->gh)) {
+    // breakdown-recomp patch (smoother glows): only when the host pass shrinks too; a smooth glow buffer is as fine as
+    // the frame it is drawn from
+    if (!t.depth && box && k > kUpscaledMin && rt && rt != &t && (t.gw > rt->gw || t.gh > rt->gh) &&
+        float(t.w) > float(rt->w) * kUpscaledMin) {
         stages.wide[stage] = k;
+        stages.box[stage] = kGlowBoxTexels;
+        info.flags |= kTexWide;
+    } else if (!t.depth && box && k > kUpscaledMin && rt && rt != &t && t.gw == rt->gw && t.gh == rt->gh &&
+               t.gw < guest_w_) {
+        // breakdown-recomp patch (j, 2026-12-07; apexJCL's port saw it at 3x): Breakdown's glow blur (five passes of
+        // four taps between its 256x128 buffers, offsets of 1 to 5 console texels) read an upscaled buffer at single
+        // host texels, so each tap left its own sharp copy of a highlight: rings of echoes at 3x. Each tap now averages
+        // one console texel, as the console's bilinear tap over its coarse buffer does: the same soft halo at any scale
+        stages.wide[stage] = k;
+        stages.box[stage] = 1;
         info.flags |= kTexWide;
     }
     if (ext_) ext_->Sampled(d, &t, 0, info);
@@ -3080,6 +3102,7 @@ ID3D12Resource* D3D12Backend::BindTexture(const State& s, int stage, DrawTexture
     stages.rt[stage] = false;
     stages.k[stage] = 1;
     stages.wide[stage] = 0;
+    stages.box[stage] = 0;
     sv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
     sv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
     sv.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
@@ -3733,8 +3756,6 @@ void FillCombinerConstants(const State& s, DrawConstants& c) {
     Color(s.rs[kRsTextureFactor], c.tfactor);
 }
 
-constexpr float kGlowBoxTexels = 3.0f;  // console texels across the box each wide tap averages
-
 void D3D12Backend::FillTexelConstants(int i, const TextureDesc& d, const DrawTextures& stages, DrawConstants& c) {
     c.texsize[i][0] = float(d.width);
     c.texsize[i][1] = float(d.height);
@@ -3742,9 +3763,10 @@ void D3D12Backend::FillTexelConstants(int i, const TextureDesc& d, const DrawTex
     float k = stages.k[i];
     // a 3 console texel box per tap keeps the console chain's glow width and brightness
     if (stages.wide[i] > 0) {
-        float n = std::ceil(kGlowBoxTexels * stages.wide[i] * 0.5f);
-        c.spread[i][0] = kGlowBoxTexels / (n * float(d.width) * k);
-        c.spread[i][1] = kGlowBoxTexels / (n * float(d.height) * k);
+        float b = stages.box[i];
+        float n = std::ceil(b * stages.wide[i] * 0.5f);
+        c.spread[i][0] = b / (n * float(d.width) * k);
+        c.spread[i][1] = b / (n * float(d.height) * k);
         c.spread[i][2] = n;
     }
 }
@@ -5557,6 +5579,9 @@ void D3D12Backend::ApplySettings() {
     if (texturedumper::Update()) ReleasePackTextures();
     float want = app::RenderScale(guest_h_);
     bool remake = ext_ && ext_->Settings();
+    // breakdown-recomp patch: the glow buffers' size changes with Smooth glow, so the targets are made again
+    remake |= gpu::wide::g_smooth_glow != smooth_glow_;
+    smooth_glow_ = gpu::wide::g_smooth_glow;
     if (std::fabs(want - scale_) > 1e-4f || remake) {
         Flush();
         for (auto& [key, tg] : targets_) (tg.depth ? free_dsv_ : free_rtv_).push_back(tg.view);
