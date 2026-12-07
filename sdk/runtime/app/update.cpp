@@ -5,8 +5,9 @@
 //   1. the zip is downloaded to resources\runtime\update\Breakdown.zip and unpacked into update\new with tar.exe;
 //   2. it must hold Breakdown\Breakdown.exe;
 //   3. the running Breakdown.exe is renamed Breakdown.old.exe (Windows allows renaming a running exe) and the new
-//      one copied in, with README.txt, licenses\ and resources\runtime\compiler\. resources\game, saves, settings
-//      and logs are never touched;
+//      one copied in, with README.txt, licenses\ and resources\runtime\compiler\, and (since v0.8.1) the .bat files,
+//      recomplauncher.json and resources\runtime\pipelines.txt. resources\game, saves, settings and logs are never
+//      touched;
 //   4. the new exe starts with --setup --updated, which rebuilds the game code through the setup window, and this
 //      one saves its settings and closes.
 // A failure after step 3 puts Breakdown.exe back from Breakdown.old.exe. The next start removes Breakdown.old.exe and
@@ -27,6 +28,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <cwchar>
 #include <fstream>
 #include <functional>
@@ -159,6 +161,38 @@ fs::path ExePath() {
 fs::path OldExe() { return ExeDir() / (ExePath().stem().wstring() + L".old.exe"); }
 fs::path UpdateDir() { return Paths().runtime / "update"; }
 
+// breakdown-recomp patch (2026-12-07, v0.8.1): the package's files beside the executable's own that updaters up to
+// v0.8 left out: the shipped pipeline list (resources\runtime\pipelines.txt, whose recipe version changes with the
+// shaders, so a stale one preloads nothing), the two .bat files (v0.8's first "Check my Breakdown copy.bat" upset
+// virus scanners) and recomplauncher.json. root is an unpacked package's Breakdown folder.
+void CopyPackageExtras(const fs::path& root) {
+    std::error_code ec;
+    auto copy = [&](const fs::path& from, const fs::path& to) {
+        if (!fs::is_regular_file(from, ec)) return;  // an older package without it
+        fs::copy_file(from, to, fs::copy_options::overwrite_existing, ec);
+        if (ec) LOGR("update: copy %s: %s", Utf8(from.wstring()).c_str(), ec.message().c_str());
+    };
+    fs::path install = ExeDir();
+    for (const char* name : {"Make a problem report.bat", "Check my Breakdown copy.bat", "recomplauncher.json"})
+        copy(root / name, install / name);
+    copy(root / "resources" / "runtime" / "pipelines.txt", Paths().runtime / "pipelines.txt");
+}
+
+// true when the two files hold the same bytes
+bool SameFile(const fs::path& a, const fs::path& b) {
+    std::error_code ec;
+    if (!fs::is_regular_file(a, ec) || !fs::is_regular_file(b, ec) || fs::file_size(a, ec) != fs::file_size(b, ec))
+        return false;
+    std::ifstream fa(a, std::ios::binary), fb(b, std::ios::binary);
+    std::vector<char> ba(1 << 16), bb(1 << 16);
+    while (fa && fb) {
+        fa.read(ba.data(), std::streamsize(ba.size()));
+        fb.read(bb.data(), std::streamsize(bb.size()));
+        if (fa.gcount() != fb.gcount() || std::memcmp(ba.data(), bb.data(), size_t(fa.gcount())) != 0) return false;
+    }
+    return fa.eof() && fb.eof();
+}
+
 // ---- the check ----
 
 UpdateStage Check() {
@@ -258,6 +292,7 @@ bool Install(bool restart) {
         if (Paths().portable) {
             fs::create_directories(Paths().runtime / "compiler", ec);
             copy(root / "resources" / "runtime" / "compiler", Paths().runtime / "compiler");
+            CopyPackageExtras(root);  // breakdown-recomp patch (v0.8.1)
         }
     }
     if (!ok) {
@@ -359,6 +394,12 @@ void CleanUpAfterUpdate(bool updated) {
     // started by an update: the old copy is closing; once its exe can be deleted it is gone (at most ten seconds)
     for (int i = 0; updated && i < 100 && fs::exists(old, ec) && !DeleteFileW(old.c_str()); i++) Sleep(100);
     if (fs::exists(old, ec)) DeleteFileW(old.c_str());
+    // breakdown-recomp patch (v0.8.1): an update by an older copy (up to v0.8) brought only the exe, README, licenses
+    // and the compiler; the rest of the package is still unpacked here. Taken from it when its exe is this one, so a
+    // failed update's package never lands beside the old exe it fell back to.
+    fs::path root = UpdateDir() / "new" / "Breakdown";
+    if (Paths().portable && SameFile(root / ExePath().filename(), ExePath()))
+        CopyPackageExtras(root);  // before the log is open: its copy errors are not logged
     fs::remove_all(UpdateDir(), ec);
 }
 
