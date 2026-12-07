@@ -27,19 +27,16 @@
 
 namespace breakdown {
 
-uint32_t PlayerObject();  // mouse_look.cpp: the hero while walking with the camera on it, else 0
-
 // breakdown-recomp patch (overnight audit, 2026-12-06; j's wishlist and players' feedback, FOV at 32:9): F1 > Display
 // > Field of view. The game's view is 65 degrees across at 4:3 (the angle it gives its own view test, 0x24880); the
 // setting is that angle, 65 the game's own, up to 110. It widens the view both ways (clip x and y columns, on top of
-// the widescreen's x), only while the hero is walking with the camera on it (mouse_look.cpp PlayerObject): cutscenes,
-// the bed, the training glass rooms and menus keep the game's framing, unless F1 > Display > FOV in cutscenes
-// (experimental, j 2026-12-07) is on: then every 3D view is widened the same. The change eases in and out over a
-// quarter of a second so a switch between the two is not a jump. Every culling test the widescreen widens (the projection's own
+// the widescreen's x) in every 3D view: walking, cutscenes, the bed, the ending. It first applied only while the
+// hero walked (cutscenes kept the game's framing); j tested it in cutscenes with a toggle (opening, park2, the ending
+// and the credits at 65, 90 and 110, nothing broke) and asked for the slider alone (2026-12-07). A change of the
+// setting eases in over a quarter of a second. Every culling test the widescreen widens (the projection's own
 // frustum, the camera objects' 0x18B080, the game's view test 0x24880) is widened by the same amount, so nothing at
 // the wider edges is left out. settings.toml: field_of_view (0 or 65: the game's).
 uint32_t g_field_of_view = 0;
-bool g_fov_cutscenes = false;  // settings.toml field_of_view_cutscenes
 
 namespace {
 
@@ -51,7 +48,7 @@ float FovFactor() {
     static float current = 1;
     static auto last = std::chrono::steady_clock::now();
     float want = 1;
-    if (g_field_of_view > kGameFov + 0.5f && (g_fov_cutscenes || PlayerObject())) {
+    if (g_field_of_view > kGameFov + 0.5f) {
         float fov = std::min(float(g_field_of_view), 110.0f);
         want = std::tan(fov * 0.5f * kDeg) / std::tan(kGameFov * 0.5f * kDeg);
     }

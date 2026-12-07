@@ -36,7 +36,6 @@ extern bool g_skip_intro;
 extern bool g_hud_edges;
 extern bool g_hide_black_bars;
 extern uint32_t g_field_of_view;
-extern bool g_fov_cutscenes;
 extern bool g_matching_punches;
 float FrameCrop();
 extern bool g_infinite_health;
@@ -149,7 +148,6 @@ const app::GameInfo app::kGame = {
                 {"glow_strength", nullptr, &gpu::wide::g_glow_strength},  // percent, F1 > Graphics (d3d12.cpp)
                 {"brightness", nullptr, &gpu::wide::g_brightness},  // percent, F1 > Graphics (d3d12.cpp gamma lookup)
                 {"field_of_view", nullptr, &breakdown::g_field_of_view},  // degrees at 4:3, 0 the game's (widescreen.cpp)
-                {"field_of_view_cutscenes", &breakdown::g_fov_cutscenes, nullptr},  // experimental: cutscenes widened too
                 {"detailed_captures", &diag::g_detailed, nullptr},  // F8 saves the frame's draws (core/diag.h; F1 > Game)
                 {"completion_100", &breakdown::g_completion_100, nullptr},  // Extras all open (src/game/unlocks.cpp)
                 {"skip_intro", &breakdown::g_skip_intro, nullptr},  // start at the title (src/game/intro_skip.cpp)
