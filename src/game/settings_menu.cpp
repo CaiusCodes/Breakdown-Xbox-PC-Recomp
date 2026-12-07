@@ -25,6 +25,7 @@ extern bool g_skip_intro;       // src/game/intro_skip.cpp
 extern bool g_hud_edges;        // src/game/widescreen.cpp
 extern bool g_hide_black_bars;  // src/game/widescreen.cpp
 extern uint32_t g_field_of_view;  // src/game/widescreen.cpp
+extern bool g_fov_cutscenes;      // src/game/widescreen.cpp
 extern bool g_infinite_health;  // src/game/cheats.cpp
 extern bool g_no_clip;          // src/game/cheats.cpp
 extern bool g_all_key_items;    // src/game/cheats.cpp
@@ -97,7 +98,15 @@ void GameMenu(app::MenuTab tab) {
                 app::Save();
             }
             app::Hint("How wide the view is while you play, in degrees across a 4:3 picture (wider screens see more "
-                      "at the sides on top). 65 is the game's own. Cutscenes keep the game's framing.");
+                      "at the sides on top). 65 is the game's own. Cutscenes keep the game's framing unless the "
+                      "setting below is on.");
+            if (g_field_of_view > 65 &&
+                Check("FOV in cutscenes (experimental)", g_fov_cutscenes,
+                      "Widens cutscenes, the bed and other scenes the game frames itself by the same amount. "
+                      "Cutscenes were framed for the game's own view, so a wide view may show the edges of a set.")) {
+                LOGR("settings menu: field of view in cutscenes %s", g_fov_cutscenes ? "on" : "off");
+                app::Save();
+            }
         }
         const char* rates[] = {"30 fps (original)", "60 fps", "120 fps", "144 fps", "165 fps", "240 fps",
                                "Display refresh rate"};
