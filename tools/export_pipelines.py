@@ -20,7 +20,7 @@ import struct
 import sys
 
 MAGIC = b"BDPIPES\0"
-VERSION = 1  # kRecipeVersion in d3d12.cpp
+VERSION = 2  # kRecipeVersion in d3d12.cpp
 STAGE_CHARS = 32
 
 

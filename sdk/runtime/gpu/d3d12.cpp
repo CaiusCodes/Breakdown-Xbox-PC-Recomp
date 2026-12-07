@@ -2414,7 +2414,9 @@ float D3D12Backend::RenderTargetShift(const State& s, const DrawShaders& sh) con
 std::string SpriteSizeHlsl(std::string s);  // below
 
 namespace pipes {
-constexpr uint32_t kRecipeVersion = 1;  // bump when what a recipe builds changes: old files are then dropped
+constexpr uint32_t kRecipeVersion = 2;  // bump when what a recipe builds changes: old files are then dropped
+// 2 (overnight audit, 2026-12-07): the vertex shaders' HLSL changed (upstream 7366081 and 200bb27, depth precision) and
+// the combiners' default final stage (d834100), so the recorded shader hashes were stale: re-recorded with tests\sweep.ps1
 constexpr size_t kStageChars = 32;
 // what EnsureVertexShader made the vertex shader from: a program (by hash) or the fixed function pipeline
 struct VertexGen {
