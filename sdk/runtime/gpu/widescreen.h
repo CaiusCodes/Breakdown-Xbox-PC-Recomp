@@ -30,7 +30,8 @@ float View();
 // a draw into a gw x gh target: what its flat vertices' distance from the middle is scaled by; 1 for none
 float Factor(uint32_t gw, uint32_t gh, bool reads_target);
 
-// a texture format (D3DFORMAT) a movie's frames come in: its draw is squeezed edges and all
+// a texture format (D3DFORMAT) a movie's frames come in: its draw is squeezed edges and all; an opaque full width one
+// blacks out the target outside its 4:3 box first (d3d12.cpp Draw), as a movie played over a running scene covers it
 inline bool MovieFormat(uint32_t format) { return format == 0x24 || format == 0x25; }  // YUY2, UYVY
 
 // HUD at the screen edges: a title hook moves a flat draw kAnchorShift frame widths left or right of the frame to

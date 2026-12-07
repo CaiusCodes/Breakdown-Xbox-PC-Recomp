@@ -934,6 +934,7 @@ private:
     };
     void ClearTarget(Target& t, const State& s, const ClearArgs& c, std::vector<D3D12_RECT>& rs);
     void ClearChannels(Target& t, const float col[4], uint8_t mask, const std::vector<D3D12_RECT>& rs);
+    void ClearMovieSides(Target& t, float k);  // breakdown-recomp patch (Draw)
     ID3D12PipelineState* EnsureClearPipeline(DXGI_FORMAT rtv, uint8_t mask);
     // Copy's guest lists: count src_rects, dst_points 0 or one per rect
     struct CopyList {
@@ -4401,6 +4402,37 @@ State SpriteStageZero(const State& s) {
     return moved;
 }
 
+// breakdown-recomp patch: the lowest and highest x in register 0 of a draw's first four vertices, as stored (Breakdown's
+// screen passes, movies among them, put their clip position there); false when register 0 is missing or not floats
+bool QuadClipX(const Assembled& a, float& lo, float& hi) {
+    if (!(a.regs & 1)) return false;
+    lo = 1e30f;
+    hi = -1e30f;
+    if (!a.vertices.empty()) {  // converted: each vertex's registers in order, 4 floats each
+        uint32_t n = 0;
+        for (int r = 0; r < 16; r++) n += (a.regs >> r) & 1;
+        if (a.vertices.size() < size_t(4) * n * 4) return false;
+        for (size_t v = 0; v < 4; v++) {
+            lo = std::min(lo, a.vertices[v * n * 4]);
+            hi = std::max(hi, a.vertices[v * n * 4]);
+        }
+        return true;
+    }
+    const VertexElement& e = a.elements[0];
+    bool floats = e.format == DXGI_FORMAT_R32G32_FLOAT || e.format == DXGI_FORMAT_R32G32B32_FLOAT ||
+                  e.format == DXGI_FORMAT_R32G32B32A32_FLOAT;
+    const VertexBuffer& vb = a.buffers[e.buffer];
+    if (!floats || !vb.src || a.vertex_count < 4) return false;
+    for (size_t v = 0; v < 4; v++) {
+        if (v * vb.stride + e.offset + 4 > vb.bytes) return false;
+        float x;
+        std::memcpy(&x, vb.src + v * vb.stride + e.offset, 4);
+        lo = std::min(lo, x);
+        hi = std::max(hi, x);
+    }
+    return true;
+}
+
 void D3D12Backend::Draw(const State& s, uint32_t prim, uint32_t start, uint32_t count, const uint8_t* indices) {
     if (SpriteOnStage3(s, prim)) {
         Draw(SpriteStageZero(s), prim, start, count, indices);
@@ -4508,6 +4540,16 @@ void D3D12Backend::Draw(const State& s, uint32_t prim, uint32_t start, uint32_t 
         cl_->OMSetBlendFactor(f);
         binds_.output = false;  // the next draw sets its own again
     }
+    // breakdown-recomp patch (j, 2026-12-07: "the darker 4:3 box" in park2's opening scene): a movie frame is squeezed
+    // into the 4:3 middle, edges and all (gpu/widescreen.h), and only the game's own clear blacks out the sides. park2's
+    // opening plays kyojin_miira.xmv over the running scene without clearing the colour first (capture 084257, draw
+    // 0552: YUY2 640x480, opaque, z off, a quad from clip x -1 to 1), so the scene stayed visible at both sides of the
+    // darker movie. On the console the movie covers the whole screen: an opaque full width movie quad first clears the
+    // target outside its 4:3 box to black, the bars every other movie has.
+    if (c.wide[0] != 1.0f && c.wide[1] != 0.0f && !k.blend && !k.zen && count == 4 && bound_rt_ && !bound_rt_->depth) {
+        float lo = 0, hi = 0;
+        if (QuadClipX(a, lo, hi) && lo <= -0.99f && hi >= 0.99f) ClearMovieSides(*bound_rt_, c.wide[0]);
+    }
 
     // geometry, counted while the title runs a visibility test
     uint32_t query = BeginCountedDraw(s);
@@ -4598,6 +4640,19 @@ void D3D12Backend::ClearChannels(Target& t, const float col[4], uint8_t mask, co
         binds_ = {};
         DrawFullScreen(pso, cb.gpu, slot);
     }
+}
+
+// breakdown-recomp patch: a widescreen movie's bars: t black left and right of the middle k of its width (Draw)
+void D3D12Backend::ClearMovieSides(Target& t, float k) {
+    LONG x0 = LONG(std::ceil(0.5f * float(t.w) * (1 - k)));
+    LONG x1 = LONG(std::floor(0.5f * float(t.w) * (1 + k)));
+    if (x0 <= 0 || x1 >= LONG(t.w)) return;
+    D3D12_RECT rs[2] = {{0, 0, x0, LONG(t.h)}, {x1, 0, LONG(t.w), LONG(t.h)}};
+    const float black[4] = {0, 0, 0, 0};
+    Transition(t.res.Get(), t.state, D3D12_RESOURCE_STATE_RENDER_TARGET);
+    cl_->ClearRenderTargetView(Cpu(rtv_heap_.Get(), t.view, rtv_inc_), black, 2, rs);
+    t.drawn = true;
+    LOG_FIRST(4, "d3d12: movie over a %ux%u frame: the sides outside its 4:3 box cleared to black", t.gw, t.gh);
 }
 
 void D3D12Backend::Clear(const State& s, uint32_t count, const uint8_t* rects, uint32_t flags, uint32_t color, float z,

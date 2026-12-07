@@ -54,4 +54,6 @@ X86_FUNC(sub_00011B30) {
         return;
     }
     __imp__sub_00011B30(ctx, base);
+    // which movie played when, for logs and tests (park2's opening plays kyojin_miira over the running scene)
+    if ((ctx.eax & 0xFF) == 1) LOGR("breakdown: movie %s", name);
 }
