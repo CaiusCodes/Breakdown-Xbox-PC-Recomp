@@ -224,6 +224,9 @@ bool Down(int vk) {
     if ((vk == VK_LBUTTON || vk == VK_RBUTTON || vk == VK_MBUTTON || vk == VK_XBUTTON1 || vk == VK_XBUTTON2) &&
         MenuPointer())
         return false;
+    // breakdown-recomp patch (overnight audit, 2026-12-07): Alt+Enter switches window and full screen
+    // (app::ToggleFullscreen), so Enter with Alt held is not the game's A (it confirmed in menus as the screen changed)
+    if (vk == VK_RETURN && (GetAsyncKeyState(VK_MENU) & 0x8000)) return false;
     return vk && (GetAsyncKeyState(vk) & 0x8000) != 0;
 }
 bool Held(int c) {
