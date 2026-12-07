@@ -74,7 +74,7 @@ bool Slider(const char* id, uint32_t& value, int lo, int hi, const char* format)
 bool Toggle(const char* id, bool& value);
 // breakdown-recomp patch: the console's vertical blank on the display's own (vblank.cpp); false: use the timer
 bool WaitDisplayVBlank();
-double DisplayHz();   // measured, 0 before
+double DisplayHz();   // measured, else the display mode's rate (0 when unknown)
 int VBlankEvery();    // display blanks per console blank, 0 on the timer
 
 Settings& Get();

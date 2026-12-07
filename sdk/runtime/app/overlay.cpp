@@ -432,7 +432,9 @@ void FpsCounter(bool detailed) {
         ImGui::End();
         return;
     }
-    ImGui::Text("%.0f FPS  %.1f ms", s.avg_fps, s.avg_ms);
+    // breakdown-recomp patch (j, 2026-12-07): the frame time only in the detailed counter
+    if (detailed) ImGui::Text("%.0f FPS  %.1f ms", s.avg_fps, s.avg_ms);
+    else ImGui::Text("%.0f FPS", s.avg_fps);
     if (detailed) {
         framestats::Summary l = framestats::Title().Summarize();  // the whole history, about 17-34 s
         ProcessUse p = SampleProcess();

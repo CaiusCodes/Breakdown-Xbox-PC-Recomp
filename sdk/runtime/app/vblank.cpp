@@ -17,6 +17,7 @@
 #include <wrl/client.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -105,6 +106,7 @@ void Check(clock::time_point now) {
         if (hz && std::abs(int(hz) - 60 * k) <= 1) maybe = true;
     if (!maybe && hz > 1) {
         g_phase = Phase::Timer;
+        g_period_ms = 0;  // breakdown-recomp patch: DisplayHz then gives this mode's rate, not an older measurement
         LOGR("vblank: display at %u Hz, no whole multiple of 60 Hz, console blank from the 60 Hz timer", hz);
         return;
     }
@@ -189,7 +191,28 @@ bool WaitDisplayVBlank() {
 }
 
 // measured display rate in Hz and blanks per console blank (0: timer), for the diagnostics overlay
-double DisplayHz() { return g_period_ms ? 1000.0 / g_period_ms : 0; }
+// breakdown-recomp patch (j, 2026-12-07: Display refresh rate ran at 60 fps on a 100 Hz display): a display with no
+// whole multiple of 60 Hz (100, 144, 165 Hz) is never measured (Check), so without a measurement the mode's own rate,
+// looked up once a second (it is asked every frame)
+double DisplayHz() {
+    if (double ms = g_period_ms; ms > 0) return 1000.0 / ms;
+    static std::atomic<uint32_t> mode_hz{0};
+    static std::atomic<int64_t> next{0};
+    int64_t now = int64_t(GetTickCount64());
+    if (now >= next.load()) {
+        next = now + 1000;
+        MONITORINFOEXW mi{};
+        mi.cbSize = sizeof(mi);
+        DEVMODEW dm{};
+        dm.dmSize = sizeof(dm);
+        HMONITOR mon = MonitorFromWindow(static_cast<HWND>(Window()), MONITOR_DEFAULTTOPRIMARY);
+        mode_hz = GetMonitorInfoW(mon, &mi) && EnumDisplaySettingsW(mi.szDevice, ENUM_CURRENT_SETTINGS, &dm) &&
+                          dm.dmDisplayFrequency > 1
+                      ? dm.dmDisplayFrequency
+                      : 0;
+    }
+    return mode_hz.load();
+}
 int VBlankEvery() { return g_phase == Phase::Locked ? g_every : 0; }
 
 }  // namespace app
