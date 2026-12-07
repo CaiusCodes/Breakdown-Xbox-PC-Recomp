@@ -21,6 +21,11 @@ enum class DisplayMode : uint32_t { Fullscreen, Borderless, Windowed };
 inline constexpr uint32_t kFpsCapRefresh = 1;  // fps_cap: the monitor's refresh rate
 // breakdown-recomp patch: aspect_ratio values
 inline constexpr uint32_t kAspect43 = 0, kAspectWide = 1, kAspect169 = 2, kAspectFill = 3;
+// breakdown-recomp patch (j, 2026-12-07): 21:9 and 32:9, fixed shapes as 16:9 is (after the older values, so a saved
+// setting keeps its meaning)
+inline constexpr uint32_t kAspect219 = 4, kAspect329 = 5, kAspectLast = kAspect329;
+// the fixed wide shapes' width over height (16:9, 21:9, 32:9), 0 for the others
+float FixedAspect(uint32_t aspect_ratio);
 
 struct Settings {
     DisplayMode display_mode = DisplayMode::Borderless;
@@ -43,8 +48,9 @@ struct Settings {
                                      // supersamples)
     uint32_t refresh_hz = 0;         // Fullscreen mode's refresh rate, 0 the desktop's (60 or 120 Hz shows 60 fps evenly)
     uint32_t aspect_ratio = kAspect43;    // the picture: kAspect43, kAspectWide (a wider view in the display's shape,
-                                          // WideView), kAspect169 or kAspectFill (the 4:3 picture stretched; they
-                                          // also tell the title it is on a widescreen TV)
+                                          // WideView), kAspect169, kAspect219, kAspect329 (the same at that shape) or
+                                          // kAspectFill (the 4:3 picture stretched; the fixed shapes and Fill also
+                                          // tell the title it is on a widescreen TV)
     uint32_t sharpen = 0;            // RCAS on the finished frame, 0 off .. 20 the most
     uint32_t texture_detail = 0;     // mip LOD bias toward sharper levels, in tenths: 0 as the game .. 15
 };
@@ -86,8 +92,8 @@ struct Mode {
 Mode Desktop();
 Mode Output();
 float RenderScale(uint32_t guest_height);
-// breakdown-recomp patch: the console reports a widescreen TV (aspect_ratio 16:9, or the display's shape when it is
-// 3:2 or wider), else a 4:3 one
+// breakdown-recomp patch: the console reports a widescreen TV (aspect_ratio 16:9, 21:9 or 32:9, or with Stretch the
+// display's shape when it is 3:2 or wider), else a 4:3 one
 bool Widescreen();
 // breakdown-recomp patch: the shape the frame is shown in, width over height; 0 fills the window
 float PictureAspect();

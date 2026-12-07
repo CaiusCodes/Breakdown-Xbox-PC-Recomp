@@ -362,7 +362,10 @@ bool MenuPointerMessage(void* hwnd_, uint32_t msg, intptr_t lp) {
     float px = (w - pw) / 2, py = (h - ph) / 2;
     // with the black bars hidden the shown part of the frame fills the picture: the whole 480 lines are taller
     float crop = app::FrameCrop(), fh = ph / (1 - 2 * crop), fy = py - crop * fh;
-    float mw = app::Get().aspect_ratio == app::kAspectWide ? fh * 4 / 3 : pw;  // the menus' width
+    // the menus' width: squeezed back to 4:3 in true widescreen (Fit screen, and 16:9, 21:9 and 32:9, which widen the
+    // view too: app::WideView), the whole picture otherwise
+    uint32_t ar = app::Get().aspect_ratio;
+    float mw = ar == app::kAspectWide || app::FixedAspect(ar) > 0 ? fh * 4 / 3 : pw;
     float mx = px + (pw - mw) / 2;
     float cx = float(short(LOWORD(lp))), cy = float(short(HIWORD(lp)));
     float gx = (cx - mx) / mw * 640, gy = (cy - fy) / fh * 480;

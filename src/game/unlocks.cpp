@@ -1,4 +1,5 @@
-// 100% game completion: the setup's and the F1 menu's option that opens everything in Extras.
+// 100% game completion: the F1 menu's option (Game > Unlock all extras) that opens everything in Extras. The setup
+// offered it too until v0.8.1.
 //
 // What Extras offers comes from the system data (T:\system.sav, 0x218 bytes and a signature; the first 0x34 bytes
 // are copied to 0x29BB1C on load by 0x27DA0). Its dword at +8 (0x29BB24) holds the furthest area reached (low byte,

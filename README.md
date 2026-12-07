@@ -22,12 +22,12 @@ Free and open-source.
 
 ### Graphics & Performance
 
-- **Widescreen and ultrawide support:** fills your screen without stretching, up to 32:9
+- **Widescreen and ultrawide support:** 16:9, 21:9 and 32:9, or fit your screen without stretching, up to 32:9
 - **Render scaling:** 1.5x, 2x or 3x the original resolution, or Auto to match your display
-- **High frame rates:** 30, 60, 120 or 144 FPS at the game's normal speed
+- **High frame rates:** 30, 60, 120, 144, 165 or 240 FPS, or your display's refresh rate, at the game's normal speed
 - **Anti-aliasing:** FXAA or SMAA
 - **Image quality:** sharpening, anisotropic filtering and enhanced texture detail
-- **Display options:** fullscreen, borderless or windowed, V-Sync, FPS limit and FPS counter
+- **Display options:** fullscreen, borderless or windowed (Alt+Enter or F11), field of view, V-Sync and FPS counter
 - **Visual options:** glow, motion blur and black bars can be turned off and adjustable HUD
 
 ### Controls & Quality of Life

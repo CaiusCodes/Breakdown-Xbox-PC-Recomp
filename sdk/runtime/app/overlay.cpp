@@ -489,7 +489,9 @@ void DisplayPage(Settings& s) {
         Changed(true);
     static std::vector<Resolution> modes;
     if (ImGui::IsWindowAppearing() || modes.empty()) modes = Resolutions();
-    std::vector<std::pair<std::string, Resolution>> res{{"Desktop", {0, 0}}};
+    // breakdown-recomp patch (j, 2026-12-07): a window without a resolution of its own opens at 640 x 480
+    const char* own = s.display_mode == DisplayMode::Windowed ? "Original (640 x 480)" : "Desktop";
+    std::vector<std::pair<std::string, Resolution>> res{{own, {0, 0}}};
     for (auto& m : modes) res.push_back({std::to_string(m.w) + " x " + std::to_string(m.h), m});
     Resolution cur{s.width, s.height};
     if (RowChoice<Resolution>("Resolution", cur, res,
@@ -525,20 +527,24 @@ void DisplayPage(Settings& s) {
     }
     // breakdown-recomp patch: Breakdown draws 4:3 whatever the console reports: Widescreen widens its camera
     // (src/game/widescreen.cpp), Stretch stretches the 4:3 picture
+    // breakdown-recomp patch (j, 2026-12-07): 21:9 and 32:9 too, in this order
     if (RowChoice<uint32_t>("Aspect ratio", s.aspect_ratio,
-                            {{"Fit screen", kAspectWide},
+                            {{"4:3 (original)", kAspect43},
                              {"16:9", kAspect169},
-                             {"4:3 (original)", kAspect43},
+                             {"21:9", kAspect219},
+                             {"32:9", kAspect329},
+                             {"Fit screen", kAspectWide},
                              {"Stretch", kAspectFill}},
-                            "Fit screen shows more of the scene at the sides, in your screen's shape up to 32:9. 16:9 "
-                            "does the same at 16:9. Menus and movies stay 4:3."))
+                            "16:9, 21:9 and 32:9 show more of the scene at the sides, in that shape. Fit screen does "
+                            "it in your screen's own shape, up to 32:9. Stretch stretches the 4:3 picture. Menus and "
+                            "movies stay 4:3."))
         Changed();
     if (kGame.menu) kGame.menu(MenuTab::Display);  // breakdown-recomp patch: the game's rows (HUD, frame rate)
-    if (RowChoice<uint32_t>("FPS limit", s.fps_cap,
-                            {{"Off", 0}, {"Match display", kFpsCapRefresh}, {"30", 30}, {"60", 60}, {"120", 120},
-                             {"144", 144}},
-                            "A cap only: the game keeps its normal speed at any frame rate. A higher Frame rate "
-                            "lifts it."))
+    // breakdown-recomp patch (j, 2026-12-07: "shouldn't it just be Frame rate?"): the game's Frame rate row above
+    // sets the rate, so the FPS limit row is gone; fps_cap stays in the file and the game's rate lifts it (Pace).
+    // The FPS counter comes here from Graphics, beside the frame rate.
+    if (RowChoice<uint32_t>("FPS counter", s.perf_overlay, {{"Off", 0}, {"On", 1}, {"Detailed", 2}},
+                            "Top left corner. F2 turns it on and off. Detailed adds frame times, CPU and memory."))
         Changed();
     std::string vsync = std::string("Frames wait for the display, so the picture never tears.") + pacing;
     if (RowCheck("V-Sync", s.vsync, vsync.c_str())) Changed();
@@ -567,9 +573,6 @@ void GraphicsPage(Settings& s) {
         Changed();
     if (RowSlider("Sharpening", s.sharpen, 0, 20, s.sharpen ? "%d" : "Off",
                   "Sharpens the finished picture (AMD contrast-adaptive sharpening)."))
-        Changed();
-    if (RowChoice<uint32_t>("FPS counter", s.perf_overlay, {{"Off", 0}, {"On", 1}, {"Detailed", 2}},
-                            "Top left corner. F2 turns it on and off. Detailed adds frame times, CPU and memory."))
         Changed();
 }
 
@@ -720,7 +723,7 @@ void VersionTag(ImDrawList* d, ImVec2 wpos, float panel_w, float x, float H, flo
     for (const wchar_t* p = kGame.version; *p; p++)
         text += *p >= L'a' && *p <= L'z' ? char(*p - L'a' + 'A') : *p < 0x80 ? char(*p) : '?';
     const Look& L = CurrentLook();
-    float size = 0.62f * em;
+    float size = 0.78f * em;  // breakdown-recomp patch (j, 2026-12-07): was 0.62, slightly larger
     d->PushClipRect(wpos, ImVec2(wpos.x + panel_w, wpos.y + H), false);
     DrawTracked(d, ImVec2(x, wpos.y + H - 1.5f * em), size, ImGui::GetColorU32(ImVec4(L.accent.x, L.accent.y, L.accent.z, 0.55f)),
                 text.c_str(), 0.14f * em);
@@ -733,7 +736,9 @@ void Menu() {
     const float em = ImGui::GetFontSize();
     const ImGuiStyle& st = ImGui::GetStyle();
     const float W = io.DisplaySize.x, H = io.DisplaySize.y;
-    float panel_w = std::min(std::max(46.0f * em, W * 0.4f), W);
+    // breakdown-recomp patch (j, 2026-12-07: a line at the menu's right edge): whole pixels, as ImGui truncates the
+    // window's size; a fraction left a sliver of the game unshaded between the panel and its fade
+    float panel_w = std::floor(std::min(std::max(46.0f * em, W * 0.4f), W));
     // a panel down the left of the screen
     ImGui::SetNextWindowPos(ImVec2(0, 0), ImGuiCond_Always);
     ImGui::SetNextWindowSize(ImVec2(panel_w, H), ImGuiCond_Always);

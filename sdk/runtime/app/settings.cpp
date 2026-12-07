@@ -87,7 +87,8 @@ void Load() {
     s.sharpen = std::min(t["sharpening"].value_or(s.sharpen), 20u);
     s.texture_detail = std::min(t["texture_detail"].value_or(s.texture_detail), 15u);
     s.refresh_hz = std::min(t["refresh_rate"].value_or(s.refresh_hz), 1000u);
-    s.aspect_ratio = std::min(t["aspect_ratio"].value_or(s.aspect_ratio), kAspectFill);
+    s.aspect_ratio = t["aspect_ratio"].value_or(s.aspect_ratio);
+    if (s.aspect_ratio > kAspectLast) s.aspect_ratio = kAspectFill;  // as before 21:9 and 32:9 came
     for (const Option& o : kGame.options) {
         if (o.flag) *o.flag = t[o.key].value_or(*o.flag);
         else *o.value = t[o.key].value_or(*o.value);
@@ -190,16 +191,28 @@ Mode Desktop() {
 Mode Output() {
     const Settings& s = Get();
     if (s.width && s.height) return {s.width, s.height};
+    // breakdown-recomp patch (j, 2026-12-07): a window at the Desktop size covered the whole screen; without a
+    // resolution of its own it opens at the game's own 640 x 480
+    if (s.display_mode == DisplayMode::Windowed) return {640, 480};
     return Desktop();
+}
+
+float FixedAspect(uint32_t aspect_ratio) {
+    switch (aspect_ratio) {
+        case kAspect169: return 16.0f / 9.0f;
+        case kAspect219: return 21.0f / 9.0f;
+        case kAspect329: return 32.0f / 9.0f;
+        default: return 0;
+    }
 }
 
 bool Widescreen() {
     const Settings& s = Get();
-    if (s.aspect_ratio != kAspectFill) return s.aspect_ratio == kAspect169;
+    if (s.aspect_ratio != kAspectFill) return FixedAspect(s.aspect_ratio) > 0;
     // asked per frame: the desktop mode lookup only runs when the resolution setting changes
     static std::atomic<uint64_t> key{~0ull};
     static std::atomic<bool> wide{true};
-    uint64_t k = uint64_t(s.width) << 32 | s.height;
+    uint64_t k = uint64_t(s.width) << 32 | s.height | uint64_t(s.display_mode) << 62;  // Output depends on the mode
     if (key.exchange(k) != k) {
         Mode m = Output();
         wide = m.width * 2 >= m.height * 3;  // 3:2 or wider
@@ -216,9 +229,9 @@ float FrameCrop() {
 static float CropGrow() { return 1.0f / (1.0f - 2 * FrameCrop()); }
 
 float PictureAspect() {
+    if (float fixed = FixedAspect(Get().aspect_ratio)) return fixed;  // 16:9, 21:9, 32:9
     switch (Get().aspect_ratio) {
         case kAspectWide: return 4.0f / 3.0f * CropGrow() * WideView();
-        case kAspect169: return 16.0f / 9.0f;
         case kAspectFill: return 0;
         default: return 4.0f / 3.0f * CropGrow();
     }
@@ -231,6 +244,7 @@ Mode CachedOutput() {
         uint32_t width;
         uint32_t height;
         HMONITOR monitor;
+        DisplayMode display_mode;  // breakdown-recomp patch: a window without a resolution is 640 x 480 (Output)
         bool operator==(const Key&) const = default;
     };
     static std::mutex lock;
@@ -238,9 +252,9 @@ Mode CachedOutput() {
     static Mode mode{};
     const Settings& s = Get();
 #ifdef _WIN32
-    Key now{s.width, s.height, MonitorFromWindow(static_cast<HWND>(Window()), MONITOR_DEFAULTTOPRIMARY)};
+    Key now{s.width, s.height, MonitorFromWindow(static_cast<HWND>(Window()), MONITOR_DEFAULTTOPRIMARY), s.display_mode};
 #else
-    Key now{s.width, s.height, nullptr};  // breakdown-recomp patch (native Linux build): the desktop mode is cheap here
+    Key now{s.width, s.height, nullptr, s.display_mode};  // breakdown-recomp patch (native Linux build): the desktop mode is cheap here
 #endif
     std::lock_guard<std::mutex> guard(lock);
     if (!(now == key) || !mode.height) {
@@ -254,7 +268,8 @@ float WideView() {
     // breakdown-recomp patch: 16:9 is the same true widescreen at a fixed shape (bars on a display of another shape)
     // with part of the frame's height left off (FrameCrop) the rest fills the picture's height, so the 4:3 frame is
     // that much wider on screen and the view needs that much less widening
-    if (Get().aspect_ratio == kAspect169) return std::max(1.0f, (16.0f / 9.0f) / (4.0f / 3.0f) / CropGrow());
+    // (21:9 and 32:9 the same way, j 2026-12-07)
+    if (float fixed = FixedAspect(Get().aspect_ratio)) return std::max(1.0f, fixed / (4.0f / 3.0f) / CropGrow());
     if (Get().aspect_ratio != kAspectWide) return 1;
     Mode m = CachedOutput();
     if (!m.width || !m.height) return 1;

@@ -167,10 +167,9 @@ const app::GameInfo app::kGame = {
     // breakdown-recomp: the installer's own extras, then its controls summary (the default bindings)
     // j, 2026-11-09: frame rate, mouse look (on by default), infinite health and deleting the compiler are left to the
     // F1 menu; the setup keeps these, and where saves go
-    .extras = {{L"100% game completion",  // one line of detail: the setup's rows are one line apart
-                L"Opens everything in Extras, as after the ending. Your saves are not changed.",
-                &breakdown::g_completion_100},
-               {L"Skip the intro videos", L"Straight to the title screen.", &breakdown::g_skip_intro, true},
+    // j, 2026-12-07: 100% game completion is left to the F1 menu too (Game > Unlock all extras)
+    // one line of detail each: the setup's rows are one line apart
+    .extras = {{L"Skip the intro videos", L"Straight to the title screen.", &breakdown::g_skip_intro, true},
                {L"Language", L"Subtitles and menu text.", nullptr, false, kLanguages,
                 &breakdown::g_language}},
     .controls = L"Mouse look \u00b7 WASD move \u00b7 Left and right click attack \u00b7 Space jump \u00b7 "
