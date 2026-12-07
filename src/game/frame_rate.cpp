@@ -12,9 +12,10 @@
 // play sleeps out 1/fps since the last frame there instead, and in the main loop's wait when the game waits there.
 // Menus keep the blank. The frame time has a floor of one blank: 0x11521 takes max(ticks, ticks a blank) * (1/60 s,
 // 0x29BB60) / ticks a blank, where ticks a blank is 0x18E7B0 (the blank's length 0x434EF0, 1/59.94 s, times the
-// 733 MHz clock 0x435148, both set at boot). Of its three calls, the two that make the floor get it scaled to one
-// frame at the chosen rate, so a 1/120 s frame steps the game by 1/120 s, not 1/60. Everything that reads 0x29BB60
-// (about 15 places that scale per-frame amounts by the frame time over 1/60 s) then sees the right ratio.
+// 733 MHz clock 0x435148, both set at boot). Of its three calls, the two that make the floor get it scaled to half a
+// frame at the chosen rate (one whole frame until 2026-12-07, see the hook), so a 1/120 s frame steps the game by
+// 1/120 s, not 1/60. Everything that reads 0x29BB60 (about 15 places that scale per-frame amounts by the frame time
+// over 1/60 s) then sees the right ratio.
 //
 // Harness (bettou, tests/look_around.txt, the right stick held right): 8.56 degrees a frame at 30 fps, 4.29 at 60 and
 // 2.13 at 120, the same turn a second. At 120 the frames took 9 ms (median; the harness draws in software).
@@ -146,7 +147,14 @@ bool FastBlankWait(uint32_t ret) {
 }  // namespace breakdown
 
 // () -> st0: ticks a blank. 0x11521 calls it three times; from 0x1153E and 0x1154D the value is the frame time's
-// floor, which fast play lowers to one frame at its rate (see the top of this file)
+// floor, which fast play lowers (see the top of this file)
+// breakdown-recomp patch (overnight audit, 2026-12-07): to half a frame at its rate, not a whole one. Paced frames
+// land a little either side of 1/fps (a late frame is followed by a shorter one, PaceFrame keeps the beat), and a
+// floor of exactly one frame raised every short one to it while the long ones counted in full: the game clock ran
+// ahead of the wall clock by 0.6% at 120 fps, 1.1% at 240 and 1.9% at 360 (pose_log; at 360 a third of the sampled
+// frame times sat on the floor, 2.78 ms). Half a frame leaves those frames as measured, so the steps add up to the
+// time that passed (0.999 at 120, 144, 240 and 360 after the change, turn and walk speeds unchanged), and still keeps
+// a step from going near zero.
 X86_EXTERN_FUNC(__imp__sub_0018E7B0);
 X86_FUNC(sub_0018E7B0) {
     uint32_t ret = kernel::R32(ctx.esp);
@@ -155,7 +163,7 @@ X86_FUNC(sub_0018E7B0) {
         float blank = 0;  // seconds, 1/59.94
         uint32_t u = kernel::R32(0x434EF0);
         std::memcpy(&blank, &u, 4);
-        if (blank > 0) ctx.st[ctx.top & 7] *= 1.0 / (blank * breakdown::Fps());
+        if (blank > 0) ctx.st[ctx.top & 7] *= 0.5 / (blank * breakdown::Fps());
     }
 }
 
