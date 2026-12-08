@@ -193,6 +193,10 @@ bool TestShotDue(uint64_t frame, std::filesystem::path& file);  // a picture of 
 bool TestScreenDue(uint64_t frame, std::filesystem::path& file);
 void TestPad(int port, input::Pad& pad);  // the file's presses on pad 1, nothing on the others
 void SaveTestPicture(std::filesystem::path file, std::vector<uint8_t> bgra, uint32_t w, uint32_t h);
+// breakdown-recomp patch: a title's photo mode (Breakdown's src/game/photo_mode.cpp): the next frame as the window shows
+// it, in the display's shape and size, without the overlay (FPS counter, menus, the photo mode's own help), as a PNG
+void RequestScreenPicture(std::filesystem::path file);
+bool ScreenPictureDue(std::filesystem::path& file);  // the renderer: true once, for the frame that takes it
 
 // what the game repo defines once
 struct Option {  // a setting in the settings file, flag or value

@@ -5494,7 +5494,17 @@ void D3D12Backend::DrawFrame(Target* t, uint32_t bi, std::filesystem::path shot)
     cl_->OMSetRenderTargets(1, &rh, FALSE, nullptr);
     bound_rt_ = bound_ds_ = nullptr;
     if (frame) BlitFrame(frame, frame_fmt, frame->GetDesc().Height);
-    RenderUi();
+    // breakdown-recomp patch: a photo mode's picture is the window's frame without the overlay, so this frame skips it
+    std::filesystem::path photo;
+    bool photo_due = frame && app::ScreenPictureDue(photo);
+    if (!photo_due) RenderUi();
+    if (photo_due) {
+        Transition(bb_[bi].Get(), bs, D3D12_RESOURCE_STATE_COPY_SOURCE);
+        std::vector<uint8_t> px;
+        if (ReadBack(bb_[bi].Get(), uint32_t(bb_w_), uint32_t(bb_h_), px))
+            app::SaveTestPicture(std::move(photo), std::move(px), uint32_t(bb_w_), uint32_t(bb_h_));
+        Transition(bb_[bi].Get(), bs, D3D12_RESOURCE_STATE_RENDER_TARGET);
+    }
     // breakdown-recomp patch: a test run's picture of the whole window, the F1 menu included (app/test_mode.cpp)
     if (std::filesystem::path screen; app::Testing() && app::TestScreenDue(presents_ + 1, screen)) {
         Transition(bb_[bi].Get(), bs, D3D12_RESOURCE_STATE_COPY_SOURCE);

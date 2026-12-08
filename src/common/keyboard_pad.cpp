@@ -43,6 +43,8 @@ namespace breakdown {
 bool MenuPointer();                                // src/game/menu_mouse.cpp: the mouse points in the game's menus
 void MenuPointerPad(int port, input::Pad& pad);    // and its START on the title screen
 uint32_t HeroObject();                             // src/game/mouse_look.cpp: the hero, whatever the camera does
+bool PhotoPad(int port, input::Pad& pad);          // src/game/photo_mode.cpp: photo mode keeps the game from the pad
+bool PhotoWheel(int delta);                        // and zooms with the wheel
 // settings.toml: matching_punches; on by default (F1 > Controls > Punch with the matching hand)
 bool g_matching_punches = true;
 // the keyboard and mouse's two triggers trade places right now (bare-handed with the setting on): the prompts' key
@@ -419,6 +421,7 @@ int PadStyle() {
 // WM_MOUSEWHEEL (mouse_look.cpp passes it on): whole notches are queued, turning back drops the other way's
 void OnWheel(int delta) {
 #ifdef BREAKDOWN_APP
+    if (PhotoWheel(delta)) return;  // breakdown-recomp patch: photo mode zooms with it
     std::lock_guard l(g_wheel_lock);
     g_wheel_rest += delta;
     int notches = g_wheel_rest / WHEEL_DELTA;
@@ -466,11 +469,12 @@ void KeyboardPad(int port, input::Pad& pad) {
                 g_pad_ms = NowMs();
                 g_pad_port = port;
             }
-            ApplyControllerBindings(pad);
         } else {
             g_real_pads &= uint8_t(~bit);
         }
     }
+    if (PhotoPad(port, pad)) return;  // breakdown-recomp patch: photo mode (src/game/photo_mode.cpp), its own buttons
+    if (port >= 0 && port < 4 && pad.connected) ApplyControllerBindings(pad);
     MenuPointerPad(port, pad);
     struct Record {  // pad 1 as the game gets it, whichever way this returns
         int port;

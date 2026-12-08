@@ -1,0 +1,657 @@
+// breakdown-recomp patch (j, 2026-12-08: "Photomode sounds fun"): photo mode. P on the keyboard, or both stick clicks
+// together on a controller, stops the game where it is and frees the camera: fly it anywhere near, turn it, zoom,
+// hide the help and save the picture. P (or Esc, or B) again carries on from the same moment.
+//
+// Stopping the world is the game's own pause: its task tree (0x17E350, run once a frame from 0x22410) skips the update
+// of every task of kind 2 (+8) while the byte 0x2988AC is set, which the pause menu sets; drawing (the tasks' +0x28,
+// through 0x21920) and kind 1 tasks go on. So the frame keeps being drawn as it was, characters, effects and all.
+// Photo mode sets that byte without opening the pause menu, and puts back what was there when it ends.
+//
+// The camera: the game keeps four camera slots (0x29BD50, 0x1B0 bytes each, 0x29BD48 of them in use). 0x21D80(slot,
+// matrix, room, field of view) sets a slot's camera matrix (+0x90: rows right, up, back, position), its view (+0xD0,
+// the inverse) and the room the camera is in (+0x84, 0x25010 searching from the room given or the last one), which
+// decides what the portals show. The player's update calls it each frame (0x642D6) and cutscenes call it too; the
+// render (0x222C0) then draws each slot through 0x21F90, which also feeds the game's own view test (0x24880). With
+// the world stopped nobody calls it, so photo mode calls it itself before each render, and swaps its own matrix into
+// anyone else's call for that slot. The view's rows: right (+0x00), up (+0x10), back out of the screen (+0x20; the
+// hero walks along minus it) and the position (+0x30).
+//
+// Zoom goes through the field of view's widening (widescreen.cpp), so the projection and every culling test follow
+// it. The HUD (the 2D display's draw 0x128FD0) is left out while photo mode is on. A picture is the window's frame
+// as shown, in the display's shape, without the overlay (app::RequestScreenPicture), into Pictures\Breakdown.
+#include "common/app_build.h"  // breakdown-recomp patch: BREAKDOWN_APP
+#include <algorithm>
+#include <atomic>
+#include <bit>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+#include <filesystem>
+#include <mutex>
+#include <string>
+
+#include "core/input.h"
+#include "core/log.h"
+#include "kernel/kernel.h"
+#include "kernel/memory.h"
+#include "xdk/hle.h"
+
+#ifdef BREAKDOWN_APP
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <shlobj.h>
+#pragma comment(lib, "shell32.lib")
+#pragma comment(lib, "ole32.lib")
+#else
+#include <windows.h>  // the runtime's Win32 stand-ins on SDL3 (native Linux build)
+#endif
+#include <imgui.h>
+#include "app/app.h"
+#endif
+
+namespace breakdown {
+
+bool MenuPointer();                          // menu_mouse.cpp: a game menu has the mouse
+void TakeMouse(int32_t& dx, int32_t& dy);   // mouse_look.cpp: the raw counts not taken yet
+uint32_t HeroObject();                       // mouse_look.cpp: the hero (his feet at +0, +4, +8)
+extern uint32_t g_field_of_view;             // widescreen.cpp
+
+namespace {
+
+constexpr uint32_t kPaused = 0x2988AC;     // byte: the game's pause (kind 2 tasks skip their update)
+constexpr uint32_t kLoadState = 0x29F6E0;  // 0 in play; 1 to 3 around loading
+constexpr uint32_t kSlotCount = 0x29BD48;  // camera slots in use
+constexpr uint32_t kSlots = 0x29BD50;      // camera slots, 0x1B0 bytes each
+constexpr uint32_t kSlotSize = 0x1B0;
+constexpr uint32_t kSlotMatrix = 0x90;     // the camera's matrix in a slot
+constexpr uint32_t kSetCamera = 0x21D80;   // (slot, matrix, room, field of view)
+
+constexpr float kPi = 3.14159265f;
+constexpr float kDeg = kPi / 180;
+constexpr float kGameFov = 65.0f;    // the game's view across at 4:3
+constexpr float kMinFov = 20.0f, kMaxFov = 120.0f;
+constexpr float kSpeed = 50.0f;      // units a second (a unit is about 10 cm: the hero's eyes are 15 over his feet)
+constexpr float kRange = 150.0f;     // how far the camera may go across from where photo mode started
+constexpr float kAbove = 10.0f;      // and above it (office ceilings are about 13 over the eyes)
+constexpr float kOverFloor = 3.0f;   // and down to this far over the hero's feet (12 under the start without him)
+constexpr float kMouseDeg = 0.04f;   // degrees a mouse count, as mouse look at 100%
+constexpr float kStickDeg = 120.0f;  // degrees a second, a stick all the way over
+
+struct V3 {
+    float x = 0, y = 0, z = 0;
+};
+V3 operator+(V3 a, V3 b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
+V3 operator-(V3 a, V3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+V3 operator*(V3 a, float k) { return {a.x * k, a.y * k, a.z * k}; }
+float Dot(V3 a, V3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+V3 Cross(V3 a, V3 b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
+float Len(V3 a) { return std::sqrt(Dot(a, a)); }
+V3 Norm(V3 a) {
+    float l = Len(a);
+    return l > 1e-6f ? a * (1 / l) : a;
+}
+
+float F(uint32_t va) { return std::bit_cast<float>(kernel::R32(va)); }
+V3 Row(uint32_t va) { return {F(va), F(va + 4), F(va + 8)}; }
+void Put(uint32_t va, V3 v, float w) {
+    kernel::W32(va, std::bit_cast<uint32_t>(v.x));
+    kernel::W32(va + 4, std::bit_cast<uint32_t>(v.y));
+    kernel::W32(va + 8, std::bit_cast<uint32_t>(v.z));
+    kernel::W32(va + 12, std::bit_cast<uint32_t>(w));
+}
+
+// the camera, as photo mode flies it
+struct Cam {
+    V3 start, pos;
+    float floor = 0;  // the lowest the camera goes
+    float yaw = 0, pitch = 0;  // degrees; yaw as mouse_look.cpp's ViewAngles (atan2(-right z, right x)), pitch > 0 up
+    float hand = 1;            // which way the back row points from right times up (kept from the game's matrix)
+    float fov = kGameFov;      // across at 4:3, what the player sees (the setting's widening included)
+    float start_yaw = 0, start_pitch = 0, start_fov = kGameFov;
+};
+
+std::atomic<bool> g_on{false};
+std::atomic<bool> g_help{true};
+std::atomic<float> g_fov_now{0};  // the field of view while on (widescreen.cpp), 0 off
+std::atomic<int> g_wheel{0};      // mouse wheel while on (keyboard_pad.cpp's OnWheel hands it over)
+Cam g_cam;
+V3 g_good;                      // the camera's last place inside a room
+uint32_t g_good_room = 0;       // and that room, where the game's search starts
+uint32_t g_slot = 0;            // the slot photo mode drives
+uint32_t g_game_slot = 0;       // the slot the game last set (0x21D80) outside photo mode
+uint32_t g_room = 0;            // the room argument the game last gave for it
+uint32_t g_matrix = 0;          // guest copy of photo mode's matrix (16 byte aligned: the game reads it with movaps)
+uint8_t g_paused_before = 0;
+bool g_calling = false;         // photo mode's own call of 0x21D80 is under way
+input::Pad g_pad;               // the controller as it was before the game was kept from it (KeyboardPad)
+std::mutex g_pad_lock;
+bool g_hold = false;            // after photo mode, the game gets no buttons until they are all let go
+
+std::mutex g_msg_lock;
+std::string g_msg;              // "Saved ..." under the help
+int64_t g_msg_until = 0;
+
+int64_t NowMs() {
+    using namespace std::chrono;
+    return duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+}
+
+void Say(std::string s) {
+    std::lock_guard l(g_msg_lock);
+    g_msg = std::move(s);
+    g_msg_until = NowMs() + 3000;
+}
+
+uint32_t SlotBase(uint32_t slot) { return kSlots + slot * kSlotSize; }
+
+// the slot's camera rows: right, up, back, position; false when they are not a camera (no 3D view)
+bool SlotCamera(uint32_t slot, V3& r, V3& u, V3& b, V3& p) {
+    uint32_t m = SlotBase(slot) + kSlotMatrix;
+    r = Row(m), u = Row(m + 0x10), b = Row(m + 0x20), p = Row(m + 0x30);
+    auto unit = [](V3 v) { float l = Dot(v, v); return std::isfinite(l) && std::fabs(l - 1) < 0.1f; };
+    return unit(r) && unit(u) && unit(b) && std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z);
+}
+
+// The game's camera rows (checked against its own while the hero walks: he moves along minus the third row): right,
+// up, and a row pointing back out of the screen. From a yaw and a pitch (> 0 up): where the view looks, right, up.
+struct Frame3 {
+    V3 fwd, right, up;
+};
+Frame3 Axes(const Cam& c) {
+    float y = c.yaw * kDeg, p = c.pitch * kDeg;
+    V3 world_up{0, 1, 0};
+    Frame3 a;
+    a.right = {std::cos(y), 0, -std::sin(y)};
+    V3 back_level = Cross(a.right, world_up) * c.hand;
+    a.fwd = back_level * -std::cos(p) + world_up * std::sin(p);
+    a.up = world_up * std::cos(p) + back_level * std::sin(p);  // tilts back as the view looks up
+    return a;
+}
+void Rows(const Cam& c, V3& r0, V3& r1, V3& r2) {
+    Frame3 a = Axes(c);
+    r0 = a.right;
+    r1 = a.up;
+    r2 = a.fwd * -1;
+}
+
+void WriteMatrix() {
+    if (!g_matrix) g_matrix = mem::AllocSystem(64, 16);
+    V3 r, u, b;
+    Rows(g_cam, r, u, b);
+    Put(g_matrix, r, 0);
+    Put(g_matrix + 0x10, u, 0);
+    Put(g_matrix + 0x20, b, 0);
+    Put(g_matrix + 0x30, g_cam.pos, 1);
+}
+
+// in play, with a 3D view and no menu of the game's or the PC's up
+bool CanStart() {
+    if (kernel::R32(kLoadState) != 0 || kernel::G<uint8_t>(kPaused) != 0) return false;
+    uint32_t n = kernel::R32(kSlotCount);
+    if (n == 0 || n > 4) return false;
+#ifdef BREAKDOWN_APP
+    if (app::MenuOpen()) return false;
+#endif
+    if (MenuPointer()) return false;
+    V3 r, u, b, p;
+    return SlotCamera(g_game_slot < n ? g_game_slot : 0, r, u, b, p);
+}
+
+float SettingFov() { return g_field_of_view > kGameFov + 0.5f ? std::min(float(g_field_of_view), 110.0f) : kGameFov; }
+
+void Start() {
+    uint32_t n = kernel::R32(kSlotCount);
+    g_slot = g_game_slot < n ? g_game_slot : 0;
+    V3 r, u, b, p;
+    SlotCamera(g_slot, r, u, b, p);
+    Cam c;
+    c.start = c.pos = p;
+    c.yaw = std::atan2(-r.z, r.x) / kDeg;
+    c.hand = Dot(Cross(Norm(V3{r.x, 0, r.z}), V3{0, 1, 0}), b) >= 0 ? 1.0f : -1.0f;
+    c.pitch = std::asin(std::clamp(-b.y, -1.0f, 1.0f)) / kDeg;
+    c.fov = SettingFov();
+    c.floor = p.y - 12;
+    if (uint32_t hero = HeroObject()) {
+        float feet = F(hero + 4);
+        if (std::isfinite(feet) && feet < p.y && feet > p.y - 40) c.floor = feet + kOverFloor;
+    }
+    c.start_yaw = c.yaw, c.start_pitch = c.pitch, c.start_fov = c.fov;
+    g_cam = c;
+    g_good = c.pos;
+    g_good_room = kernel::R32(SlotBase(g_slot) + kSlotMatrix + 0x84);
+    g_paused_before = kernel::G<uint8_t>(kPaused);
+    kernel::G<uint8_t>(kPaused) = 1;
+    g_fov_now = c.fov;
+    g_on = true;
+    LOGR("photo mode: on (slot %u of %u, camera at %.1f %.1f %.1f, floor %.1f, yaw %.1f pitch %.1f, rows r %.2f %.2f %.2f b %.2f %.2f %.2f)",
+         g_slot, n, p.x, p.y, p.z, c.floor, c.yaw, c.pitch, r.x, r.y, r.z, b.x, b.y, b.z);
+}
+
+void Stop() {
+    if (!g_on) return;
+    g_on = false;
+    g_fov_now = 0;
+    kernel::G<uint8_t>(kPaused) = g_paused_before;
+    g_hold = true;
+    LOGR("photo mode: off");
+}
+
+#ifdef BREAKDOWN_APP
+bool Key(int vk) {
+#ifdef _WIN32
+    HWND fg = GetForegroundWindow();
+    DWORD pid = 0;
+    if (!fg || !GetWindowThreadProcessId(fg, &pid) || pid != GetCurrentProcessId()) return false;
+#endif
+    return (GetAsyncKeyState(vk) & 0x8000) != 0;
+}
+#else
+bool Key(int) { return false; }
+#endif
+
+std::filesystem::path PicturesDir() {
+    std::filesystem::path dir;
+#if defined(_WIN32)
+    PWSTR p = nullptr;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Pictures, 0, nullptr, &p)) && p) dir = std::filesystem::path(p) / L"Breakdown";
+    if (p) CoTaskMemFree(p);
+#else
+    if (const char* home = std::getenv("HOME")) {
+        std::error_code ec;
+        std::filesystem::path pics = std::filesystem::path(home) / "Pictures";
+        dir = (std::filesystem::is_directory(pics, ec) ? pics : std::filesystem::path(home)) / "Breakdown";
+    }
+#endif
+#ifdef BREAKDOWN_APP
+    if (app::Testing()) dir = app::TestOut() / "pictures";
+    if (dir.empty()) dir = app::ExeDir() / "pictures";
+#endif
+    return dir;
+}
+
+void TakePicture() {
+#ifdef BREAKDOWN_APP
+    std::filesystem::path dir = PicturesDir();
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    std::time_t t = std::time(nullptr);
+    std::tm tm{};
+#ifdef _WIN32
+    localtime_s(&tm, &t);
+#else
+    localtime_r(&t, &tm);
+#endif
+    char name[64];
+    std::strftime(name, sizeof(name), "Breakdown %Y-%m-%d %H-%M-%S", &tm);
+    std::filesystem::path file = dir / (std::string(name) + ".png");
+    for (int i = 2; std::filesystem::exists(file, ec) && i < 100; i++)
+        file = dir / (std::string(name) + " (" + std::to_string(i) + ").png");
+    app::RequestScreenPicture(file);
+    LOGR("photo mode: picture %s", reinterpret_cast<const char*>(file.u8string().c_str()));
+#ifdef _WIN32
+    Say("Saved to Pictures\\Breakdown");
+#else
+    Say("Saved to " + dir.string());
+#endif
+#endif
+}
+
+// a test run's "photo F[,F...]" switches photo mode at those frames, "photo_shot F[,F...]" takes pictures, and
+// "photo_fov F:degrees" zooms; the file's presses drive the camera
+struct TestPlan {
+    std::vector<uint64_t> toggles, shots;
+    std::vector<std::pair<uint64_t, float>> fovs;
+};
+const TestPlan& Plan() {
+    static const TestPlan plan = [] {
+        TestPlan p;
+#ifdef BREAKDOWN_APP
+        if (!app::Testing()) return p;
+        auto list = [](const std::string& s, std::vector<uint64_t>& out) {
+            for (const char* c = s.c_str(); *c;) {
+                char* end = nullptr;
+                uint64_t v = std::strtoull(c, &end, 10);
+                if (end == c) break;
+                out.push_back(v);
+                c = *end ? end + 1 : end;
+            }
+        };
+        list(app::TestOption("photo"), p.toggles);
+        list(app::TestOption("photo_shot"), p.shots);
+        std::string f = app::TestOption("photo_fov");
+        for (const char* c = f.c_str(); *c;) {
+            char* end = nullptr;
+            uint64_t at = std::strtoull(c, &end, 10);
+            if (end == c || *end != ':') break;
+            float deg = std::strtof(end + 1, &end);
+            p.fovs.push_back({at, deg});
+            c = *end ? end + 1 : end;
+        }
+#endif
+        return p;
+    }();
+    return plan;
+}
+
+// once a frame, game thread, before the render: input, the toggle, the camera
+void Frame(X86Context& ctx) {
+    static auto last = std::chrono::steady_clock::now();
+    auto now = std::chrono::steady_clock::now();
+    float dt = std::clamp(std::chrono::duration<float>(now - last).count(), 0.0f, 0.1f);
+    last = now;
+
+    input::Pad pad;
+    bool test = false;
+    // a test run's frames since the last pass: (test_from, test_to]; what the file has due in them happens now
+    uint64_t test_from = 0, test_to = 0;
+#ifdef BREAKDOWN_APP
+    test = app::Testing();
+    if (test) {
+        static uint64_t last_frame = 0;
+        test_from = last_frame;
+        test_to = last_frame = app::TestFrames();
+    }
+    if (test) {
+        app::TestPad(0, pad);
+    } else {
+        std::lock_guard l(g_pad_lock);
+        pad = g_pad;
+    }
+#endif
+    auto button = [&](int i) { return pad.analog[i] > 0x40; };
+    constexpr uint16_t kL3 = 0x40, kR3 = 0x80, kUp = 1, kDown = 2;
+    bool sticks = (pad.buttons & (kL3 | kR3)) == (kL3 | kR3);
+
+    // the switch: P, both stick clicks; Esc and B also leave
+    static bool p_was = false, sticks_was = false, esc_was = false, b_was = false;
+    bool p_key = Key('P'), esc = Key(VK_ESCAPE), b = button(1);
+    bool toggle = (p_key && !p_was) || (sticks && !sticks_was);
+    bool leave = g_on && ((esc && !esc_was) || (b && !b_was));
+    p_was = p_key, sticks_was = sticks, esc_was = esc, b_was = b;
+#ifdef BREAKDOWN_APP
+    for (uint64_t at : Plan().toggles)
+        if (at > test_from && at <= test_to) toggle = true;
+#endif
+    if (toggle || leave) {
+        if (g_on) {
+            Stop();
+        } else if (toggle) {
+            if (CanStart()) Start();
+            else LOGR("photo mode: not now (not in play)");
+        }
+    }
+    if (!g_on) return;
+    // the game may end the view under photo mode (a load): let go
+    if (kernel::R32(kLoadState) != 0 || g_slot >= kernel::R32(kSlotCount)) {
+        Stop();
+        return;
+    }
+
+    int32_t mx = 0, my = 0;
+    TakeMouse(mx, my);
+    Cam& c = g_cam;
+    // turning: the mouse at mouse look's speed, the right stick, the arrow keys
+    auto stick = [](int16_t v) {
+        float f = v / 32767.0f;
+        float dead = 0.2f;
+        if (std::fabs(f) < dead) return 0.0f;
+        f = (std::fabs(f) - dead) / (1 - dead) * (f < 0 ? -1.0f : 1.0f);
+        return f * std::fabs(f);  // finer near the middle
+    };
+    float zoom = c.fov / kGameFov;  // slower turns zoomed in
+    c.yaw -= mx * kMouseDeg * zoom;
+    c.pitch -= my * kMouseDeg * zoom;
+    c.yaw -= stick(pad.rx) * kStickDeg * dt * zoom;
+    c.pitch += stick(pad.ry) * kStickDeg * dt * zoom;
+    if (Key(VK_LEFT)) c.yaw += kStickDeg * 0.6f * dt * zoom;
+    if (Key(VK_RIGHT)) c.yaw -= kStickDeg * 0.6f * dt * zoom;
+    if (Key(VK_UP)) c.pitch += kStickDeg * 0.6f * dt * zoom;
+    if (Key(VK_DOWN)) c.pitch -= kStickDeg * 0.6f * dt * zoom;
+    c.yaw = std::remainder(c.yaw, 360.0f);
+    c.pitch = std::clamp(c.pitch, -89.0f, 89.0f);
+
+    // moving: WASD and the left stick along the view, Space / E up, Ctrl / Q down (the triggers on a controller);
+    // Shift (or the left stick held in) faster, Alt slower
+    Frame3 ax = Axes(c);
+    float fwd = stick(pad.ly), side = stick(pad.lx);
+    float rise = (pad.analog[7] - pad.analog[6]) / 255.0f;
+    if (Key('W')) fwd += 1;
+    if (Key('S')) fwd -= 1;
+    if (Key('D')) side += 1;
+    if (Key('A')) side -= 1;
+    if (Key(VK_SPACE) || Key('E')) rise += 1;
+    if (Key(VK_LCONTROL) || Key('Q') || Key('C')) rise -= 1;
+    float speed = kSpeed;
+    if (Key(VK_LSHIFT) || Key(VK_RSHIFT) || (pad.buttons & kL3)) speed *= 3;
+    if (Key(VK_LMENU)) speed *= 0.25f;
+    V3 move = ax.fwd * fwd + ax.right * (side * c.hand) + V3{0, 1, 0} * rise;
+    if (Len(move) > 1) move = Norm(move);
+    V3 to = c.pos + move * (speed * dt);
+    // a leash: across, past it the rooms are not drawn; up and down, the ceiling and the floor (the game's room test
+    // below only keeps the camera inside a room's box, and over the ceiling or under the floor the picture is black)
+    V3 off = to - c.start;
+    off.y = 0;
+    if (Len(off) > kRange) {
+        off = Norm(off) * kRange;
+        to.x = c.start.x + off.x, to.z = c.start.z + off.z;
+    }
+    to.y = std::clamp(to.y, c.floor, c.start.y + kAbove);
+    c.pos = to;
+
+    // zoom: the wheel, + and -, the white and black buttons (LB and RB), the d-pad
+    float fov_step = 0;
+    int wheel = g_wheel.exchange(0);
+    fov_step -= wheel * 5.0f;
+    float rate = 40.0f * dt;
+    if (Key(VK_OEM_PLUS) || Key(VK_ADD) || button(4) || (pad.buttons & kUp)) fov_step -= rate;
+    if (Key(VK_OEM_MINUS) || Key(VK_SUBTRACT) || button(5) || (pad.buttons & kDown)) fov_step += rate;
+    c.fov = std::clamp(c.fov + fov_step, kMinFov, kMaxFov);
+#ifdef BREAKDOWN_APP
+    for (auto& [at, deg] : Plan().fovs)
+        if (at > test_from && at <= test_to) c.fov = std::clamp(deg, kMinFov, kMaxFov);
+#endif
+    g_fov_now = c.fov;
+
+    // the rest: H or Y hides the help, R or X puts the camera back, Enter, left click or A takes the picture
+    static bool h_was = false, r_was = false, shot_was = false;
+    bool h = Key('H') || button(3), reset = Key('R') || button(2);
+    bool shot = Key(VK_RETURN) || Key(VK_LBUTTON) || Key(VK_F12) || button(0);
+#ifdef BREAKDOWN_APP
+    for (uint64_t at : Plan().shots)
+        if (at > test_from && at <= test_to) shot = true;
+#endif
+    if (h && !h_was) g_help = !g_help;
+    if (reset && !r_was) {
+        c.pos = c.start;
+        c.yaw = c.start_yaw, c.pitch = c.start_pitch, c.fov = c.start_fov;
+    }
+    if (shot && !shot_was) TakePicture();
+    h_was = h, r_was = reset, shot_was = shot;
+
+    WriteMatrix();
+#ifdef BREAKDOWN_APP
+    if (test && test_to != test_from && test_to % 5 == 0)
+        LOGR("photo mode: frame %llu at %.1f %.1f %.1f yaw %.1f pitch %.1f fov %.0f, room %08X %08X", (unsigned long long)test_to,
+             c.pos.x, c.pos.y, c.pos.z, c.yaw, c.pitch, c.fov, kernel::R32(SlotBase(g_slot) + 0x110), kernel::R32(SlotBase(g_slot) + 0x114));
+#endif
+    uint32_t fov_arg = kernel::R32(SlotBase(g_slot) + 0x184);  // the game's own, zoom is the projection's (widescreen.cpp)
+    g_calling = true;
+    kernel::CallGuest(ctx, kSetCamera, {g_slot, g_matrix, g_good_room, fov_arg});
+    // the camera stays inside the level: where the game finds no room for it (slot +0x114, 0x25010: through a wall,
+    // under the floor), it goes back to the last place that had one
+    uint32_t room = kernel::R32(SlotBase(g_slot) + kSlotMatrix + 0x84);
+    if (room == 0) {
+        c.pos = g_good;
+        WriteMatrix();
+        kernel::CallGuest(ctx, kSetCamera, {g_slot, g_matrix, g_good_room, fov_arg});
+    } else {
+        g_good = c.pos;
+        g_good_room = room;
+    }
+    g_calling = false;
+}
+
+}  // namespace
+
+bool PhotoMode() { return g_on; }
+bool PhotoHidesHud() { return g_on; }
+
+// widescreen.cpp: the field of view while photo mode is on (degrees across at 4:3), 0 when off
+float PhotoFov() { return g_fov_now; }
+
+// keyboard_pad.cpp: the mouse wheel zooms while photo mode is on; true when it took the notches
+bool PhotoWheel(int delta) {
+    if (!g_on) return false;
+    g_wheel += delta / 120;
+    return true;
+}
+
+// keyboard_pad.cpp, port 1 as it is polled (the controller, before the keyboard is added): photo mode reads it, and
+// while photo mode is on (and after, until every button is let go) the game gets an idle controller instead
+bool PhotoPad(int port, input::Pad& pad) {
+    if (port != 0) return false;
+    {
+        std::lock_guard l(g_pad_lock);
+        g_pad = pad;
+    }
+    bool held = (pad.buttons & 0xF0) ||
+                std::any_of(std::begin(pad.analog), std::end(pad.analog), [](uint8_t a) { return a > 0x20; });
+#ifdef BREAKDOWN_APP
+    for (int vk : {int('P'), int(VK_ESCAPE), int(VK_RETURN), int(VK_LBUTTON), int(VK_SPACE), int('E'), int('Q'), int('R'), int('H')})
+        if (GetAsyncKeyState(vk) & 0x8000) held = true;
+#endif
+    if (g_on || (g_hold && held)) {
+        input::Pad idle;
+        idle.connected = pad.connected;
+        pad = idle;
+        return true;
+    }
+    g_hold = false;
+    return false;
+}
+
+#ifdef BREAKDOWN_APP
+// GameInfo::ui (build_tag.cpp): the help, bottom left of the picture, in the F1 menu's look
+void DrawPhotoMode() {
+    if (!g_on || app::MenuOpen()) return;
+    std::string msg;
+    {
+        std::lock_guard l(g_msg_lock);
+        if (NowMs() < g_msg_until) msg = g_msg;
+    }
+    if (!g_help && msg.empty()) return;
+    ImGuiIO& io = ImGui::GetIO();
+    float w = io.DisplaySize.x, h = io.DisplaySize.y, aspect = app::PictureAspect();
+    float pw = aspect > 0 ? std::min(w, h * aspect) : w, ph = aspect > 0 ? pw / aspect : h;
+    float left = (w - pw) / 2, bottom = (h + ph) / 2;
+    ImFont* font = ImGui::GetFont();
+    float em = std::max(12.0f, std::round(ph * 0.022f));
+    ImDrawList* dl = ImGui::GetForegroundDrawList();
+    const ImU32 red = IM_COL32(196, 30, 38, 255), text = IM_COL32(238, 232, 230, 235),
+                muted = IM_COL32(140, 120, 118, 255), bg = IM_COL32(13, 9, 10, 215);
+    auto tracked = [&](float x, float y, float size, ImU32 col, const char* s, float gap) {
+        for (const char* c = s; *c; c++) {
+            dl->AddText(font, size, ImVec2(x, y), col, c, c + 1);
+            x += font->CalcTextSizeA(size, 1e9f, 0, c, c + 1).x + gap;
+        }
+        return x;
+    };
+    auto hexagon = [&](ImVec2 c, float r, ImU32 col) {
+        ImVec2 pts[6];
+        for (int i = 0; i < 6; i++) pts[i] = ImVec2(c.x + r * std::cos(i * kPi / 3), c.y + r * std::sin(i * kPi / 3));
+        dl->AddConvexPolyFilled(pts, 6, col);
+    };
+    bool pad = g_pad.connected && !app::Testing();
+    struct Line {
+        const char* keys;
+        const char* what;
+    };
+    const Line kKeys[] = {{"MOUSE", "Look"},      {"W A S D", "Move"},       {"SPACE  CTRL", "Up and down"},
+                          {"SHIFT  ALT", "Faster, slower"}, {"WHEEL", "Zoom"}, {"ENTER  CLICK", "Take picture"},
+                          {"H", "Hide this"}, {"R", "Reset camera"}, {"P  ESC", "Back to the game"}};
+    const Line kPad[] = {{"R STICK", "Look"},     {"L STICK", "Move"},          {"RT  LT", "Up and down"},
+                         {"L3", "Faster"},        {"LB  RB", "Zoom"},           {"A", "Take picture"},
+                         {"Y", "Hide this"},      {"X", "Reset camera"},        {"B", "Back to the game"}};
+    const Line* lines = pad ? kPad : kKeys;
+    const int count = 9;
+    float line_h = em * 1.45f, key_w = em * 7.2f, pad_x = em * 1.1f, pad_y = em * 0.9f;
+    float title = em * 1.1f;
+    float box_w = em * 16.5f;
+    float box_h = pad_y * 2 + title * 1.6f + (g_help ? count * line_h : 0) + (msg.empty() ? 0 : line_h * 1.2f);
+    float x0 = std::floor(left + ph * 0.03f), y0 = std::floor(bottom - ph * 0.03f - box_h);
+    dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x0 + box_w, y0 + box_h), bg, em * 0.3f);
+    dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x0 + em * 0.18f, y0 + box_h), red);  // the red edge
+    float x = x0 + pad_x, y = y0 + pad_y;
+    hexagon(ImVec2(x + title * 0.35f, y + title * 0.55f), title * 0.36f, red);
+    tracked(x + title * 1.0f, y, title, text, "PHOTO MODE", title * 0.22f);
+    char fov[32];
+    std::snprintf(fov, sizeof(fov), "%.0f\xC2\xB0", g_cam.fov);
+    float fw = font->CalcTextSizeA(em, 1e9f, 0, fov).x;
+    dl->AddText(font, em, ImVec2(x0 + box_w - pad_x - fw, y + (title - em) * 0.5f), muted, fov);
+    y += title * 1.6f;
+    if (g_help) {
+        for (int i = 0; i < count; i++) {
+            tracked(x, y, em * 0.82f, red, lines[i].keys, em * 0.08f);
+            dl->AddText(font, em, ImVec2(x + key_w, y - em * 0.08f), text, lines[i].what);
+            y += line_h;
+        }
+    }
+    if (!msg.empty()) dl->AddText(font, em, ImVec2(x, y + line_h * 0.2f), muted, msg.c_str());
+}
+#else
+void DrawPhotoMode() {}
+#endif
+
+}  // namespace breakdown
+
+// (task): the render, each camera slot through 0x21F90; photo mode moves its camera first
+X86_EXTERN_FUNC(__imp__sub_000222C0);
+X86_FUNC(sub_000222C0) {
+    breakdown::Frame(ctx);
+    __imp__sub_000222C0(ctx, base);
+}
+
+// a slot's camera (slot, matrix, room, field of view): noted outside photo mode; while it is on, anyone else's call
+// for its slot gets photo mode's matrix
+X86_EXTERN_FUNC(__imp__sub_00021D80);
+X86_FUNC(sub_00021D80) {
+    using namespace breakdown;
+    uint32_t slot = kernel::R32(ctx.esp + 4);
+    if (!g_on) {
+        if (slot < 4) {
+            g_game_slot = slot;
+            g_room = kernel::R32(ctx.esp + 12);
+        }
+#ifdef BREAKDOWN_APP
+        static const bool dump = app::Testing() && app::TestOption("photo_dump") == "1";
+        static uint64_t dumped = 0;
+        if (dump && app::TestFrames() != dumped && app::TestFrames() % 10 == 0) {
+            dumped = app::TestFrames();
+            uint32_t m = kernel::R32(ctx.esp + 8);
+            V3 a = Row(m), b = Row(m + 0x10), c = Row(m + 0x20), d = Row(m + 0x30);
+            LOGR("photo dump: frame %llu slot %u rows %.2f %.2f %.2f | %.2f %.2f %.2f | %.2f %.2f %.2f | pos %.1f %.1f %.1f",
+                 (unsigned long long)dumped, slot, a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z, d.x, d.y, d.z);
+        }
+#endif
+        __imp__sub_00021D80(ctx, base);
+        return;
+    }
+    if (g_calling || slot != g_slot || !g_matrix) {
+        __imp__sub_00021D80(ctx, base);
+        return;
+    }
+    uint32_t m = kernel::R32(ctx.esp + 8);
+    kernel::W32(ctx.esp + 8, g_matrix);
+    __imp__sub_00021D80(ctx, base);
+    kernel::W32(ctx.esp + 8, m);
+}

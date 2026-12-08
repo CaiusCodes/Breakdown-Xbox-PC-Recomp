@@ -236,6 +236,13 @@ void GameMenu(app::MenuTab tab) {
         ImGui::TextDisabled("F1, or View + Menu");
         app::Hint("On a controller or Steam Deck: hold View (Back, two squares) and press Menu (Start, three lines). "
                   "The game does not see either press.");
+        // breakdown-recomp patch (j, 2026-12-08): photo mode (src/game/photo_mode.cpp) has no option, so say how
+        // to open it
+        app::Row("Photo mode");
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled("P, or L3 + R3");
+        app::Hint("In play: stops the game, hides the HUD and frees the camera. Enter, left click or A saves a "
+                  "picture to Pictures\\Breakdown. Esc or B goes back to the game.");
         bool changed = Check("Mouse look", g_mouse_look,
                              "Turn the view with the mouse. The cursor is held in the window while you play.");
         app::Row("Sensitivity");

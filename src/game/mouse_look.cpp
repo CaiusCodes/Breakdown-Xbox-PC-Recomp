@@ -62,6 +62,7 @@ namespace breakdown {
 void OnWheel(int delta);  // src/common/keyboard_pad.cpp: the wheel as d-pad presses
 bool MenuPointer();       // src/game/menu_mouse.cpp: the mouse points in the game's menus
 bool MenuPointerMessage(void* hwnd, uint32_t msg, intptr_t lp);
+bool PhotoMode();         // src/game/photo_mode.cpp: photo mode is on
 
 // settings.toml: mouse_look, mouse_sensitivity (percent; 100 = 0.04 degrees per count), mouse_invert_y
 bool g_mouse_look = true;
@@ -445,6 +446,7 @@ void StepAbs(long frame) {
 void Apply(uint32_t obj) {
     int16_t player = int16_t(kernel::R32(obj + 2) & 0xFFFF);
     if (player != 0) return;
+    if (PhotoMode()) return;  // breakdown-recomp patch: photo mode's camera takes the mouse (photo_mode.cpp)
     int32_t dx = g_dx.exchange(0), dy = g_dy.exchange(0);
 #ifdef BREAKDOWN_APP
     long test_frame = long(app::TestFrames());
@@ -699,6 +701,12 @@ void WatchAbsFrame() {
 #endif
 }
 
+// breakdown-recomp patch: photo mode (photo_mode.cpp) flies its camera with the raw counts the game has not taken
+void TakeMouse(int32_t& dx, int32_t& dy) {
+    dx = g_dx.exchange(0);
+    dy = g_dy.exchange(0);
+}
+
 // bug_state.cpp: the player object while walking (0 otherwise)
 uint32_t PlayerObject() { return g_dp.cam && g_dp.frames - g_dp.seen <= 2 ? g_dp.cam - 0x3A0 : 0; }
 
@@ -747,7 +755,7 @@ bool MouseMessage(void* hwnd_, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t
             // the button up after a title bar click that did not drag never comes as a message
             if (g_nc_down && !(GetAsyncKeyState(VK_LBUTTON) & 0x8000) && !(GetAsyncKeyState(VK_RBUTTON) & 0x8000))
                 g_nc_down = false;
-            bool want = g_mouse_look && !app::MenuOpen() && !MenuPointer() && GetForegroundWindow() == hwnd &&
+            bool want = (g_mouse_look || PhotoMode()) && !app::MenuOpen() && !MenuPointer() && GetForegroundWindow() == hwnd &&
                         !IsIconic(hwnd) && !g_moving && !g_nc_down && (g_captured || CursorInClient(hwnd));
             if (!want) {
                 Release();
@@ -809,7 +817,7 @@ bool MouseMessage(void* hwnd_, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t
     switch (msg) {
         case WM_INPUT: {
             if (app::Testing()) break;  // a background test run leaves the mouse alone
-            bool want = g_mouse_look && !app::MenuOpen() && !MenuPointer() && SDL_GetKeyboardFocus() == w;
+            bool want = (g_mouse_look || PhotoMode()) && !app::MenuOpen() && !MenuPointer() && SDL_GetKeyboardFocus() == w;
             if (!want) {
                 Release();
                 break;

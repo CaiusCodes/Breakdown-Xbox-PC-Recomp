@@ -39,8 +39,10 @@ void TitleShown() { g_title_seen.store(NowMs(), std::memory_order_relaxed); }
 #ifdef BREAKDOWN_APP
 // GameInfo::ui, each frame inside the ImGui frame
 void DrawPromptCaps();  // prompt_icons.cpp
+void DrawPhotoMode();   // photo_mode.cpp
 
 void DrawBuildTag(double) {
+    DrawPhotoMode();
     DrawPromptCaps();  // breakdown-recomp patch (GitHub issue #4): on Linux too, now the icons are drawn without GDI
     static bool shown = false;
     bool show = NowMs() - g_title_seen.load(std::memory_order_relaxed) < 250 && !app::MenuOpen() &&

@@ -108,6 +108,25 @@ bool BugShotDue(fs::path& file) {
     return true;
 }
 
+// breakdown-recomp patch: a title's photo mode asks for the next frame as the window shows it (app.h)
+namespace {
+std::mutex g_screen_lock;
+fs::path g_screen;
+}  // namespace
+
+void RequestScreenPicture(fs::path file) {
+    std::lock_guard l(g_screen_lock);
+    g_screen = std::move(file);
+}
+
+bool ScreenPictureDue(fs::path& file) {
+    std::lock_guard l(g_screen_lock);
+    if (g_screen.empty()) return false;
+    file = std::move(g_screen);
+    g_screen.clear();
+    return true;
+}
+
 int BugMarks() {
     std::lock_guard l(g_lock);
     return g_marks;

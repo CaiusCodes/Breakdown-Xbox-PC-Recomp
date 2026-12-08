@@ -37,6 +37,8 @@ namespace breakdown {
 // frustum, the camera objects' 0x18B080, the game's view test 0x24880) is widened by the same amount, so nothing at
 // the wider edges is left out. settings.toml: field_of_view (0 or 65: the game's).
 uint32_t g_field_of_view = 0;
+float PhotoFov();  // photo_mode.cpp: its field of view while on, 0 off
+bool PhotoHidesHud();
 
 namespace {
 
@@ -48,7 +50,9 @@ float FovFactor() {
     static float current = 1;
     static auto last = std::chrono::steady_clock::now();
     float want = 1;
-    if (g_field_of_view > kGameFov + 0.5f) {
+    if (float photo = PhotoFov(); photo > 0) {
+        want = std::tan(photo * 0.5f * kDeg) / std::tan(kGameFov * 0.5f * kDeg);  // photo mode's zoom (photo_mode.cpp)
+    } else if (g_field_of_view > kGameFov + 0.5f) {
         float fov = std::min(float(g_field_of_view), 110.0f);
         want = std::tan(fov * 0.5f * kDeg) / std::tan(kGameFov * 0.5f * kDeg);
     }
@@ -316,6 +320,10 @@ void MoveGroups(uint32_t display) {
 // (task): the 2D manager's draw, every group of the HUD display
 X86_EXTERN_FUNC(__imp__sub_00128FD0);
 X86_FUNC(sub_00128FD0) {
+    if (breakdown::PhotoHidesHud()) {  // breakdown-recomp patch: photo mode shows the picture alone (photo_mode.cpp)
+        ctx.esp += 4;                   // its ret: the return address only, the caller pops the display
+        return;
+    }
     uint32_t display = kernel::R32(ctx.esp + 4);
     breakdown::PromptGroupsBegin(display);  // the button prompts' key caps (prompt_icons.cpp)
     if (!breakdown::Active()) {
@@ -337,6 +345,10 @@ X86_FUNC(sub_00128FD0) {
 #define BREAKDOWN_GAUGE_DRAW(addr)                         \
     X86_EXTERN_FUNC(__imp__sub_##addr);                    \
     X86_FUNC(sub_##addr) {                                 \
+        if (breakdown::PhotoHidesHud()) {                  \
+            ctx.esp += 4;                                  \
+            return;                                        \
+        }                                                  \
         int side = breakdown::g_gauge_side;                \
         breakdown::g_gauge_side = 2;                       \
         breakdown::g_task_depth++;                         \
