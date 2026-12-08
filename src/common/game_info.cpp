@@ -36,6 +36,7 @@ extern bool g_skip_intro;
 extern bool g_hud_edges;
 extern bool g_hide_black_bars;
 extern bool g_ghost_image;  // src/game/ghost_image.cpp
+extern bool g_gun_smoke;    // src/game/gun_smoke.cpp
 extern uint32_t g_field_of_view;
 extern bool g_matching_punches;
 extern uint32_t g_button_prompts;    // src/common/keyboard_pad.cpp
@@ -72,6 +73,7 @@ void TestInit() {
     gpu::wide::g_glow = app::TestOption("glow") != "0";
     gpu::wide::g_motion_blur = app::TestOption("motion_blur") != "0";
     breakdown::g_ghost_image = app::TestOption("ghost_image") != "0";  // breakdown-recomp patch
+    breakdown::g_gun_smoke = app::TestOption("gun_smoke") != "0";      // breakdown-recomp patch
     diag::g_detailed = app::TestOption("detailed_captures") == "1";
     // breakdown-recomp patch (overnight audit): the new picture settings, to compare them in test runs
     if (std::string v = app::TestOption("field_of_view"); !v.empty()) breakdown::g_field_of_view = uint32_t(std::atoi(v.c_str()));
@@ -156,6 +158,7 @@ const app::GameInfo app::kGame = {
                 {"glow", &gpu::wide::g_glow, nullptr},  // the glow pass (gpu/widescreen.h; F1 > Display > Glow)
                 {"motion_blur", &gpu::wide::g_motion_blur, nullptr},  // F1 > Graphics > Motion blur (d3d12.cpp)
                 {"ghost_image", &breakdown::g_ghost_image, nullptr},  // F1 > Graphics > Ghost image (ghost_image.cpp)
+                {"gun_smoke", &breakdown::g_gun_smoke, nullptr},  // F1 > Graphics > Gun smoke (gun_smoke.cpp)
                 {"glow_strength", nullptr, &gpu::wide::g_glow_strength},  // percent, F1 > Graphics (d3d12.cpp)
                 {"smooth_glow", &gpu::wide::g_smooth_glow, nullptr},  // F1 > Graphics > Smooth glow (d3d12.cpp)
                 {"brightness", nullptr, &gpu::wide::g_brightness},  // percent, F1 > Graphics (d3d12.cpp gamma lookup)

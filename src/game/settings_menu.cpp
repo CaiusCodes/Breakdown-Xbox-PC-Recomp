@@ -25,6 +25,7 @@ extern bool g_skip_intro;       // src/game/intro_skip.cpp
 extern bool g_hud_edges;        // src/game/widescreen.cpp
 extern bool g_hide_black_bars;  // src/game/widescreen.cpp
 extern bool g_ghost_image;      // src/game/ghost_image.cpp
+extern bool g_gun_smoke;        // src/game/gun_smoke.cpp
 extern uint32_t g_field_of_view;  // src/game/widescreen.cpp
 extern bool g_infinite_health;  // src/game/cheats.cpp
 extern bool g_no_clip;          // src/game/cheats.cpp
@@ -138,6 +139,11 @@ void GameMenu(app::MenuTab tab) {
         if (Check("Ghost image", g_ghost_image,
                   "The game's soft second copy of the picture: bright edges get a faint, slightly offset double in "
                   "many scenes, as on the Xbox. Off for a sharper picture."))
+            app::Save();
+        // breakdown-recomp patch (j, 2026-12-08: a player didn't like "the blur when shooting a gun")
+        if (Check("Gun smoke", g_gun_smoke,
+                  "The puff of smoke each of your shots leaves in front of the view, which blurs the middle of the "
+                  "picture for a moment, as on the Xbox. Off for a clear view while shooting; the muzzle flash stays."))
             app::Save();
         // breakdown-recomp patch (overnight audit, 2026-12-06): j's wishlist
         app::Row("Brightness");
