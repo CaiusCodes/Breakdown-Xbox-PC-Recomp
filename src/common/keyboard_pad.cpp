@@ -441,7 +441,7 @@ void ApplyControllerBindings(input::Pad& pad) {
         if (kButtonBit[c] >= 0) {
             if (v > 0x20) pad.buttons |= uint16_t(1u << kButtonBit[c]);
         } else {
-            pad.analog[c] = std::max(pad.analog[c], v);
+            pad.analog[c] = (std::max)(pad.analog[c], v);
         }
     }
 }
@@ -825,7 +825,7 @@ void BindingsMenu() {
                         ImGui::Dummy(ImVec2(0, ImGui::GetStyle().ItemSpacing.y * 0.5f));
                         // smaller where the column is narrower than the word (a 4:3 or Deck window)
                         float room = ImGui::GetContentRegionAvail().x, wide = ImGui::CalcTextSize(h).x;
-                        if (wide > room && room > 0) ImGui::SetWindowFontScale(std::max(0.6f, room / wide));
+                        if (wide > room && room > 0) ImGui::SetWindowFontScale((std::max)(0.6f, room / wide));
                         ImGui::TextDisabled("%s", h);
                         ImGui::SetWindowFontScale(1.0f);
                     }
@@ -868,7 +868,7 @@ void BindingsMenu() {
                 const float tall = ImGui::GetFrameHeight();
                 const float room = ImGui::GetContentRegionAvail().x - ImGui::GetStyle().FramePadding.x * 2;
                 const float wide = ImGui::CalcTextSize(text.c_str()).x;
-                if (wide > room && room > 0) ImGui::SetWindowFontScale(std::max(0.6f, room / wide));
+                if (wide > room && room > 0) ImGui::SetWindowFontScale((std::max)(0.6f, room / wide));
                 bool clicked = ImGui::Button(text.c_str(), ImVec2(-FLT_MIN, tall));
                 ImGui::SetWindowFontScale(1.0f);
                 if (twice) ImGui::PopStyleColor();
@@ -948,7 +948,7 @@ void BindingsMenu() {
                                           ? "Any button, trigger or d-pad direction. A key cancels."
                                           : "Any key or mouse button, or turn the wheel. A controller button cancels.");
             ImGui::PopTextWrapPos();
-            float left = float(std::max(0.0, kListenSeconds - (ImGui::GetTime() - listen_start)) / kListenSeconds);
+            float left = float((std::max)(0.0, kListenSeconds - (ImGui::GetTime() - listen_start)) / kListenSeconds);
             ImGui::ProgressBar(left, ImVec2(-FLT_MIN, 0.25f * em), "");
         }
         ImGui::EndPopup();
