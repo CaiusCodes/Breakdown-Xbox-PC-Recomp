@@ -498,6 +498,8 @@ std::optional<Start> FindStart(const std::string& area) {
 std::optional<Start> g_start;  // New Game took the chosen area: the hero goes there
 
 }  // namespace
+
+void SpeedrunNewGame();  // speedrun_timer.cpp
 }  // namespace breakdown
 
 // (start index, a, b) -> 0x2A8E20, the start position
@@ -506,6 +508,9 @@ X86_FUNC(sub_0002BFC0) {
     uint32_t index = kernel::R32(ctx.esp + 4);
     std::string area = breakdown::Area();
     breakdown::g_start.reset();
+    // speedrun_timer.cpp: New Game (the title task's call, from 0x1C691) starts a run if its credits movie did not;
+    // 0x2C130 calls this too (index, 0, 1), for other starts than a New Game
+    if (index == 0 && kernel::R32(ctx.esp) == 0x1C696) breakdown::SpeedrunNewGame();
     if (index != 0 || area.empty() || area == "opening") {
         __imp__sub_0002BFC0(ctx, base);
         return;

@@ -34,13 +34,20 @@ int64_t NowMs() {
 }  // namespace
 
 // game thread (menu_mouse.cpp): the title or the main menu ran this frame
-void TitleShown() { g_title_seen.store(NowMs(), std::memory_order_relaxed); }
+void SpeedrunTitle();  // speedrun_timer.cpp: a run still going at the title was given up
+void TitleShown() {
+    g_title_seen.store(NowMs(), std::memory_order_relaxed);
+    SpeedrunTitle();
+}
 
 #ifdef BREAKDOWN_APP
 // GameInfo::ui, each frame inside the ImGui frame
 void DrawPromptCaps();  // prompt_icons.cpp
 
+void DrawSpeedrunTimer();  // speedrun_timer.cpp
+
 void DrawBuildTag(double) {
+    DrawSpeedrunTimer();
 #ifdef _WIN32  // breakdown-recomp patch (native Linux build): the key caps are drawn with GDI, Windows only for now
     DrawPromptCaps();
 #endif

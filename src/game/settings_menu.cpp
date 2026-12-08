@@ -40,6 +40,11 @@ extern bool g_matching_punches;  // src/common/keyboard_pad.cpp
 void BindingsMenu();            // src/common/keyboard_pad.cpp
 extern std::string g_start_area;  // src/game/level_select.cpp
 extern std::string g_start_spot;
+extern bool g_speedrun_timer;  // src/game/speedrun_timer.cpp
+extern uint32_t g_speedrun_timing;
+extern bool g_speedrun_splits;
+void ClearSpeedrunBests();
+bool HasSpeedrunBests();
 
 #ifdef BREAKDOWN_APP
 namespace {
@@ -159,6 +164,30 @@ void GameMenu(app::MenuTab tab) {
                   "Every gallery picture, sound room track and the bonus movie, as after finishing the story. Your "
                   "saves are not changed."))
             app::Save();
+        // breakdown-recomp patch (j, 2026-12-08): a speedrun timer, off by default
+        app::Heading("Speedrun");
+        if (Check("Speedrun timer", g_speedrun_timer,
+                  "A timer in the top right corner: it starts when you choose a difficulty for a New Game, splits as "
+                  "you reach each area and stops when the ending movie starts. Your best times are kept."))
+            app::Save();
+        if (g_speedrun_timer) {
+            const char* timings[] = {"Without loads", "Real time"};
+            if (Combo("Timing", g_speedrun_timing, timings, 2,
+                      "Without loads: the time the game spends loading an area (NOW LOADING) is left out, so a "
+                      "faster PC does not give a faster time. Real time: every second from the start."))
+                app::Save();
+            if (Check("Show splits", g_speedrun_splits,
+                      "The areas under the timer: each one's time, and how far ahead (green) or behind (red) of "
+                      "your best run you are. Gold is your best time yet for that area alone."))
+                app::Save();
+            app::Row("Best times");
+            bool any = HasSpeedrunBests();
+            if (!any) ImGui::BeginDisabled();
+            if (ImGui::Button("Clear best times")) ClearSpeedrunBests();
+            if (!any) ImGui::EndDisabled();
+            app::Hint("Forgets your personal best and best area times, for both timings. Runs with a cheat on are "
+                      "never kept; level select runs only keep area times.");
+        }
         // j, 2026-11-22: Cheats above Bug reports and testing
         app::Heading("Cheats");
         if (Check("Infinite health", g_infinite_health, "Hits never lower your health. Takes effect at once."))

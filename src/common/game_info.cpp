@@ -33,6 +33,9 @@ extern bool g_mouse_invert_y;
 extern bool g_crouch_keeps_view;
 extern bool g_completion_100;
 extern bool g_skip_intro;
+extern bool g_speedrun_timer;      // src/game/speedrun_timer.cpp
+extern uint32_t g_speedrun_timing;
+extern bool g_speedrun_splits;
 extern bool g_hud_edges;
 extern bool g_hide_black_bars;
 extern bool g_ghost_image;  // src/game/ghost_image.cpp
@@ -63,6 +66,8 @@ void TestInit() {
     breakdown::g_skip_intro = app::TestOption("skip_intro") != "0";
     breakdown::g_infinite_health = app::TestOption("infinite_health") == "1";
     breakdown::g_completion_100 = app::TestOption("completion_100") == "1";
+    breakdown::g_speedrun_timer = app::TestOption("speedrun_timer") == "1";  // breakdown-recomp patch
+    breakdown::g_speedrun_timing = app::TestOption("speedrun_timing") == "1" ? 1 : 0;
     breakdown::g_start_area = app::TestOption("area");
     breakdown::g_start_spot = app::TestOption("spot");
     gpu::wide::g_glow = app::TestOption("glow") != "0";
@@ -156,6 +161,9 @@ const app::GameInfo app::kGame = {
                 {"completion_100", &breakdown::g_completion_100, nullptr},  // Extras all open (src/game/unlocks.cpp)
                 {"skip_intro", &breakdown::g_skip_intro, nullptr},  // start at the title (src/game/intro_skip.cpp)
                 {"infinite_health", &breakdown::g_infinite_health, nullptr},  // cheat (src/game/cheats.cpp)
+                {"speedrun_timer", &breakdown::g_speedrun_timer, nullptr},  // F1 > Game > Speedrun (speedrun_timer.cpp)
+                {"speedrun_timing", nullptr, &breakdown::g_speedrun_timing},  // 0 without loads, 1 real time
+                {"speedrun_splits", &breakdown::g_speedrun_splits, nullptr},
                 {"language", nullptr, &breakdown::g_language}},  // text language, 0 English (src/game/language.cpp)
     .load = breakdown::LoadBindings,      // [bindings]: keys and mouse buttons (src/common/keyboard_pad.cpp)
     .save = breakdown::SaveBindings,      // writes them back
