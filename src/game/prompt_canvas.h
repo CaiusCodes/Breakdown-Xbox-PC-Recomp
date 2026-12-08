@@ -34,6 +34,19 @@ struct Canvas {
     void Bgra(int x, int y, uint8_t out[4]) const;
 };
 
+// any shape: dist(x, y) is the signed distance in pixels from its edge (negative inside), over the box x0..x1, y0..y1
+template <typename F>
+void Shape(Canvas& c, float x0, float y0, float x1, float y1, const Rgba& col, F dist) {
+    int ix0 = x0 - 1 > 0 ? int(x0 - 1) : 0, iy0 = y0 - 1 > 0 ? int(y0 - 1) : 0;
+    int ix1 = int(x1 + 2) < c.w - 1 ? int(x1 + 2) : c.w - 1, iy1 = int(y1 + 2) < c.h - 1 ? int(y1 + 2) : c.h - 1;
+    for (int y = iy0; y <= iy1; y++)
+        for (int x = ix0; x <= ix1; x++) {
+            float d = 0.5f - dist(x + 0.5f, y + 0.5f);
+            if (d > 0) c.Blend(x, y, col, d > 1 ? 1 : d);
+        }
+}
+float RoundRectDistance(float px, float py, float x0, float y0, float x1, float y1, float round);
+
 // shapes in canvas pixels, anti-aliased over a pixel
 void Circle(Canvas& c, float cx, float cy, float r, Rgba col);
 void Ellipse(Canvas& c, float cx, float cy, float rx, float ry, Rgba col);
@@ -45,8 +58,8 @@ void RoundRectLine(Canvas& c, float x0, float y0, float x1, float y1, float roun
 void Line(Canvas& c, float x0, float y0, float x1, float y1, float thick, Rgba col);  // round ends
 void Triangle(Canvas& c, const float xy[6], Rgba col);
 
-// text centred on (cx, cy), as tall as height (the capitals' height) or narrower to fit width; bold: the bold face,
-// else the symbol face. false when no font has every character
+// text with its ink centred on (cx, cy), at the pixel height height (the font's ascent to descent, as ImGui sizes a
+// font) or smaller to fit width; bold: the bold face, else the symbol face. false when no font has every character
 bool Text(Canvas& c, const std::string& utf8, float cx, float cy, float height, float width, Rgba col, bool bold = true);
 // whether some font here draws every character of the text
 bool CanDraw(const std::string& utf8, bool bold = true);

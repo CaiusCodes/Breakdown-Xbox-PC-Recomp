@@ -1,42 +1,51 @@
-// Button prompts for keyboard and mouse: with no controller plugged in, the menus' A and B icons (the "A SELECT" and
-// "B BACK" prompts of the front end and the pause menu) are drawn as the key or mouse button bound to A and B in
-// the F1 menu's Controls (Enter and Backspace by default), and they turn back into the Xbox buttons as soon as a
-// controller is plugged in.
+// Button prompts that follow the player's controls. With keys and the mouse in use, the menus' A and B icons (the "A
+// SELECT" and "B BACK" prompts of the front end and the pause menu) are drawn as the key or mouse button bound to A and
+// B in the F1 menu's Controls (Enter and Backspace by default), and the in-play prompts as key caps; with a controller
+// in use they show the controller's own buttons: the console's icons while its buttons are the game's own, else the
+// button bound in F1 > Controls, in the controller's kind (Xbox, PlayStation, Nintendo). Which device: the one used
+// last (keyboard_pad.cpp, PromptsForKeyboard), or F1 > Controls > Button prompts.
 //
 // Both menus draw the icons from one 64x32 DXT5 texture each, A in the left half and B in the right (harness,
 // 2026-11-03: romdata/common r_BD00 front end, r_PauseMain pause menu; the texture pack names them by the keys below).
-// They are round grey metal buttons with the key's symbol or name in white (below). They are made here at 8 times the texture's size with
-// GDI and handed to the renderer as its replacement (gpu/texturedumper.h Provide), so they are sharp at any
-// resolution; the game's own draws place them.
+// They are round grey metal buttons with the key's symbol or name in white (below). They are made here at 8 times the
+// texture's size and handed to the renderer as its replacement (gpu/texturedumper.h Provide), so they are sharp at
+// any resolution; the game's own draws place them.
+//
+// breakdown-recomp patch (GitHub issue #4, 2026-12-08): drawn with prompt_canvas.h rather than GDI, so the Linux build
+// and the Steam Deck have them too; the controller's icons for a remapped or non-Xbox controller; the device used last
+// rather than whether a controller is plugged in.
+#include "common/app_build.h"  // breakdown-recomp patch: BREAKDOWN_APP
 #include <algorithm>
 #include <atomic>
 #include <bit>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <iterator>
 #include <cstring>
 #include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/log.h"
 #include "kernel/kernel.h"
 
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
+#ifdef BREAKDOWN_APP
 #include "app/app.h"
 #include "gpu/texturedumper.h"
 #include <imgui.h>
+#include <imgui_internal.h>  // ShadeVertsLinearColorGradientKeepAlpha
+#include "prompt_canvas.h"
 #endif
 
 namespace breakdown {
 
 std::string PromptBinding(int control, bool mouse_first = false);  // src/common/keyboard_pad.cpp
+int ControllerButton(int control);                                 // the controller button that presses it, -1 none
+int ControllerIconStyle();                                         // 1 original Xbox, 2 Xbox, 3 PlayStation, 4 Nintendo
+bool PromptsForKeyboard();                                         // keys and the mouse in use (else a controller)
 extern std::atomic<bool> g_triggers_swapped;                       // the punches' triggers trade places now
 extern std::atomic<bool> g_aim_locks_on;                           // a weapon out, nothing locked
 
@@ -64,117 +73,91 @@ std::string InPlayBinding(int control) {
 constexpr int kOwnA = 100;
 std::string CapBinding(int control) { return control == kOwnA ? AtlasBinding(0) : InPlayBinding(control); }
 
+// breakdown-recomp patch (GitHub issue #4): the controller's icon for one of the pad's sixteen controls. -1: the
+// console's own icon is right (the control's own button, and the console's kind of icon for it: always with the
+// original Xbox's, and with an Xbox pad's but for Black and White, which are its bumpers); else the button to draw.
+int PadIconFor(int control, int style) {
+    if (control < 0 || control >= 16) return -1;
+    int p = ControllerButton(control);
+    if (p == control && (style == 1 || (style == 2 && control != 4 && control != 5))) return -1;
+    return p < 0 ? 16 : p;  // 16: no button (drawn as a blank)
+}
+
 // the icon textures' keys (64x32, D3DFMT_DXT4/5, level 0's 2048 bytes)
 constexpr uint64_t kFrontEndIcons = 0x8e7a4ccba9f7a60bull;
 constexpr uint64_t kPauseIcons = 0xd58f79063ede2223ull;
 
-std::atomic<uint8_t> g_ports{0};  // real controllers seen, a bit per port
-std::atomic<bool> g_keyboard_caps{false};  // keyboard and mouse icons are in use (PromptPad)
+// what the prompts show now (PromptPad): 0 the console's icons, 1 keys and the mouse, 2 the controller's where they
+// differ from the console's
+std::atomic<int> g_mode{0};
+std::atomic<int> g_style{2};  // the controller's kind of icons while g_mode is 2
 
-#ifdef _WIN32
+#ifdef BREAKDOWN_APP
 
-constexpr int kScale = 16;                 // drawing size over the texture's (supersampled 2x below the image)
-constexpr int kW = 64 * kScale, kH = 32 * kScale;
-constexpr int kOut = 2;                    // the image is drawn at kW / kOut
+using canvas::Canvas;
+using canvas::Grey;
+using canvas::Rgb;
+using canvas::Rgba;
 
-struct Canvas {
-    HDC dc = nullptr;
-    HBITMAP bmp = nullptr;
-    HGDIOBJ old = nullptr;
-    uint32_t* px = nullptr;  // BGRA, top row first
-    int w = kW, h = kH;
-    explicit Canvas(int width = kW, int height = kH) : w(width), h(height) {
-        BITMAPINFO bi{};
-        bi.bmiHeader.biSize = sizeof(bi.bmiHeader);
-        bi.bmiHeader.biWidth = w;
-        bi.bmiHeader.biHeight = -h;
-        bi.bmiHeader.biPlanes = 1;
-        bi.bmiHeader.biBitCount = 32;
-        dc = CreateCompatibleDC(nullptr);
-        void* bits = nullptr;
-        bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
-        px = static_cast<uint32_t*>(bits);
-        if (bmp) old = SelectObject(dc, bmp);
-        SetBkMode(dc, TRANSPARENT);
-    }
-    ~Canvas() {
-        if (old) SelectObject(dc, old);
-        if (bmp) DeleteObject(bmp);
-        if (dc) DeleteDC(dc);
-    }
-    bool ok() const { return px != nullptr; }
-    void Clear(COLORREF c) {
-        HBRUSH b = CreateSolidBrush(c);
-        RECT r{0, 0, w, h};
-        FillRect(dc, &r, b);
-        DeleteObject(b);
-    }
-};
+constexpr int kScale = 8;  // drawing size over the texture's
 
-// GDI pen and brush of one colour, selected while it lives
-struct Paint {
-    HDC dc;
-    HPEN pen;
-    HBRUSH brush;
-    HGDIOBJ old_pen, old_brush;
-    Paint(HDC d, COLORREF fill, COLORREF line, int width) : dc(d) {
-        pen = width > 0 ? CreatePen(PS_SOLID, width, line) : static_cast<HPEN>(GetStockObject(NULL_PEN));
-        brush = CreateSolidBrush(fill);
-        old_pen = SelectObject(dc, pen);
-        old_brush = SelectObject(dc, brush);
-    }
-    ~Paint() {
-        SelectObject(dc, old_pen);
-        SelectObject(dc, old_brush);
-        if (pen != GetStockObject(NULL_PEN)) DeleteObject(pen);
-        DeleteObject(brush);
-    }
-};
-
-// what a key shows: a symbol where one reads at a glance (Segoe UI Symbol), else a short name
+// what a key shows: a symbol where one reads at a glance (when a font here has it), else a short name
 struct Label {
-    std::wstring text;
+    std::string text;
     bool symbol = false;
 };
 
 Label LabelFor(const std::string& name) {
     struct Short {
         const char* name;
-        const wchar_t* text;
-        bool symbol;
+        const char* symbol;  // UTF-8, or null
+        const char* text;
     };
     static const Short kShort[] = {
-        {"Enter", L"⏎", true},    {"Backspace", L"⌫", true}, {"Tab", L"⇥", true},
-        {"LShift", L"⇧", true},   {"RShift", L"⇧", true},    {"Up", L"↑", true},
-        {"Down", L"↓", true},     {"Left", L"←", true},      {"Right", L"→", true},
-        {"Escape", L"Esc", false},     {"Space", L"Spc", false},       {"LCtrl", L"Ctrl", false},
-        {"RCtrl", L"Ctrl", false},     {"LAlt", L"Alt", false},        {"RAlt", L"Alt", false},
-        {"CapsLock", L"Caps", false},  {"PageUp", L"PgUp", false},     {"PageDown", L"PgDn", false},
-        {"Delete", L"Del", false},     {"Insert", L"Ins", false},      {"Pause", L"Pse", false},
+        {"Enter", "⏎", "Ent"},   {"Backspace", "⌫", "Bksp"}, {"Tab", "⇥", "Tab"},
+        {"LShift", "⇧", "Shift"}, {"RShift", "⇧", "Shift"},  {"Up", "↑", "Up"},
+        {"Down", "↓", "Dn"},     {"Left", "←", "Lt"},        {"Right", "→", "Rt"},
+        {"Escape", nullptr, "Esc"},   {"Space", nullptr, "Spc"},       {"LCtrl", nullptr, "Ctrl"},
+        {"RCtrl", nullptr, "Ctrl"},   {"LAlt", nullptr, "Alt"},        {"RAlt", nullptr, "Alt"},
+        {"CapsLock", nullptr, "Caps"}, {"PageUp", nullptr, "PgUp"},    {"PageDown", nullptr, "PgDn"},
+        {"Delete", nullptr, "Del"},   {"Insert", nullptr, "Ins"},      {"Pause", nullptr, "Pse"},
     };
-    for (const Short& s : kShort)
-        if (name == s.name) return {s.text, s.symbol};
-    return {std::wstring(name.begin(), name.end()), false};
+    for (const Short& s : kShort) {
+        if (name != s.name) continue;
+        if (s.symbol && canvas::CanDraw(s.symbol, false)) return {s.symbol, true};
+        return {s.text, false};
+    }
+    return {name, false};
 }
 
-// what one half shows: a key's label, or a mouse with one button lit
+// what one icon shows: a key's label, a mouse with one button lit, or a controller's button
 struct Glyph {
-    bool mouse = false;
-    int button = 0;  // mouse: 1 left, 2 right, 3 middle (and the wheel), 4 and 5 the side buttons
+    enum Kind : uint8_t { kBlank, kKey, kMouse, kPad };
+    Kind kind = kBlank;
+    int button = 0;  // kMouse: 1 left, 2 right, 3 middle (and the wheel), 4 and 5 the side buttons; kPad: 0 to 16
+    int style = 2;   // kPad: 1 original Xbox, 2 Xbox, 3 PlayStation, 4 Nintendo
     Label label;
 };
 
 Glyph GlyphFor(const std::string& binding) {
     Glyph g;
     if (binding.size() == 6 && binding.compare(0, 5, "Mouse") == 0) {
-        g.mouse = true;
+        g.kind = Glyph::kMouse;
         g.button = binding[5] - '0';
     } else if (binding == "WheelUp" || binding == "WheelDown") {
-        g.mouse = true;
+        g.kind = Glyph::kMouse;
         g.button = 3;
-    } else {
+    } else if (!binding.empty()) {
+        g.kind = Glyph::kKey;
         g.label = LabelFor(binding);
     }
+    return g;
+}
+Glyph PadGlyph(int button, int style) {
+    Glyph g;
+    g.kind = Glyph::kPad;
+    g.button = button;
+    g.style = style;
     return g;
 }
 
@@ -184,8 +167,7 @@ Glyph GlyphFor(const std::string& binding) {
 // disc that fits that circle: grey like the menus' hexagon buttons, lighter at the top, a pale rim and a dark outline
 // so it reads on any background, and the key's symbol or name (or a mouse with its bound button lit) in white. No
 // colour: the console's coloured buttons belong to the controller.
-const COLORREF kTop = RGB(150, 150, 150), kBottom = RGB(34, 34, 34), kRim = RGB(214, 214, 214),
-               kEdge = RGB(10, 10, 10), kInk = RGB(250, 250, 250), kShade = RGB(0, 0, 0);
+const Rgba kTop = Grey(150), kBottom = Grey(34), kRim = Grey(214), kEdge = Grey(10), kInk = Grey(250), kShade = Grey(0);
 
 // where the icons sit in one texture, in texture pixels
 struct Layout {
@@ -194,154 +176,248 @@ struct Layout {
 constexpr Layout kFrontEndLayout{12.5f, 37.75f, 12.5f, 11.6f};
 constexpr Layout kPauseLayout{13.0f, 40.0f, 13.0f, 12.1f};
 
-// the disc: a vertical grey gradient clipped to a circle, a pale inner rim and a dark outline; returns the square
-// inside the rim for the label
-RECT Disc(HDC dc, int cx, int cy, int rad, int s, bool mask) {
-    RECT whole{cx - rad, cy - rad, cx + rad, cy + rad};
-    if (mask) {
-        Paint p(dc, RGB(255, 255, 255), RGB(255, 255, 255), 0);
-        Ellipse(dc, whole.left, whole.top, whole.right + 1, whole.bottom + 1);
-        return whole;
-    }
-    {
-        Paint p(dc, kEdge, kEdge, 0);
-        Ellipse(dc, whole.left, whole.top, whole.right + 1, whole.bottom + 1);
-    }
-    int in = rad - s;  // inside the outline
-    HRGN clip = CreateEllipticRgn(cx - in, cy - in, cx + in + 1, cy + in + 1);
-    SelectClipRgn(dc, clip);
-    TRIVERTEX v[2] = {{LONG(cx - in), LONG(cy - in), COLOR16(GetRValue(kTop) << 8), COLOR16(GetGValue(kTop) << 8),
-                       COLOR16(GetBValue(kTop) << 8), 0xFF00},
-                      {LONG(cx + in + 1), LONG(cy + in + 1), COLOR16(GetRValue(kBottom) << 8),
-                       COLOR16(GetGValue(kBottom) << 8), COLOR16(GetBValue(kBottom) << 8), 0xFF00}};
-    GRADIENT_RECT gr{0, 1};
-    GradientFill(dc, v, 2, &gr, 1, GRADIENT_FILL_RECT_V);
-    {  // a soft sheen across the upper half, as on the menus' metal
-        Paint p(dc, RGB(170, 170, 170), RGB(170, 170, 170), 0);
-        Ellipse(dc, cx - in * 3 / 4, cy - in + s, cx + in * 3 / 4, cy - in / 5);
-    }
-    SelectClipRgn(dc, nullptr);
-    DeleteObject(clip);
-    {
-        HGDIOBJ hollow = SelectObject(dc, GetStockObject(HOLLOW_BRUSH));
-        HPEN pen = CreatePen(PS_SOLID, std::max(1, s), kRim);
-        HGDIOBJ old = SelectObject(dc, pen);
-        Ellipse(dc, cx - in + s / 2, cy - in + s / 2, cx + in - s / 2 + 1, cy + in - s / 2 + 1);
-        SelectObject(dc, old);
-        SelectObject(dc, hollow);
-        DeleteObject(pen);
-    }
-    int f = in * 7 / 10;
-    return RECT{cx - f, cy - f, cx + f, cy + f};
+// the disc: a vertical grey gradient inside a dark outline, a sheen across its upper half and a pale inner rim;
+// returns the half size of the square inside the rim for the label (s: the outline's width)
+float Disc(Canvas& c, float cx, float cy, float rad, float s) {
+    canvas::Circle(c, cx, cy, rad, kEdge);
+    float in = rad - s;
+    canvas::GradientCircle(c, cx, cy, in, kTop, kBottom);
+    // a soft sheen across the upper half, as on the menus' metal
+    canvas::Ellipse(c, cx, cy - 0.6f * in + s / 2, 0.75f * in, 0.4f * in - s / 2, Grey(170));
+    canvas::Ring(c, cx, cy, in - s / 2, std::max(1.0f, s), kRim);
+    return in * 0.7f;
 }
 
 // text centred in the face, as large as fits, white with a dark shadow
-void Text(HDC dc, RECT face, int h, const Label& label) {
-    const wchar_t* fontname = label.symbol ? L"Segoe UI Symbol" : L"Segoe UI";
-    const int w = face.right - face.left;
-    HFONT font = nullptr;
-    SIZE size{};
-    for (int fh = h; fh >= h / 4; fh -= std::max(1, h / 24)) {
-        if (font) DeleteObject(font);
-        font = CreateFontW(-fh, 0, 0, 0, FW_BOLD, 0, 0, 0, DEFAULT_CHARSET, OUT_TT_PRECIS, CLIP_DEFAULT_PRECIS,
-                           ANTIALIASED_QUALITY, DEFAULT_PITCH, fontname);
-        HGDIOBJ old = SelectObject(dc, font);
-        GetTextExtentPoint32W(dc, label.text.c_str(), int(label.text.size()), &size);
-        SelectObject(dc, old);
-        if (size.cx <= w) break;
-    }
-    HGDIOBJ old = SelectObject(dc, font);
-    int off = std::max(1, h / 14);
-    RECT shadow{face.left + off, face.top + off, face.right + off, face.bottom + off};
-    SetTextColor(dc, kShade);
-    DrawTextW(dc, label.text.c_str(), int(label.text.size()), &shadow, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-    SetTextColor(dc, kInk);
-    DrawTextW(dc, label.text.c_str(), int(label.text.size()), &face, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX);
-    SelectObject(dc, old);
-    DeleteObject(font);
+void Text(Canvas& c, float cx, float cy, float half, float em, const Label& label) {
+    float off = std::max(1.0f, em / 14);
+    canvas::Text(c, label.text, cx + off, cy + off, em, half * 2, kShade, !label.symbol);
+    canvas::Text(c, label.text, cx, cy, em, half * 2, kInk, !label.symbol);
 }
 
-// a mouse inside the disc: a white outline, the bound button filled white
-void Mouse(HDC dc, int cx, int cy, int u, int button) {
-    int l = cx - 6 * u, t = cy - 9 * u, r = cx + 6 * u, b = cy + 9 * u, split = cy - 1 * u;
-    auto fill = [&](int bl, int bt, int br, int bb) {
-        HRGN whole = CreateRoundRectRgn(l, t, r + 1, b + 1, 12 * u, 14 * u);
-        HRGN part = CreateRectRgn(bl, bt, br, bb);
-        CombineRgn(part, part, whole, RGN_AND);
-        HBRUSH brush = CreateSolidBrush(kInk);
-        FillRgn(dc, part, brush);
-        DeleteObject(brush);
-        DeleteObject(part);
-        DeleteObject(whole);
+// a mouse: a white outline, the bound button filled white (u: a twelfth of its height's half)
+void Mouse(Canvas& c, float cx, float cy, float u, int button, Rgba ink) {
+    float l = cx - 6 * u, t = cy - 9 * u, r = cx + 6 * u, b = cy + 9 * u, split = cy - 1 * u, round = 6 * u;
+    auto part = [&](float x0, float x1) {
+        canvas::Shape(c, x0, t, x1, split, ink, [&](float x, float y) {
+            float body = canvas::RoundRectDistance(x, y, l, t, r, b, round);
+            float box = std::max({x0 - x, x - x1, t - y, y - split});
+            return std::max(body, box);
+        });
     };
-    if (button == 1) fill(l, t, cx, split);
-    if (button == 2) fill(cx, t, r + 1, split);
-    HGDIOBJ hollow = SelectObject(dc, GetStockObject(HOLLOW_BRUSH));
-    HPEN p = CreatePen(PS_SOLID, std::max(1, u), kInk);
-    HGDIOBJ old = SelectObject(dc, p);
-    RoundRect(dc, l, t, r, b, 12 * u, 14 * u);
-    MoveToEx(dc, l, split, nullptr);
-    LineTo(dc, r, split);
-    MoveToEx(dc, cx, t, nullptr);
-    LineTo(dc, cx, split);
-    if (button == 3) RoundRect(dc, cx - 1 * u, t + 2 * u, cx + 1 * u + 1, t + 6 * u, 2 * u, 2 * u);
+    if (button == 1) part(l, cx);
+    if (button == 2) part(cx, r);
+    float th = std::max(1.0f, u);
+    canvas::RoundRectLine(c, l, t, r, b, round, th, ink);
+    canvas::Line(c, l, split, r, split, th, ink);
+    canvas::Line(c, cx, t, cx, split, th, ink);
+    if (button == 3) canvas::RoundRect(c, cx - 1.2f * u, t + 2 * u, cx + 1.2f * u, t + 6 * u, u, ink);
     if (button == 4 || button == 5) {  // side buttons stick out of the left flank
-        int y = button == 4 ? cy + 1 * u : cy - 4 * u;
-        SelectObject(dc, GetStockObject(WHITE_BRUSH));
-        RoundRect(dc, l - 3 * u, y, l + 1 * u, y + 3 * u, u, u);
+        float y = button == 4 ? cy + 1 * u : cy - 4 * u;
+        canvas::RoundRect(c, l - 3 * u, y, l + 1 * u, y + 3 * u, u, ink);
     }
-    SelectObject(dc, old);
-    SelectObject(dc, hollow);
-    DeleteObject(p);
 }
 
-void Glyph1(Canvas& colour, Canvas& mask, const Glyph& g, int cx, int cy, int rad) {
-    const int s = kScale;
-    Disc(mask.dc, cx, cy, rad, s, true);
-    RECT face = Disc(colour.dc, cx, cy, rad, s, false);
-    if (g.mouse) {
-        Mouse(colour.dc, cx, cy, rad / 12, g.button);
+// breakdown-recomp patch (GitHub issue #4): a controller button, in its controller's kind. Drawn through a painter so
+// that the icon textures (here) and the prompts over the picture (ImGui, DrawPromptCaps) look the same.
+struct Painter {
+    virtual ~Painter() = default;
+    virtual void Circle(float x, float y, float r, Rgba c) = 0;
+    virtual void Gradient(float x, float y, float r, Rgba top, Rgba bottom) = 0;
+    virtual void Ring(float x, float y, float r, float t, Rgba c) = 0;
+    virtual void Rect(float x0, float y0, float x1, float y1, float round, Rgba c) = 0;
+    virtual void RectLine(float x0, float y0, float x1, float y1, float round, float t, Rgba c) = 0;
+    virtual void Line(float x0, float y0, float x1, float y1, float t, Rgba c) = 0;
+    virtual void Words(const std::string& s, float x, float y, float em, float width, Rgba c) = 0;
+};
+
+struct CanvasPainter : Painter {
+    Canvas& c;
+    explicit CanvasPainter(Canvas& canvas) : c(canvas) {}
+    void Circle(float x, float y, float r, Rgba col) override { canvas::Circle(c, x, y, r, col); }
+    void Gradient(float x, float y, float r, Rgba top, Rgba bottom) override { canvas::GradientCircle(c, x, y, r, top, bottom); }
+    void Ring(float x, float y, float r, float t, Rgba col) override { canvas::Ring(c, x, y, r, t, col); }
+    void Rect(float x0, float y0, float x1, float y1, float round, Rgba col) override {
+        canvas::RoundRect(c, x0, y0, x1, y1, round, col);
+    }
+    void RectLine(float x0, float y0, float x1, float y1, float round, float t, Rgba col) override {
+        canvas::RoundRectLine(c, x0, y0, x1, y1, round, t, col);
+    }
+    void Line(float x0, float y0, float x1, float y1, float t, Rgba col) override { canvas::Line(c, x0, y0, x1, y1, t, col); }
+    void Words(const std::string& s, float x, float y, float em, float width, Rgba col) override {
+        canvas::Text(c, s, x, y, em, width, col, true);
+    }
+};
+
+// the label on a controller button, by kind (1 original Xbox, 2 Xbox, 3 PlayStation, 4 Nintendo); null for a shape
+const char* PadText(int b, int style) {
+    static const char* const kText[5][16] = {
+        {},
+        {"A", "B", "X", "Y", "", "", "L", "R", "START", "BACK", "L", "R", "", "", "", ""},
+        {"A", "B", "X", "Y", "RB", "LB", "LT", "RT", "", "", "LS", "RS", "", "", "", ""},
+        {"", "", "", "", "R1", "L1", "L2", "R2", "OPTIONS", "CREATE", "L3", "R3", "", "", "", ""},
+        {"B", "A", "Y", "X", "R", "L", "ZL", "ZR", "+", "-", "LS", "RS", "", "", "", ""},
+    };
+    if (style < 1 || style > 4 || b < 0 || b >= 16) return "";
+    return kText[style][b];
+}
+
+// one controller button centred on (x, y), inside radius R; a sets how opaque
+void DrawPad(Painter& p, float x, float y, float R, int b, int style, float a = 1) {
+    auto A = [&](Rgba c) { return Rgba{c.r, c.g, c.b, c.a * a}; };
+    const Rgba edge = A(Grey(12)), ink = A(Grey(250)), shade = A(Grey(0, 0.8f)), dim = A(Grey(140));
+    auto words = [&](const char* s, float em, float width) {
+        float off = std::max(1.0f, em / 14);
+        p.Words(s, x + off, y + off, em, width, shade);
+        p.Words(s, x, y, em, width, ink);
+    };
+    // a dark round button with a grey face (PlayStation and Nintendo faces, stick clicks)
+    auto dark_disc = [&] {
+        p.Circle(x, y, R, edge);
+        p.Gradient(x, y, R * 0.86f, A(Grey(84)), A(Grey(26)));
+        p.Ring(x, y, R * 0.86f, std::max(1.0f, R * 0.05f), A(Grey(150)));
+    };
+    if (b >= 16) {  // nothing bound: a blank grey button
+        dark_disc();
         return;
     }
-    int side = face.right - face.left;
-    Text(colour.dc, face, g.label.symbol ? side : side * 7 / 10, g.label);
+    if (b <= 3) {  // A B X Y
+        if (style == 3) {
+            dark_disc();
+            const Rgba cols[4] = {A(Rgb(130, 180, 240)), A(Rgb(240, 100, 100)), A(Rgb(230, 150, 210)), A(Rgb(90, 210, 180))};
+            float t = R * 0.12f, k = R * 0.36f;
+            if (b == 0) {
+                p.Line(x - k, y - k, x + k, y + k, t, cols[0]);
+                p.Line(x - k, y + k, x + k, y - k, t, cols[0]);
+            } else if (b == 1) {
+                p.Ring(x, y, R * 0.4f, t, cols[1]);
+            } else if (b == 2) {
+                p.RectLine(x - k, y - k, x + k, y + k, R * 0.04f, t, cols[2]);
+            } else {
+                float ty = y - R * 0.42f, by = y + R * 0.3f, hx = R * 0.44f;
+                p.Line(x, ty, x - hx, by, t, cols[3]);
+                p.Line(x - hx, by, x + hx, by, t, cols[3]);
+                p.Line(x + hx, by, x, ty, t, cols[3]);
+            }
+            return;
+        }
+        if (style == 4) {
+            dark_disc();
+            words(PadText(b, style), R * 0.9f, R * 1.3f);
+            return;
+        }
+        // Xbox: the glossy coloured buttons, a white letter
+        const Rgba tops[4] = {Rgb(120, 205, 95), Rgb(240, 90, 80), Rgb(90, 150, 245), Rgb(250, 215, 80)};
+        const Rgba bottoms[4] = {Rgb(25, 115, 30), Rgb(150, 20, 20), Rgb(20, 60, 165), Rgb(185, 140, 10)};
+        p.Circle(x, y, R, edge);
+        p.Gradient(x, y, R * 0.86f, A(tops[b]), A(bottoms[b]));
+        p.Ring(x, y, R * 0.86f, std::max(1.0f, R * 0.05f), A(Grey(255, 0.35f)));
+        words(PadText(b, style), R * 0.9f, R * 1.3f);
+        return;
+    }
+    if (b == 4 || b == 5) {
+        if (style == 1) {  // the original's Black and White: plain glossy discs
+            p.Circle(x, y, R, edge);
+            if (b == 4) p.Gradient(x, y, R * 0.86f, A(Grey(80)), A(Grey(4)));
+            else p.Gradient(x, y, R * 0.86f, A(Grey(255)), A(Grey(170)));
+            p.Ring(x, y, R * 0.86f, std::max(1.0f, R * 0.05f), A(Grey(b == 4 ? 150 : 255, 0.6f)));
+            return;
+        }
+        // a bumper: a wide rounded bar
+        float w = R * 0.96f, h = R * 0.58f;
+        p.Rect(x - w, y - h, x + w, y + h, h * 0.7f, edge);
+        p.Rect(x - w + R * 0.08f, y - h + R * 0.08f, x + w - R * 0.08f, y + h - R * 0.08f, h * 0.6f, A(Grey(70)));
+        p.RectLine(x - w + R * 0.08f, y - h + R * 0.08f, x + w - R * 0.08f, y + h - R * 0.08f, h * 0.6f,
+                   std::max(1.0f, R * 0.04f), dim);
+        words(PadText(b, style), R * 0.6f, w * 1.6f);
+        return;
+    }
+    if (b == 6 || b == 7) {  // a trigger: a tall rounded bar, rounder at the top
+        float w = R * 0.74f, h = R * 0.96f;
+        p.Rect(x - w, y - h, x + w, y + h, w * 0.6f, edge);
+        p.Rect(x - w + R * 0.08f, y - h + R * 0.08f, x + w - R * 0.08f, y + h - R * 0.08f, w * 0.5f, A(Grey(70)));
+        p.RectLine(x - w + R * 0.08f, y - h + R * 0.08f, x + w - R * 0.08f, y + h - R * 0.08f, w * 0.5f,
+                   std::max(1.0f, R * 0.04f), dim);
+        words(PadText(b, style), R * 0.7f, w * 1.7f);
+        return;
+    }
+    if (b == 8 || b == 9) {  // Start and Back: a small pill, or a round button on a Nintendo pad
+        if (style == 4) {
+            dark_disc();
+            float k = R * 0.36f, t = R * 0.13f;
+            p.Line(x - k, y, x + k, y, t, ink);
+            if (b == 8) p.Line(x, y - k, x, y + k, t, ink);
+            return;
+        }
+        float w = R * 0.98f, h = R * 0.56f;
+        p.Rect(x - w, y - h, x + w, y + h, h, edge);
+        p.Rect(x - w + R * 0.08f, y - h + R * 0.08f, x + w - R * 0.08f, y + h - R * 0.08f, h, A(Grey(70)));
+        if (style == 2) {  // Menu: three lines; View: two overlapping squares
+            float t = std::max(1.0f, R * 0.07f), k = R * 0.24f;
+            if (b == 8) {
+                for (float dy : {-k * 0.75f, 0.0f, k * 0.75f}) p.Line(x - k, y + dy, x + k, y + dy, t, ink);
+            } else {
+                float s = R * 0.17f, o = R * 0.07f;
+                p.RectLine(x - s - o, y - s - o, x + s - o, y + s - o, R * 0.03f, t, ink);
+                p.RectLine(x - s + o, y - s + o, x + s + o, y + s + o, R * 0.03f, t, ink);
+            }
+            return;
+        }
+        words(PadText(b, style), R * 0.5f, w * 1.7f);
+        return;
+    }
+    if (b == 10 || b == 11) {  // a stick pressed in
+        dark_disc();
+        p.Ring(x, y, R * 0.6f, std::max(1.0f, R * 0.05f), dim);
+        words(PadText(b, style), R * 0.55f, R * 1.0f);
+        return;
+    }
+    // the d-pad, the pressed way white
+    p.Circle(x, y, R, edge);
+    float arm = R * 0.7f, half = R * 0.22f;
+    const Rgba grey = A(Grey(78));
+    p.Rect(x - arm, y - half, x + arm, y + half, R * 0.06f, grey);
+    p.Rect(x - half, y - arm, x + half, y + arm, R * 0.06f, grey);
+    switch (b) {
+        case 12: p.Rect(x - half, y - arm, x + half, y - half * 0.6f, R * 0.06f, ink); break;
+        case 13: p.Rect(x - half, y + half * 0.6f, x + half, y + arm, R * 0.06f, ink); break;
+        case 14: p.Rect(x - arm, y - half, x - half * 0.6f, y + half, R * 0.06f, ink); break;
+        default: p.Rect(x + half * 0.6f, y - half, x + arm, y + half, R * 0.06f, ink); break;
+    }
 }
 
-// the 64x32 icon texture's replacement: A then B where the game shows them, at 8 times the size, with mip levels
-// down to 64x32
-bool Make(const Glyph& a, const Glyph& b, const Layout& at, gpu::texturedumper::Image& out) {
-    Canvas mask, colour;
-    if (!mask.ok() || !colour.ok()) return false;
-    mask.Clear(RGB(0, 0, 0));
-    colour.Clear(kEdge);  // the edge's colour, so the soft rims do not lighten
-    int cy = int(at.cy * kScale), rad = int(at.r * kScale);
-    Glyph1(colour, mask, a, int(at.ax * kScale), cy, rad);
-    Glyph1(colour, mask, b, int(at.bx * kScale), cy, rad);
-    GdiFlush();
+// one icon on the canvas at (cx, cy), radius rad (canvas pixels); s the outline's width
+void DrawGlyph(Canvas& c, const Glyph& g, float cx, float cy, float rad, float s) {
+    if (g.kind == Glyph::kPad) {
+        CanvasPainter p(c);
+        DrawPad(p, cx, cy, rad, g.button, g.style);
+        return;
+    }
+    float half = Disc(c, cx, cy, rad, s);
+    if (g.kind == Glyph::kMouse) Mouse(c, cx, cy, rad / 12, g.button, kInk);
+    if (g.kind == Glyph::kKey) Text(c, cx, cy, half, g.label.symbol ? half * 2 : half * 2 * 0.7f, g.label);
+}
+
+// white ink only, on a transparent ground: a mouse with the bound button lit, or a short label
+void Ink(Canvas& c, const Glyph& g, float cx, float cy, float half) {
+    if (g.kind == Glyph::kMouse) Mouse(c, cx, cy, std::max(1.0f, half / 10), g.button, kInk);
+    else canvas::Text(c, g.label.text, cx, cy, half * 2, half * 2, kInk, !g.label.symbol);
+}
+
+// level 0 from the canvas, then mip levels down to the size given
+void Finish(const Canvas& c, uint32_t down_to, gpu::texturedumper::Image& out) {
     out = {};
     out.format = DXGI_FORMAT_B8G8R8A8_UNORM;
-    out.width = kW / kOut;
-    out.height = kH / kOut;
-    // level 0: 2x2 boxes of the drawing, alpha from the coverage
+    out.width = uint32_t(c.w);
+    out.height = uint32_t(c.h);
     gpu::texturedumper::Level level;
-    uint32_t w = out.width, h = out.height;
-    level.pitch = w * 4;
-    level.px.resize(size_t(w) * h * 4);
-    for (uint32_t y = 0; y < h; y++)
-        for (uint32_t x = 0; x < w; x++) {
-            uint32_t sum[4] = {};
-            for (int dy = 0; dy < kOut; dy++)
-                for (int dx = 0; dx < kOut; dx++) {
-                    size_t i = size_t(y * kOut + dy) * kW + x * kOut + dx;
-                    uint32_t c = colour.px[i], m = mask.px[i];
-                    sum[0] += c & 0xFF, sum[1] += c >> 8 & 0xFF, sum[2] += c >> 16 & 0xFF, sum[3] += m & 0xFF;
-                }
-            uint8_t* p = &level.px[(size_t(y) * w + x) * 4];
-            for (int k = 0; k < 4; k++) p[k] = uint8_t(sum[k] / (kOut * kOut));
-        }
+    level.pitch = out.width * 4;
+    level.px.resize(size_t(c.w) * c.h * 4);
+    for (int y = 0; y < c.h; y++)
+        for (int x = 0; x < c.w; x++) c.Bgra(x, y, &level.px[(size_t(y) * c.w + x) * 4]);
     out.levels.push_back(std::move(level));
-    // smaller levels down to the console texture's own size
-    while (w > 64) {
+    uint32_t w = out.width, h = out.height;
+    while (w > down_to && h > 1) {
         const gpu::texturedumper::Level& big = out.levels.back();
         gpu::texturedumper::Level small;
         uint32_t sw = w / 2, sh = h / 2;
@@ -357,6 +433,16 @@ bool Make(const Glyph& a, const Glyph& b, const Layout& at, gpu::texturedumper::
         out.levels.push_back(std::move(small));
         w = sw, h = sh;
     }
+}
+
+// the 64x32 icon texture's replacement: A then B where the game shows them, at 8 times the size, with mip levels
+// down to 64x32
+bool Make(const Glyph& a, const Glyph& b, const Layout& at, gpu::texturedumper::Image& out) {
+    Canvas c(64 * kScale, 32 * kScale);
+    float cy = at.cy * kScale, rad = at.r * kScale;
+    DrawGlyph(c, a, at.ax * kScale, cy, rad, kScale);
+    DrawGlyph(c, b, at.bx * kScale, cy, rad, kScale);
+    Finish(c, 64, out);
     return true;
 }
 
@@ -377,6 +463,8 @@ constexpr uint64_t kFaceButtonIcons = 0x1be93e6ca461420bull;    // 64x128
 // (looking, and the right trigger's left click), L the movement keys (the left stick; the left trigger, right click
 // by default, then reads as movement too); the stick's base and the trigger become a plain key cap under them, the
 // stick's top and the trigger's outline go, and Black and White show their keys.
+// With a controller (issue #4) only the cells of A, B, X, Y, Black and White change, to the button bound to each; the
+// sticks and triggers are told apart over the picture instead (DrawPromptCaps).
 constexpr uint64_t kPieceIcons = 0x7e39b494ab980b35ull;  // 64x128
 enum CellMode { kKeyCap, kBlankCap, kClear, kInkMouse, kInkMove };
 struct Cell {
@@ -410,92 +498,70 @@ std::string MoveKeys() {
     return k.empty() ? std::string("Move") : k;
 }
 
-// white ink only, on a transparent ground: a mouse with the bound button lit, or a short label
-void Ink(Canvas& colour, Canvas& mask, const Glyph& g, int cx, int cy, int half) {
-    RECT face{cx - half, cy - half, cx + half, cy + half};
-    for (Canvas* c : {&colour, &mask}) {
-        if (g.mouse) {
-            Mouse(c->dc, cx, cy, std::max(1, half / 10), g.button);
-        } else {
-            Text(c->dc, face, half * 2, g.label);
-        }
-    }
-}
-
-// base (BGRA8, level 0) at 8 times its size, each cell with a bound key drawn as a key cap, then mip levels down to
-// base's own size
-bool PatchAtlas(const gpu::texturedumper::Image& base, const Cell* cells, size_t n, gpu::texturedumper::Image& out) {
+// base (BGRA8, level 0) at 8 times its size, each cell with a bound key drawn as a key cap (pad: with the controller's
+// button where it differs from the console's), then mip levels down to base's own size
+bool PatchAtlas(const gpu::texturedumper::Image& base, const Cell* cells, size_t n, bool pad, int style,
+                gpu::texturedumper::Image& out) {
     const uint32_t bw = base.width, bh = base.height;
     if (base.levels.empty() || bw > 256 || bh > 256) return false;
     const int cw = int(bw) * kScale, ch = int(bh) * kScale;
-    Canvas mask(cw, ch), colour(cw, ch);
-    if (!mask.ok() || !colour.ok()) return false;
-    mask.Clear(RGB(0, 0, 0));
-    colour.Clear(kEdge);
-    std::vector<RECT> drawn;
+    Canvas c(cw, ch);
+    std::vector<int> drawn;  // texel rectangles (x0, y0, x1, y1) the drawing replaces
     for (size_t i = 0; i < n; i++) {
-        const Cell& c = cells[i];
-        int cx = (c.x0 + c.x1 + 1) * kScale / 2, cy = (c.y0 + c.y1 + 1) * kScale / 2;
-        int rad = std::min(c.x1 - c.x0 + 1, c.y1 - c.y0 + 1) * kScale / 2 - kScale / 2;
-        if (c.cap_r > 0) cy = int(c.cap_y * kScale), rad = int(c.cap_r * kScale);
-        switch (c.mode) {
-            case kKeyCap: {
-                std::string bound = AtlasBinding(c.control);
-                if (bound.empty()) continue;
-                Glyph1(colour, mask, GlyphFor(bound), cx, cy, rad);
-                break;
-            }
-            case kBlankCap: Glyph1(colour, mask, Glyph{}, cx, cy, rad); break;
-            case kClear: break;  // drawn as nothing: transparent
-            case kInkMouse: {
-                std::string bound = AtlasBinding(c.control);
-                Glyph g = GlyphFor(bound.empty() ? std::string("Mouse1") : bound);
-                if (!g.mouse) g = GlyphFor("Mouse1");
-                Ink(colour, mask, g, cx, cy, (rad + kScale / 2) * 6 / 10);
-                break;
-            }
-            case kInkMove: {
-                Glyph g;
-                g.label = LabelFor(MoveKeys());
-                Ink(colour, mask, g, cx, cy, (rad + kScale / 2) * 6 / 10);
-                break;
+        const Cell& cell = cells[i];
+        float cx = (cell.x0 + cell.x1 + 1) * kScale / 2.0f, cy = (cell.y0 + cell.y1 + 1) * kScale / 2.0f;
+        float rad = std::min(cell.x1 - cell.x0 + 1, cell.y1 - cell.y0 + 1) * kScale / 2.0f - kScale / 2.0f;
+        if (cell.cap_r > 0) cy = cell.cap_y * kScale, rad = cell.cap_r * kScale;
+        if (pad) {
+            if (cell.mode != kKeyCap) continue;
+            int b = PadIconFor(cell.control, style);
+            if (b < 0) continue;
+            DrawGlyph(c, PadGlyph(b, style), cx, cy, rad, kScale);
+        } else {
+            switch (cell.mode) {
+                case kKeyCap:  // an unbound control shows a blank cap, not the console's button
+                    DrawGlyph(c, GlyphFor(AtlasBinding(cell.control)), cx, cy, rad, kScale);
+                    break;
+                case kBlankCap: DrawGlyph(c, Glyph{}, cx, cy, rad, kScale); break;
+                case kClear: break;  // drawn as nothing: transparent
+                case kInkMouse: {
+                    std::string bound = AtlasBinding(cell.control);
+                    Glyph g = GlyphFor(bound.empty() ? std::string("Mouse1") : bound);
+                    if (g.kind != Glyph::kMouse) g = GlyphFor("Mouse1");
+                    Ink(c, g, cx, cy, (rad + kScale / 2.0f) * 0.6f);
+                    break;
+                }
+                case kInkMove: {
+                    Glyph g;
+                    g.kind = Glyph::kKey;
+                    g.label = LabelFor(MoveKeys());
+                    Ink(c, g, cx, cy, (rad + kScale / 2.0f) * 0.6f);
+                    break;
+                }
             }
         }
-        drawn.push_back(RECT{c.x0, c.y0, c.x1 + 1, c.y1 + 1});
+        drawn.insert(drawn.end(), {cell.x0, cell.y0, cell.x1 + 1, cell.y1 + 1});
     }
-    GdiFlush();
-    const uint32_t ow = bw * kScale / kOut, oh = bh * kScale / kOut, up = uint32_t(kScale / kOut);
+    if (drawn.empty()) return false;
     const gpu::texturedumper::Level& src = base.levels[0];
     auto texel = [&](int x, int y, int k) {
         x = std::clamp(x, 0, int(bw) - 1), y = std::clamp(y, 0, int(bh) - 1);
         return float(src.px[size_t(y) * src.pitch + size_t(x) * 4 + k]);
     };
-    out = {};
-    out.format = DXGI_FORMAT_B8G8R8A8_UNORM;
-    out.width = ow;
-    out.height = oh;
-    gpu::texturedumper::Level level;
-    level.pitch = ow * 4;
-    level.px.resize(size_t(ow) * oh * 4);
-    for (uint32_t y = 0; y < oh; y++)
-        for (uint32_t x = 0; x < ow; x++) {
-            uint8_t* p = &level.px[(size_t(y) * ow + x) * 4];
+    gpu::texturedumper::Image img;
+    Finish(c, uint32_t(cw), img);  // level 0 only; the console's texels go in below
+    std::vector<uint8_t>& px = img.levels[0].px;
+    for (int y = 0; y < ch; y++)
+        for (int x = 0; x < cw; x++) {
             bool cap = false;
-            for (const RECT& r : drawn)
-                if (int(x / up) >= r.left && int(x / up) < r.right && int(y / up) >= r.top && int(y / up) < r.bottom) cap = true;
-            if (cap) {  // the key cap: 2x2 boxes of the drawing, alpha from the coverage
-                uint32_t sum[4] = {};
-                for (int dy = 0; dy < kOut; dy++)
-                    for (int dx = 0; dx < kOut; dx++) {
-                        size_t i = size_t(y * kOut + dy) * size_t(cw) + x * kOut + dx;
-                        uint32_t c = colour.px[i], m = mask.px[i];
-                        sum[0] += c & 0xFF, sum[1] += c >> 8 & 0xFF, sum[2] += c >> 16 & 0xFF, sum[3] += m & 0xFF;
-                    }
-                for (int k = 0; k < 4; k++) p[k] = uint8_t(sum[k] / (kOut * kOut));
-                continue;
-            }
+            for (size_t r = 0; r < drawn.size(); r += 4)
+                if (x / kScale >= drawn[r] && x / kScale < drawn[r + 2] && y / kScale >= drawn[r + 1] &&
+                    y / kScale < drawn[r + 3])
+                    cap = true;
+            if (cap) continue;
             // the console's texels, filtered as the game's linear sampling would show them
-            float fx = (x + 0.5f) / float(up) - 0.5f, fy = (y + 0.5f) / float(up) - 0.5f;
+            uint8_t* p = &px[(size_t(y) * cw + x) * 4];
+            float fx = (x + 0.5f) / kScale - 0.5f, fy = (y + 0.5f) / kScale - 0.5f;
             int x0 = int(std::floor(fx)), y0 = int(std::floor(fy));
             float tx = fx - float(x0), ty = fy - float(y0);
             for (int k = 0; k < 4; k++) {
@@ -504,8 +570,9 @@ bool PatchAtlas(const gpu::texturedumper::Image& base, const Cell* cells, size_t
                 p[k] = uint8_t(std::clamp(v + 0.5f, 0.0f, 255.0f));
             }
         }
-    out.levels.push_back(std::move(level));
-    uint32_t w = ow, h = oh;
+    // mip levels down to the console texture's own size
+    out = std::move(img);
+    uint32_t w = out.width, h = out.height;
     while (w > bw) {
         const gpu::texturedumper::Level& big = out.levels.back();
         gpu::texturedumper::Level small;
@@ -522,74 +589,112 @@ bool PatchAtlas(const gpu::texturedumper::Image& base, const Cell* cells, size_t
         out.levels.push_back(std::move(small));
         w = sw, h = sh;
     }
-    return !drawn.empty();
+    return true;
 }
 
-// the in-play atlases' patches, made from the bindings when a prompt is next keyed
-void ProvideInPlay() {
-    gpu::texturedumper::ProvidePatch(kStickTriggerIcons, [](const gpu::texturedumper::Image& base, gpu::texturedumper::Image& out) {
-        return PatchAtlas(base, kStickTriggerCells, std::size(kStickTriggerCells), out);
-    });
-    gpu::texturedumper::ProvidePatch(kFaceButtonIcons, [](const gpu::texturedumper::Image& base, gpu::texturedumper::Image& out) {
-        return PatchAtlas(base, kFaceButtonCells, std::size(kFaceButtonCells), out);
-    });
-    gpu::texturedumper::ProvidePatch(kPieceIcons, [](const gpu::texturedumper::Image& base, gpu::texturedumper::Image& out) {
-        return PatchAtlas(base, kPieceCells, std::size(kPieceCells), out);
-    });
+// the in-play atlases' patches, made from the bindings when a prompt is next keyed; with a controller only those whose
+// cells change (the rest are withdrawn, the console's)
+void ProvideInPlay(bool pad, int style) {
+    struct Atlas {
+        uint64_t key;
+        const Cell* cells;
+        size_t n;
+    };
+    const Atlas atlases[] = {{kStickTriggerIcons, kStickTriggerCells, std::size(kStickTriggerCells)},
+                             {kFaceButtonIcons, kFaceButtonCells, std::size(kFaceButtonCells)},
+                             {kPieceIcons, kPieceCells, std::size(kPieceCells)}};
+    for (const Atlas& a : atlases) {
+        bool any = !pad;
+        for (size_t i = 0; i < a.n && !any; i++) any = a.cells[i].mode == kKeyCap && PadIconFor(a.cells[i].control, style) >= 0;
+        if (!any) {
+            gpu::texturedumper::Withdraw(a.key);
+            continue;
+        }
+        gpu::texturedumper::ProvidePatch(a.key, [a, pad, style](const gpu::texturedumper::Image& base, gpu::texturedumper::Image& out) {
+            return PatchAtlas(base, a.cells, a.n, pad, style, out);
+        });
+    }
+}
+
+void WithdrawAll() {
+    for (uint64_t k : {kFrontEndIcons, kPauseIcons, kStickTriggerIcons, kFaceButtonIcons, kPieceIcons})
+        gpu::texturedumper::Withdraw(k);
 }
 
 #endif
 
 }  // namespace
 
-// pad polling (menu_mouse.cpp, before the keyboard joins in): whether a real controller is on this port. A quarter
-// second after the last change the icons follow: keyboard and mouse ones with none plugged in, the console's with one.
+// pad polling (menu_mouse.cpp, before the keyboard joins in), at most every quarter second: the icons follow the device
+// in use (keyboard_pad.cpp's PromptsForKeyboard) and the bindings. Keys and the mouse: key caps everywhere. A
+// controller: the console's icons, but for a remapped button or another kind of controller (PlayStation, Nintendo, or
+// an Xbox pad's LB and RB for Black and White), which are drawn.
 void PromptPad(int port, bool connected) {
-    if (port < 0 || port > 3) return;
-    uint8_t bit = uint8_t(1u << port);
-    if (connected) g_ports |= bit;
-    else g_ports &= uint8_t(~bit);
-#ifdef _WIN32
+    (void)port;
+    (void)connected;
+#ifdef BREAKDOWN_APP
     using Clock = std::chrono::steady_clock;
     static std::mutex lock;
     static Clock::time_point next;
-    static int applied = -1;  // 0 console icons, 1 keyboard and mouse
-    static std::string applied_a, applied_b;
+    static std::string applied = "-";
     std::unique_lock l(lock, std::try_to_lock);
     if (!l.owns_lock()) return;
     Clock::time_point now = Clock::now();
     if (now < next) return;
     next = now + std::chrono::milliseconds(250);
-    // a test run draws the console's, unless its file asks for the keyboard's (prompt_icons 1, to look at them)
-    static const bool test_keys = app::Testing() && app::TestOption("prompt_icons") == "1";
-    if (app::Testing() && !test_keys) return;
-    int want = g_ports.load() == 0 || test_keys ? 1 : 0;
-    g_keyboard_caps = want == 1;
-    std::string a = PromptBinding(0), b = PromptBinding(1);
-    // every control an in-play prompt shows: a change of any binding draws the key caps again
-    std::string all;
-    for (int c : {0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 16, 17, 18, 19}) all += AtlasBinding(c) + "|";
-    static std::string applied_all;
-    if (want == applied && (!want || (a == applied_a && b == applied_b && all == applied_all))) return;
-    applied = want, applied_a = a, applied_b = b, applied_all = all;
-    if (!want || (a.empty() && b.empty())) {
-        gpu::texturedumper::Withdraw(kFrontEndIcons);
-        gpu::texturedumper::Withdraw(kPauseIcons);
-        gpu::texturedumper::Withdraw(kStickTriggerIcons);
-        gpu::texturedumper::Withdraw(kFaceButtonIcons);
-        gpu::texturedumper::Withdraw(kPieceIcons);
-        LOGR("prompts: controller icons");
+    // a test run draws the console's, unless its file asks for the keyboard's (prompt_icons 1, to look at them) or the
+    // controller's as bound (prompt_icons 2, with controller_bindings and controller_icons)
+    static const std::string test = app::Testing() ? app::TestOption("prompt_icons") : std::string();
+    if (app::Testing() && test != "1" && test != "2") return;
+    bool keys = app::Testing() ? test == "1" : PromptsForKeyboard();
+    int style = ControllerIconStyle();
+    std::string want;
+    int mode = 0;
+    if (keys) {
+        mode = 1;
+        want = "keys|" + PromptBinding(0) + "|" + PromptBinding(1) + "|";
+        // every control an in-play prompt shows: a change of any binding draws the key caps again
+        for (int c : {0, 1, 2, 3, 4, 5, 6, 7, 10, 11, 16, 17, 18, 19}) want += AtlasBinding(c) + "|";
+    } else {
+        want = "pad|" + std::to_string(style) + "|";
+        for (int c = 0; c < 16; c++) {
+            int b = PadIconFor(c, style);
+            want += std::to_string(b) + ",";
+            if (b >= 0) mode = 2;
+        }
+        if (mode == 0) want = "console";
+    }
+    if (want == applied) return;
+    applied = want;
+    g_style = style;
+    g_mode = mode;
+    if (mode == 0) {
+        WithdrawAll();
+        LOGR("prompts: controller icons (the console's)");
         return;
     }
-    ProvideInPlay();
+    ProvideInPlay(mode == 2, style);
+    Glyph a, b;
+    if (mode == 1) {
+        a = GlyphFor(PromptBinding(0)), b = GlyphFor(PromptBinding(1));
+    } else {
+        int pa = PadIconFor(0, style), pb = PadIconFor(1, style);
+        if (pa < 0 && pb < 0) {  // the menus' A and B are the console's own
+            gpu::texturedumper::Withdraw(kFrontEndIcons);
+            gpu::texturedumper::Withdraw(kPauseIcons);
+            LOGR("prompts: controller icons, kind %d, bindings %s", style, want.c_str());
+            return;
+        }
+        // one drawn means both drawn: the console's half cannot be kept in a whole new texture
+        a = PadGlyph(pa < 0 ? 0 : pa, style), b = PadGlyph(pb < 0 ? 1 : pb, style);
+    }
     gpu::texturedumper::Image front, pause;
-    if (!Make(GlyphFor(a), GlyphFor(b), kFrontEndLayout, front) || !Make(GlyphFor(a), GlyphFor(b), kPauseLayout, pause)) {
-        LOGR("prompts: keyboard icons could not be drawn");
-        return;
-    }
+    Make(a, b, kFrontEndLayout, front);
+    Make(a, b, kPauseLayout, pause);
     gpu::texturedumper::Provide(kFrontEndIcons, std::move(front));
     gpu::texturedumper::Provide(kPauseIcons, std::move(pause));
-    LOGR("prompts: keyboard and mouse icons (select %s, back %s)", a.c_str(), b.c_str());
+    if (mode == 1) LOGR("prompts: keyboard and mouse icons (select %s, back %s)", PromptBinding(0).c_str(), PromptBinding(1).c_str());
+    else LOGR("prompts: controller icons, kind %d, bindings %s", style, want.c_str());
 #endif
 }
 
@@ -605,12 +710,17 @@ void PromptPad(int port, bool connected) {
 // widescreen.cpp), its pieces are drawn at no size for that draw, and a key cap the size of a face button (radius
 // 15.5 frame pixels, like the ladder's E) with the bound key is drawn over the picture at the stick's or trigger's
 // place by the overlay (DrawPromptCaps), sharp at any resolution. The arrows stay round a pushed stick.
+// breakdown-recomp patch (GitHub issue #4): with a controller, a trigger or a stick's click whose button is remapped,
+// or of another kind of controller (PlayStation, Nintendo, an Xbox pad's own names), is drawn over the same way as
+// that button; the rest stays the console's (a stick's movement cannot be remapped).
 namespace {
 
 struct Cap {
     float cx, cy, r;  // frame pixels (640 x 480, the 2D frame's 448 lines from row 16)
     float alpha;
     int control;      // PromptBinding's, or -1 moving and -2 looking, or kOwnA
+    int pad = -1;     // a controller button to draw instead of a key (PadIconFor), -1 a key
+    int style = 2;    // its kind of controller
 };
 std::mutex g_caps_lock;
 std::vector<Cap> g_caps;
@@ -631,8 +741,9 @@ float F32(uint32_t a) { return std::bit_cast<float>(kernel::R32(a)); }
 
 // the 2D manager's draw of one display (widescreen.cpp's hook, before the draw): read its prompt groups
 void PromptGroupsBegin(uint32_t display) {
-#ifdef _WIN32
-    if (!g_keyboard_caps.load()) return;
+#ifdef BREAKDOWN_APP
+    const int mode = g_mode.load(), style = g_style.load();
+    if (mode == 0) return;
     std::vector<Cap> caps;
     uint32_t n = 0;
     for (uint32_t g = kernel::R32(display + 0x38); g && n < 1024; g = kernel::R32(g + 0x10), n++) {
@@ -665,8 +776,9 @@ void PromptGroupsBegin(uint32_t display) {
         // breakdown-recomp patch (j, 2026-11-29, the shooting range's targets: the lock-on prompt, A, "should of been
         // right click"): what answers A changes with the moment (the aim key with a weapon out and nothing locked, A's
         // own key otherwise; InPlayBinding), so A is drawn as a key cap over the picture like the triggers, which
-        // follows at once; the face atlas's A cell stays for prompts drawn elsewhere.
-        if (face_a) {
+        // follows at once; the face atlas's A cell stays for prompts drawn elsewhere. With a controller A is the
+        // atlas's cell (the button bound to A), as the game draws it.
+        if (face_a && mode == 1) {
             Cap c{};
             float sx = std::abs(F32(face_a + 0x20)), sy = std::abs(F32(face_a + 0x24));
             c.cx = F32(face_a) + 31 * sx / 2;
@@ -705,6 +817,12 @@ void PromptGroupsBegin(uint32_t display) {
         // the old cap, sized by the signed scale, had no radius on a right trigger (blank) and a centre 41 pixels off.
         // The cap sits on the outline, the frame the game draws round the trigger (322,335 alone; 292 and 352 in a
         // pair), else on the trigger or the stick's base; it is as opaque as the prompt's most opaque piece.
+        c.control = base ? (arrows ? (side < 0 ? -1 : -2) : (side < 0 ? 10 : 11)) : (side < 0 ? 6 : 7);
+        if (mode == 2) {  // a controller: only a button drawn otherwise than the console's
+            c.pad = PadIconFor(c.control, style);
+            c.style = style;
+            if (c.pad < 0) continue;
+        }
         uint32_t at = base ? base : outline ? outline : trigger;
         float sx = std::abs(F32(at + 0x20)), sy = std::abs(F32(at + 0x24));
         c.cx = F32(at) + F32(at + 0x18) * sx / 2;
@@ -723,7 +841,6 @@ void PromptGroupsBegin(uint32_t display) {
         for (uint32_t p : {base, trigger, outline, letter})
             if (p) alpha = std::max(alpha, F32(p + 0x3C));
         c.alpha = std::clamp(alpha, 0.0f, 1.0f);
-        c.control = base ? (arrows ? (side < 0 ? -1 : -2) : (side < 0 ? 10 : 11)) : (side < 0 ? 6 : 7);
         caps.push_back(c);
         for (uint32_t p : {base, top, trigger, outline, letter})
             if (p)
@@ -748,8 +865,12 @@ void PromptGroupsBegin(uint32_t display) {
         uint64_t key = uint64_t(g) << 32 ^ uint64_t(uint32_t(c.control + 8)) << 24 ^ uint64_t(uint32_t(c.cx * 2) & 0xFFFFFF);
         if (logged.size() < 60 && std::find(logged.begin(), logged.end(), key) == logged.end()) {
             logged.push_back(key);
-            LOGR("prompts: group %08X drawn as a key cap for control %d (%s) at %.1f,%.1f radius %.1f alpha %.2f", g,
-                 c.control, c.control < 0 ? "stick" : CapBinding(c.control).c_str(), c.cx, c.cy, c.r, c.alpha);
+            if (c.pad >= 0)
+                LOGR("prompts: group %08X drawn as controller button %d (kind %d) for control %d at %.1f,%.1f radius %.1f",
+                     g, c.pad, c.style, c.control, c.cx, c.cy, c.r);
+            else
+                LOGR("prompts: group %08X drawn as a key cap for control %d (%s) at %.1f,%.1f radius %.1f alpha %.2f", g,
+                     c.control, c.control < 0 ? "stick" : CapBinding(c.control).c_str(), c.cx, c.cy, c.r, c.alpha);
         }
     }
     std::lock_guard lock(g_caps_lock);
@@ -768,8 +889,55 @@ void PromptGroupsEnd() {
     }
 }
 
-#ifdef _WIN32
-// GameInfo::ui (build_tag.cpp), inside the ImGui frame: the prompts' key caps over the picture
+#ifdef BREAKDOWN_APP
+namespace {
+
+// the controller's buttons over the picture: DrawPad through ImGui's draw list, in screen pixels
+struct ImGuiPainter : Painter {
+    ImDrawList* dl;
+    ImFont* font;
+    ImGuiPainter(ImDrawList* list, ImFont* f) : dl(list), font(f) {}
+    static ImU32 Col(const Rgba& c) {
+        auto b = [](float v) { return int(std::clamp(v, 0.0f, 1.0f) * 255 + 0.5f); };
+        return IM_COL32(b(c.r), b(c.g), b(c.b), b(c.a));
+    }
+    void Circle(float x, float y, float r, Rgba c) override { dl->AddCircleFilled(ImVec2(x, y), r, Col(c)); }
+    void Gradient(float x, float y, float r, Rgba top, Rgba bottom) override {
+        int from = dl->VtxBuffer.Size;
+        dl->AddCircleFilled(ImVec2(x, y), r, Col(Rgba{1, 1, 1, top.a}));
+        ImGui::ShadeVertsLinearColorGradientKeepAlpha(dl, from, dl->VtxBuffer.Size, ImVec2(x, y - r), ImVec2(x, y + r),
+                                                      Col(top), Col(bottom));
+    }
+    void Ring(float x, float y, float r, float t, Rgba c) override { dl->AddCircle(ImVec2(x, y), r, Col(c), 0, t); }
+    void Rect(float x0, float y0, float x1, float y1, float round, Rgba c) override {
+        dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x1, y1), Col(c), round);
+    }
+    void RectLine(float x0, float y0, float x1, float y1, float round, float t, Rgba c) override {
+        dl->AddRect(ImVec2(x0, y0), ImVec2(x1, y1), Col(c), round, 0, t);
+    }
+    void Line(float x0, float y0, float x1, float y1, float t, Rgba c) override {
+        dl->AddLine(ImVec2(x0, y0), ImVec2(x1, y1), Col(c), t);
+    }
+    // text at the pixel height em (smaller to fit width), its capitals centred on (x, y), as canvas::Text places it
+    void Words(const std::string& s, float x, float y, float em, float width, Rgba c) override {
+        if (s.empty() || !font || font->FontSize <= 0) return;
+        const ImFontGlyph* h = font->FindGlyphNoFallback('H');
+        float cap0 = h ? h->Y0 : font->FontSize * 0.25f, cap1 = h ? h->Y1 : font->FontSize * 0.75f;
+        float size = em;
+        ImVec2 ts = font->CalcTextSizeA(size, 1e9f, 0, s.c_str());
+        if (ts.x > width && ts.x > 0) {
+            size *= width / ts.x;
+            ts = font->CalcTextSizeA(size, 1e9f, 0, s.c_str());
+        }
+        float k = size / font->FontSize;
+        dl->AddText(font, size, ImVec2(x - ts.x / 2, y - (cap0 + cap1) / 2 * k), Col(c), s.c_str());
+    }
+};
+
+}  // namespace
+
+// GameInfo::ui (build_tag.cpp), inside the ImGui frame: the prompts' key caps (or remapped controller buttons) over the
+// picture
 void DrawPromptCaps() {
     std::vector<Cap> caps;
     {
@@ -789,9 +957,14 @@ void DrawPromptCaps() {
     ImFont* font = ImGui::GetFont();
     for (const Cap& c : caps) {
         if (c.alpha <= 0.01f || c.r <= 0) continue;
-        auto A = [&](int v) { return int(float(v) * c.alpha); };
         ImVec2 o(left + c.cx * sx, top + c.cy * sy);
         float r = c.r * sy;
+        if (c.pad >= 0) {
+            ImGuiPainter p(dl, font);
+            DrawPad(p, o.x, o.y, r, c.pad, c.style, c.alpha);
+            continue;
+        }
+        auto A = [&](int v) { return int(float(v) * c.alpha); };
         dl->AddCircleFilled(o, r, IM_COL32(10, 10, 10, A(255)), 48);
         float in = r * 0.88f;
         dl->AddCircleFilled(o, in, IM_COL32(58, 58, 58, A(255)), 48);
@@ -799,9 +972,10 @@ void DrawPromptCaps() {
         dl->AddCircleFilled(ImVec2(o.x, o.y - in * 0.45f), in * 0.48f, IM_COL32(128, 128, 128, A(170)), 48);
         dl->AddCircle(o, in, IM_COL32(214, 214, 214, A(255)), 48, std::max(1.0f, r * 0.07f));
         std::string bound = c.control == -1 ? MoveKeys() : c.control == -2 ? std::string() : CapBinding(c.control);
-        Glyph g = c.control == -2 ? Glyph{true, 0, {}} : GlyphFor(bound);
+        Glyph g = GlyphFor(bound);
+        if (c.control == -2) g.kind = Glyph::kMouse, g.button = 0;  // looking: the mouse itself, no button lit
         const ImU32 ink = IM_COL32(250, 250, 250, A(255)), shade = IM_COL32(0, 0, 0, A(200));
-        if (g.mouse) {  // a mouse, the bound button lit (none lit: the mouse itself, for looking)
+        if (g.kind == Glyph::kMouse) {  // a mouse, the bound button lit
             float mw = in * 0.42f, mh = in * 0.62f, rr = mw * 0.9f, th = std::max(1.0f, r * 0.07f);
             ImVec2 a(o.x - mw, o.y - mh), b(o.x + mw, o.y + mh);
             float split = o.y - mh * 0.15f;
@@ -811,6 +985,10 @@ void DrawPromptCaps() {
             dl->AddLine(ImVec2(a.x, split), ImVec2(b.x, split), ink, th);
             dl->AddLine(ImVec2(o.x, a.y), ImVec2(o.x, split), ink, th);
             if (g.button == 3) dl->AddRectFilled(ImVec2(o.x - th * 1.5f, a.y + mh * 0.25f), ImVec2(o.x + th * 1.5f, a.y + mh * 0.65f), ink, th);
+            if (g.button == 4 || g.button == 5) {  // the side buttons stick out of the left flank
+                float y = g.button == 4 ? o.y + mh * 0.15f : o.y - mh * 0.35f;
+                dl->AddRectFilled(ImVec2(a.x - mw * 0.45f, y), ImVec2(a.x + th, y + mh * 0.28f), ink, th);
+            }
             continue;
         }
         std::string text;

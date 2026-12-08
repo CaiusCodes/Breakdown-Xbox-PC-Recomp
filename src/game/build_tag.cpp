@@ -41,9 +41,7 @@ void TitleShown() { g_title_seen.store(NowMs(), std::memory_order_relaxed); }
 void DrawPromptCaps();  // prompt_icons.cpp
 
 void DrawBuildTag(double) {
-#ifdef _WIN32  // breakdown-recomp patch (native Linux build): the key caps are drawn with GDI, Windows only for now
-    DrawPromptCaps();
-#endif
+    DrawPromptCaps();  // breakdown-recomp patch (GitHub issue #4): on Linux too, now the icons are drawn without GDI
     static bool shown = false;
     bool show = NowMs() - g_title_seen.load(std::memory_order_relaxed) < 250 && !app::MenuOpen() &&
                 app::kGame.version && *app::kGame.version;

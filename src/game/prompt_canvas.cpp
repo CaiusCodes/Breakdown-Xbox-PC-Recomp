@@ -2,6 +2,9 @@
 // its edge in pixels, so its coverage over a pixel is 0.5 minus that distance; text comes from stb_truetype with the
 // system's own bold sans serif (Segoe UI on Windows, Noto Sans or DejaVu Sans on Linux and the Steam Deck) and a face
 // with the arrows and the Enter and Backspace symbols.
+#include "common/app_build.h"  // BREAKDOWN_APP: the harness has no ImGui (stb_truetype) and draws no icons
+
+#ifdef BREAKDOWN_APP
 #include "prompt_canvas.h"
 
 #include <algorithm>
@@ -53,13 +56,17 @@ void Each(Canvas& c, float x0, float y0, float x1, float y1, const Rgba& col, F 
         }
 }
 
-float RoundRectDist(float px, float py, float x0, float y0, float x1, float y1, float round) {
+}  // namespace
+
+float RoundRectDistance(float px, float py, float x0, float y0, float x1, float y1, float round) {
     float cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
     float hx = (x1 - x0) / 2 - round, hy = (y1 - y0) / 2 - round;
     float qx = std::abs(px - cx) - hx, qy = std::abs(py - cy) - hy;
     float ox = std::max(qx, 0.0f), oy = std::max(qy, 0.0f);
     return std::sqrt(ox * ox + oy * oy) + std::min(std::max(qx, qy), 0.0f) - round;
 }
+
+namespace {
 
 // fonts: the bold faces first, then faces with symbols; each file read once
 struct Face {
@@ -205,13 +212,13 @@ void GradientCircle(Canvas& c, float cx, float cy, float r, Rgba top, Rgba botto
 
 void RoundRect(Canvas& c, float x0, float y0, float x1, float y1, float round, Rgba col) {
     round = std::min({round, (x1 - x0) / 2, (y1 - y0) / 2});
-    Each(c, x0, y0, x1, y1, col, [&](float x, float y) { return RoundRectDist(x, y, x0, y0, x1, y1, round); });
+    Each(c, x0, y0, x1, y1, col, [&](float x, float y) { return RoundRectDistance(x, y, x0, y0, x1, y1, round); });
 }
 
 void RoundRectLine(Canvas& c, float x0, float y0, float x1, float y1, float round, float thick, Rgba col) {
     round = std::min({round, (x1 - x0) / 2, (y1 - y0) / 2});
     Each(c, x0 - thick, y0 - thick, x1 + thick, y1 + thick, col,
-         [&](float x, float y) { return std::abs(RoundRectDist(x, y, x0, y0, x1, y1, round)) - thick / 2; });
+         [&](float x, float y) { return std::abs(RoundRectDistance(x, y, x0, y0, x1, y1, round)) - thick / 2; });
 }
 
 void Line(Canvas& c, float x0, float y0, float x1, float y1, float thick, Rgba col) {
@@ -301,3 +308,5 @@ bool Text(Canvas& c, const std::string& utf8, float cx, float cy, float height, 
 }
 
 }  // namespace breakdown::canvas
+
+#endif  // BREAKDOWN_APP
