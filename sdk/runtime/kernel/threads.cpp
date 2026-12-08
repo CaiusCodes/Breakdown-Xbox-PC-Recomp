@@ -77,6 +77,9 @@ void Unregister(Thread* t) {
 
 void MarkExited(Thread& t, uint32_t code) {
     t.exit_code = code;
+    // ETHREAD.ExitStatus: XAPI's GetExitCodeThread reads it once the thread is signalled (Breakdown's gallery checks
+    // the picture loader thread's result so; 0 read as a failed load and showed the disc error, issue #5)
+    W32(t.ethread + 0x120, code);
     std::lock_guard<std::mutex> lock(DispatchLock());
     SetSignal(t, 1);
     SignalChanged();
