@@ -137,6 +137,8 @@ void UpdateCombo() {
     if (!either) g_combo_latch = false;
 }
 
+bool ReadLocked(int port, Pad& p);
+
 }  // namespace
 
 void Init() {
@@ -189,39 +191,54 @@ void DeviceEvent(uint32_t id, bool added) {
 }
 #endif
 
+namespace {
+
+// the controller on that port into the console controller's report, under g_lock (false: none there)
+bool ReadLocked(int port, Pad& p) {
+    SDL_Gamepad* pad = port >= 0 && port < 4 ? g_pads[port] : nullptr;
+    if (!pad) return false;
+    p.connected = true;
+    constexpr SDL_GamepadButton kButtons[] = {
+        SDL_GAMEPAD_BUTTON_DPAD_UP,   SDL_GAMEPAD_BUTTON_DPAD_DOWN,  SDL_GAMEPAD_BUTTON_DPAD_LEFT,
+        SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_GAMEPAD_BUTTON_START,     SDL_GAMEPAD_BUTTON_BACK,
+        SDL_GAMEPAD_BUTTON_LEFT_STICK, SDL_GAMEPAD_BUTTON_RIGHT_STICK};
+    for (int i = 0; i < 8; i++) p.buttons |= uint16_t(SDL_GetGamepadButton(pad, kButtons[i]) << i);
+    // A B X Y black white
+    constexpr SDL_GamepadButton kAnalog[] = {SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_EAST,
+                                             SDL_GAMEPAD_BUTTON_WEST,  SDL_GAMEPAD_BUTTON_NORTH,
+                                             SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER};
+    for (int i = 0; i < 6; i++) p.analog[i] = SDL_GetGamepadButton(pad, kAnalog[i]) ? 0xFF : 0;
+    auto axis = [&](SDL_GamepadAxis a) { return int(SDL_GetGamepadAxis(pad, a)); };
+    // 0 to 32767 into 0 to 255
+    p.analog[6] = uint8_t(std::max(axis(SDL_GAMEPAD_AXIS_LEFT_TRIGGER), 0) >> 7);
+    p.analog[7] = uint8_t(std::max(axis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER), 0) >> 7);
+    // SDL's sticks have y down
+    // not plain negation: -32768 has no positive
+    p.lx = int16_t(axis(SDL_GAMEPAD_AXIS_LEFTX));
+    p.ly = int16_t(-1 - axis(SDL_GAMEPAD_AXIS_LEFTY));
+    p.rx = int16_t(axis(SDL_GAMEPAD_AXIS_RIGHTX));
+    p.ry = int16_t(-1 - axis(SDL_GAMEPAD_AXIS_RIGHTY));
+    return true;
+}
+
+}  // namespace
+
 Pad Poll(int port) {
     Pad p;
     // breakdown-recomp patch: a test run plays its file on pad 1; no controller or keyboard reaches the game
     if (app::Testing()) {
         app::TestPad(port, p);
+        // breakdown-recomp patch (remappable controls): "pad_hook 1" hands the file's pad 1 to the title as a real
+        // controller's, so its remapping can be tested
+        static const bool hook = app::TestOption("pad_hook") == "1";
+        if (hook && app::kGame.pad) app::kGame.pad(port, p);
         return p;
     }
     {
         std::lock_guard lock(g_lock);
         UpdatePads();
         UpdateCombo();
-        if (SDL_Gamepad* pad = port >= 0 && port < 4 ? g_pads[port] : nullptr) {
-            p.connected = true;
-            constexpr SDL_GamepadButton kButtons[] = {
-                SDL_GAMEPAD_BUTTON_DPAD_UP,   SDL_GAMEPAD_BUTTON_DPAD_DOWN,  SDL_GAMEPAD_BUTTON_DPAD_LEFT,
-                SDL_GAMEPAD_BUTTON_DPAD_RIGHT, SDL_GAMEPAD_BUTTON_START,     SDL_GAMEPAD_BUTTON_BACK,
-                SDL_GAMEPAD_BUTTON_LEFT_STICK, SDL_GAMEPAD_BUTTON_RIGHT_STICK};
-            for (int i = 0; i < 8; i++) p.buttons |= uint16_t(SDL_GetGamepadButton(pad, kButtons[i]) << i);
-            // A B X Y black white
-            constexpr SDL_GamepadButton kAnalog[] = {SDL_GAMEPAD_BUTTON_SOUTH, SDL_GAMEPAD_BUTTON_EAST,
-                                                     SDL_GAMEPAD_BUTTON_WEST,  SDL_GAMEPAD_BUTTON_NORTH,
-                                                     SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER};
-            for (int i = 0; i < 6; i++) p.analog[i] = SDL_GetGamepadButton(pad, kAnalog[i]) ? 0xFF : 0;
-            auto axis = [&](SDL_GamepadAxis a) { return int(SDL_GetGamepadAxis(pad, a)); };
-            // 0 to 32767 into 0 to 255
-            p.analog[6] = uint8_t(std::max(axis(SDL_GAMEPAD_AXIS_LEFT_TRIGGER), 0) >> 7);
-            p.analog[7] = uint8_t(std::max(axis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER), 0) >> 7);
-            // SDL's sticks have y down
-            // not plain negation: -32768 has no positive
-            p.lx = int16_t(axis(SDL_GAMEPAD_AXIS_LEFTX));
-            p.ly = int16_t(-1 - axis(SDL_GAMEPAD_AXIS_LEFTY));
-            p.rx = int16_t(axis(SDL_GAMEPAD_AXIS_RIGHTX));
-            p.ry = int16_t(-1 - axis(SDL_GAMEPAD_AXIS_RIGHTY));
+        if (ReadLocked(port, p)) {
             p.buttons = uint16_t((p.buttons & ~g_hide[port]) | g_show[port]);
             if (g_combo_latch) p.buttons &= uint16_t(~0x30);  // Start and Back
         }
@@ -287,6 +304,39 @@ MenuPad ReadMenuPad() {
         if (std::fabs(ly) > std::fabs(m.ly)) m.ly = std::clamp(ly, -1.0f, 1.0f);
     }
     return m;
+}
+
+// breakdown-recomp patch (remappable controls)
+Pad ReadController(int port) {
+    Pad p;
+    if (app::Testing()) {
+        app::TestPad(port, p);
+        return p;
+    }
+    std::lock_guard lock(g_lock);
+    UpdatePads();
+    ReadLocked(port, p);
+    return p;
+}
+
+Family PadFamily(int port) {
+    if (app::Testing()) return port == 0 ? Family::Xbox : Family::None;
+    std::lock_guard lock(g_lock);
+    SDL_Gamepad* pad = port >= 0 && port < 4 ? g_pads[port] : nullptr;
+    if (!pad) return Family::None;
+    switch (SDL_GetGamepadType(pad)) {
+        case SDL_GAMEPAD_TYPE_XBOX360:
+        case SDL_GAMEPAD_TYPE_XBOXONE: return Family::Xbox;
+        case SDL_GAMEPAD_TYPE_PS3:
+        case SDL_GAMEPAD_TYPE_PS4:
+        case SDL_GAMEPAD_TYPE_PS5: return Family::PlayStation;
+        case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:
+        case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
+        case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
+        case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:
+        case SDL_GAMEPAD_TYPE_GAMECUBE: return Family::Nintendo;
+        default: return Family::Other;
+    }
 }
 
 uint16_t HeldOnAnyController() {

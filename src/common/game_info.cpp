@@ -38,6 +38,8 @@ extern bool g_hide_black_bars;
 extern bool g_ghost_image;  // src/game/ghost_image.cpp
 extern uint32_t g_field_of_view;
 extern bool g_matching_punches;
+extern uint32_t g_button_prompts;    // src/common/keyboard_pad.cpp
+extern uint32_t g_controller_icons;
 float FrameCrop();
 extern bool g_infinite_health;
 extern uint32_t g_language;
@@ -145,6 +147,10 @@ const app::GameInfo app::kGame = {
                 {"hud_edges", &breakdown::g_hud_edges, nullptr},
                 {"hide_black_bars", &breakdown::g_hide_black_bars, nullptr},  // F1 > Display > Black bars
                 {"matching_punches", &breakdown::g_matching_punches, nullptr},  // F1 > Controls (keyboard_pad.cpp)
+                // F1 > Controls > Button prompts: 0 the device last used, 1 keyboard and mouse, 2 controller
+                {"button_prompts", nullptr, &breakdown::g_button_prompts},
+                // F1 > Controls > Controller icons: 0 the controller's kind, 1 original Xbox, 2 Xbox, 3 PlayStation, 4 Nintendo
+                {"controller_icons", nullptr, &breakdown::g_controller_icons},
                 {"glow", &gpu::wide::g_glow, nullptr},  // the glow pass (gpu/widescreen.h; F1 > Display > Glow)
                 {"motion_blur", &gpu::wide::g_motion_blur, nullptr},  // F1 > Graphics > Motion blur (d3d12.cpp)
                 {"ghost_image", &breakdown::g_ghost_image, nullptr},  // F1 > Graphics > Ghost image (ghost_image.cpp)
@@ -157,7 +163,7 @@ const app::GameInfo app::kGame = {
                 {"skip_intro", &breakdown::g_skip_intro, nullptr},  // start at the title (src/game/intro_skip.cpp)
                 {"infinite_health", &breakdown::g_infinite_health, nullptr},  // cheat (src/game/cheats.cpp)
                 {"language", nullptr, &breakdown::g_language}},  // text language, 0 English (src/game/language.cpp)
-    .load = breakdown::LoadBindings,      // [bindings]: keys and mouse buttons (src/common/keyboard_pad.cpp)
+    .load = breakdown::LoadBindings,      // [bindings] keys and mouse buttons, [controller] its buttons (keyboard_pad.cpp)
     .save = breakdown::SaveBindings,      // writes them back
     .init = TestInit,                     // after the settings load, before the window and boot
     .loaded = nullptr,                    // image in memory, before its entry point runs

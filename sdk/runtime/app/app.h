@@ -67,6 +67,9 @@ enum class MenuTab { Display, Graphics, Game, Controls };
 // starts a group; Rows ends the table for a page's own layout and Rows(true) starts it again.
 void Row(const char* label);
 void Hint(const char* text);
+// breakdown-recomp patch (remappable controls): while a binding waits for its key or button, the menu takes nothing
+// from the keys or controllers itself (no moving, no B closing it, no LB/RB page change)
+void CaptureMenuInput(bool on);
 void Heading(const char* text);
 void Rows(bool on);
 // a slider filling the control column with its value written beside it, not under the handle; true when it changed

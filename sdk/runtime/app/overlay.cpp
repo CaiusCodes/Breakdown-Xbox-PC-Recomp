@@ -51,6 +51,7 @@ bool g_menu_drawn = false;  // the menu window was up last frame (render thread)
 // list and the page are side by side, and the pad's Right never left the list)
 bool g_focus_page = false;
 uint32_t g_pad_pressed = 0;  // MenuPad buttons that went down this frame (ImGui's navigation keeps the d-pad to itself)
+std::atomic<bool> g_capture{false};  // breakdown-recomp patch: CaptureMenuInput
 
 struct Resolution {
     uint32_t w, h;
@@ -461,9 +462,11 @@ void FpsCounter(bool detailed) {
 
 // breakdown-recomp patch: every controller drives the menu (SDL, so PlayStation and Switch pads too; the Win32
 // backend's own XInput reading is compiled out)
-void FeedControllers(const input::MenuPad& m) {
+void FeedControllers(input::MenuPad m) {
     ImGuiIO& io = ImGui::GetIO();
     io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
+    // breakdown-recomp patch (remappable controls): a binding waiting for a button takes the controllers' presses
+    if (g_capture.load()) m = input::MenuPad{};
     constexpr std::pair<ImGuiKey, uint32_t> kKeys[] = {
         {ImGuiKey_GamepadFaceDown, input::kMenuA},  {ImGuiKey_GamepadFaceRight, input::kMenuB},
         {ImGuiKey_GamepadFaceLeft, input::kMenuX},  {ImGuiKey_GamepadFaceUp, input::kMenuY},
@@ -774,7 +777,7 @@ void Menu() {
         const bool video = tab == int(MenuTab::Display) || tab == int(MenuTab::Graphics);
         // LB and RB change the page
         if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) &&
-            !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)) {
+            !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId) && !g_capture.load()) {
             if (ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false)) want_tab = (tab + kPages - 1) % kPages;
             if (ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false)) want_tab = (tab + 1) % kPages;
             if (want_tab >= 0) LOGR("settings menu: LB or RB on a controller, page %d", want_tab);
@@ -862,7 +865,7 @@ void Menu() {
         // B closes the menu once nothing inside it (an open list, an item being edited) takes it
         bool popup = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
         if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !popup && !popup_before &&
-            ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false) && !ImGui::IsAnyItemActive()) {
+            !g_capture.load() && ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false) && !ImGui::IsAnyItemActive()) {
             open = false;
             LOGR("settings menu: B on a controller closes it");
         }
@@ -966,6 +969,14 @@ void Heading(const char* text) {
 }
 
 bool MenuOpen() { return g_menu.load(std::memory_order_relaxed); }
+// breakdown-recomp patch (remappable controls): the keys stop moving through the menu too (the setting is read at the
+// next frame's start, so a key pressed to bind is never also a move)
+void CaptureMenuInput(bool on) {
+    if (g_capture.exchange(on) == on) return;
+    ImGuiIO& io = ImGui::GetIO();
+    if (on) io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableKeyboard;
+    else io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+}
 void OpenMenuPage(int page) {
     if (page >= 0) g_open_page = page;
     g_menu = page >= 0;
@@ -1028,6 +1039,7 @@ void DrawOverlay() {
     if (uint32_t o = Get().perf_overlay) FpsCounter(o >= 2);
     if (g_menu) Menu();
     else g_menu_drawn = false;
+    if (!g_menu) CaptureMenuInput(false);  // breakdown-recomp patch: a binding still waiting is given up
 }
 
 }  // namespace app

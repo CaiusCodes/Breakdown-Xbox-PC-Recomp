@@ -18,6 +18,14 @@ Pad Poll(int port);
 void Rumble(int port, uint16_t left, uint16_t right);
 void DeviceEvent(uint32_t id, bool added);  // breakdown-recomp patch (native Linux build): a pad plugged in or out
 
+// breakdown-recomp patch (remappable controls): the controller on that port as it is, before GameInfo::pad (where the
+// title remaps its buttons) and the menu's hold; in a test run the file's pad 1. For the bindings list, which waits for
+// a button, and the prompts, which follow the controller last used.
+Pad ReadController(int port);
+// which buttons the controller on that port has written on it (SDL's gamepad type), for the title's prompts
+enum class Family : uint8_t { None, Xbox, PlayStation, Nintendo, Other };
+Family PadFamily(int port);
+
 // breakdown-recomp patch: every controller at once, for the PC settings menu (overlay.cpp). Holding Back and pressing
 // Start opens or closes it; that press, and whatever is still held when the menu closes, is kept from the game.
 enum MenuButton : uint32_t {
