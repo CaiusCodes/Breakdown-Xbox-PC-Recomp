@@ -221,12 +221,51 @@ Not pointed at yet (keyboard, wheel and right click work there): Load Game, the 
 confirmations, Gallery and Music Player. Harness test: `MENUPTR="frame:x,y[,L|R] ..."` moves the pointer (game
 coordinates) and clicks at those frames.
 
-## Keyboard and mouse button prompts
+## Button prompts (GitHub issue #4, 2026-12-08)
 
-With no controller plugged in, the A and B prompt icons in the front end and the pause menu are redrawn as the key
-bound to A and B in F1 > Controls (Enter and Backspace by default), or a mouse with the bound button lit when only a
-mouse button is bound. They change back to the Xbox buttons a quarter second after a controller is plugged in.
-src/game/prompt_icons.cpp draws them with GDI at 8x the console texture (64x32 DXT5, A left, B right; keys
-0x8e7a4ccba9f7a60b front end, 0xd58f79063ede2223 pause) and hands them to the renderer through
-gpu::texturedumper::Provide, an SDK patch that works with or without a texture pack. Other prompts (X, Y, triggers in
-play) are not changed yet.
+The prompts follow the device the player used last (`PromptsForKeyboard` in src/common/keyboard_pad.cpp): a bound
+key held or a mouse button pressed (outside the F1 menu) means keys and the mouse, a press or a stick pushed past a
+third of its travel on a real controller means that controller. Mouse movement alone does not switch, so a Steam
+Deck's trackpad does not flip the prompts. F1 > Controls > Button prompts can fix them to either device. With no
+controller plugged in they are always the keyboard's.
+
+src/game/prompt_icons.cpp draws every icon with prompt_canvas.{h,cpp} (signed distance shapes and stb_truetype text,
+the system's bold sans serif: Segoe UI on Windows, Noto Sans or DejaVu Sans on Linux), so the Linux build and the
+Steam Deck have them too; GDI is gone. The icons reach the renderer through gpu::texturedumper::Provide (whole
+textures) and ProvidePatch (cells drawn over the console's decoded image):
+- the menus' A and B (64x32 DXT5, A left, B right; keys 0x8e7a4ccba9f7a60b front end, 0xd58f79063ede2223 pause);
+- the in-play atlases: sticks and triggers 0xdb6592833413ac1c, face buttons 0x1be93e6ca461420b, stick and trigger
+  pieces 0x7e39b494ab980b35 (cell tables in the file);
+- triggers, stick clicks and the lock-on A over the picture (ImGui, `DrawPromptCaps`), read from the 2D display
+  groups as they are drawn (`PromptGroupsBegin`, the 2D manager's callback in widescreen.cpp).
+
+Keys and the mouse: key caps everywhere (as before). A controller: the console's own icons while they are right; a
+button bound elsewhere in F1 > Controls, or a controller of another kind, gets drawn icons: PlayStation (cross,
+circle, square, triangle, L1/R1, L2/R2, Options/Create, L3/R3), Nintendo (B A Y X by place, L/R, ZL/ZR, +/-), and an
+Xbox pad's RB and LB for the original's Black and White. F1 > Controls > Controller icons picks the kind (Automatic
+from SDL's gamepad type, Original Xbox, Xbox, PlayStation, Nintendo). The same glyph code draws the textures and the
+overlay (a Painter with a canvas and an ImGui back end), so both look alike. A stick's movement keeps the console's
+icon: the sticks cannot be remapped (the game's own Controller Settings has its stick layouts).
+
+## Remapping (GitHub issue #4, 2026-12-08)
+
+F1 > Controls lists every action in four groups (moving, fighting, actions and menus, d-pad) with two key or mouse
+slots and a controller column. Click a cell (or A on a controller) and press the key or button; right click or X
+clears a key slot; a press on the other device or five seconds cancels. "Reset keys and mouse" and "Reset
+controller" restore the defaults.
+
+- Conflicts: a key already used by another action moves: that action takes the key the slot had, or none, and a
+  line under the list says so ("E was Access's key. Access is now on Space."); actions with no key and keys used
+  twice (only from an older settings file) are shown in the warning colour. Controller bindings are always a
+  permutation of the sixteen buttons: binding a button swaps it with the action that had it.
+- The controller's bindings are applied to each port's report in the game's pad hook (`ApplyControllerBindings`,
+  before the menu mouse and the keyboard join in), so the game, its menus, tutorials and scripted sequences all see
+  the bound buttons; the triggers keep their pressure, a button moved onto a trigger is full pressure, a trigger
+  moved onto a button counts past an eighth of its travel.
+- The F1 menu itself reads the controller's own buttons (input::ReadMenuPad), so a remap can never lock the player
+  out of it, and while a cell waits for a button the menu ignores the controller (`app::CaptureMenuInput`).
+- settings.toml: `[bindings]` (keys, as before) and `[controller]` (action = button, the same names: `a = "x"`),
+  `button_prompts` (0 automatic, 1 keyboard and mouse, 2 controller) and `controller_icons` (0 automatic, 1 original
+  Xbox, 2 Xbox, 3 PlayStation, 4 Nintendo).
+- Test runs: `pad_hook 1`, `key_bindings`, `controller_bindings`, `controller_icons`, `button_prompts`,
+  `prompt_icons 2` (docs/testing.md).

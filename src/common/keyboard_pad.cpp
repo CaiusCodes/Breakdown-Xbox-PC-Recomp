@@ -414,7 +414,7 @@ void RecordPad(const input::Pad& pad);  // src/game/bug_state.cpp: pad 1's last 
 void ApplyControllerBindings(input::Pad& pad) {
     if (ControllerIsDefault()) return;
     const input::Pad own = pad;
-    pad.buttons = 0;
+    pad.buttons &= 0xFF00;  // the eight the game reads are rebuilt below
     for (int i = 0; i < 8; i++) pad.analog[i] = 0;
     for (int c = 0; c < kPadButtons; c++) {
         int p = g_pad[c];

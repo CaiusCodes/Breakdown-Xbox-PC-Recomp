@@ -32,10 +32,10 @@ Free and open-source.
 
 ### Controls & Quality of Life
 
-- **Keyboard and mouse:** fully rebindable keys and mouse buttons
+- **Remappable controls:** keys, mouse buttons and controller buttons, with conflicts sorted out for you
 - **Precise mouse aiming:** adjustable sensitivity and invert Y
 - **Mouse menu navigation:** in the pause menu, inventory and options
-- **Dynamic input prompts:** on-screen prompts show your own key bindings
+- **Dynamic input prompts:** on-screen prompts show your own bindings and switch between keyboard and controller as you play, with Xbox, PlayStation or Nintendo buttons
 - **Controller support:** any XInput or SDL controller, with the original console layout
 - **Built-in update checker**
 - **Portable installation:** saves and settings stay in the game folder
@@ -82,7 +82,7 @@ Playing on a Steam Deck? See [Steam Deck setup](docs/steam-deck.md).
 
 ## Controls
 
-Press **F1** at any time to open the PC settings, or on a controller hold **View** (Back) and press **Menu** (Start). Keys and mouse buttons can be customised under **F1 → Controls**, and controllers use the original console controls.
+Press **F1** at any time to open the PC settings, or on a controller hold **View** (Back) and press **Menu** (Start). Keys, mouse buttons and controller buttons can be customised under **F1 → Controls**. Controllers use the original console controls by default.
 
 <details>
 <summary><b>Default keyboard and mouse controls</b></summary>
