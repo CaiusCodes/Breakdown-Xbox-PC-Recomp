@@ -55,6 +55,8 @@ std::atomic<bool> g_aim_locks_on{false};
 uint32_t g_button_prompts = 0;
 uint32_t g_controller_icons = 0;
 
+std::string KeyCapLabel(const std::string& name);  // below: what the player's layout prints on a key
+
 namespace {
 
 enum Control : int {
@@ -226,15 +228,24 @@ constexpr KeyName kNames[] = {
     {VK_OEM_PERIOD, "."},    {VK_OEM_2, "/"},         {VK_OEM_3, "`"},            {VK_OEM_4, "["},
     {VK_OEM_5, "\\"},        {VK_OEM_6, "]"},         {VK_OEM_7, "'"},
     {kWheelUp, "WheelUp"},   {kWheelDown, "WheelDown"},
+    // breakdown-recomp patch (GitHub issue #4, j: "I would also expect people to remap to any key on the keyboard"):
+    // the rest of a full keyboard, the ISO key beside left Shift and the UK key left of 1 named by their codes
+    {VK_CLEAR, "Clear"},     {VK_SNAPSHOT, "PrintScreen"}, {VK_APPS, "Menu"},     {VK_NUMLOCK, "NumLock"},
+    {VK_SCROLL, "ScrollLock"}, {VK_OEM_102, "Oem102"},  {VK_OEM_8, "Oem8"},         {VK_F13, "F13"},
+    {VK_F14, "F14"},         {VK_F15, "F15"},         {VK_F16, "F16"},            {VK_F17, "F17"},
+    {VK_F18, "F18"},         {VK_F19, "F19"},         {VK_F20, "F20"},            {VK_F21, "F21"},
+    {VK_F22, "F22"},         {VK_F23, "F23"},         {VK_F24, "F24"},
 };
 
 // F1 to F3 belong to the settings menu, the FPS counter and frame capture, F8 marks a bug and F11 switches between a
 // window and full screen; the plain Shift, Ctrl and Alt codes stand for either side, and their sided codes are offered
-// instead
+// instead. breakdown-recomp patch (GitHub issue #4): nor the keys the system acts on itself (the Windows keys, Sleep,
+// the browser, volume, media and launch keys) or that are not keys (an input method's own codes)
 bool Bindable(int vk) {
     if (vk <= 0 || vk > 0xFE || vk == VK_F1 || vk == VK_F2 || vk == VK_F3 || vk == VK_F8 || vk == VK_F11) return false;
     if (vk == VK_SHIFT || vk == VK_CONTROL || vk == VK_MENU || vk == VK_LWIN || vk == VK_RWIN || vk == VK_CANCEL)
         return false;
+    if (vk == VK_SLEEP || (vk >= 0xA6 && vk <= 0xB7) || vk == 0xE5 || vk == 0xE7) return false;
     return true;
 }
 
@@ -258,6 +269,13 @@ uint8_t Parse(const std::string& s) {
     return 0;
 }
 
+// breakdown-recomp patch (GitHub issue #4): a key as the player's keyboard prints it (";" is "Ö" on a German one), for
+// the menu; the settings file keeps Name
+std::string Shown(uint8_t vk) {
+    std::string name = Name(vk), own = KeyCapLabel(name);
+    return own.empty() ? name : own;
+}
+
 // a key as a sentence names it ("Mouse1" as left click)
 std::string Spoken(uint8_t vk) {
     switch (vk) {
@@ -267,7 +285,7 @@ std::string Spoken(uint8_t vk) {
         case VK_XBUTTON1: return "mouse button 4";
         case VK_XBUTTON2: return "mouse button 5";
         case 0: return "nothing";
-        default: return Name(vk);
+        default: return Shown(vk);
     }
 }
 
@@ -645,6 +663,37 @@ int ControllerButton(int control) { return control >= 0 && control < kPadButtons
 int ControllerIconStyle() { return PadStyle(); }
 // whether the prompts show keys and the mouse rather than the controller's buttons: F1 > Controls > Button prompts,
 // or the device used last (keys and the mouse with no controller plugged in, or until a controller's button is pressed)
+// breakdown-recomp patch (GitHub issue #4): the character a bound key is labelled with on the player's own layout
+// (";" is "ö" on a German keyboard, and on Linux, where codes follow the key's place, "Q" is "A" on a French one), for
+// the prompts' key caps; "" when it is the name's own or no font here would have it (Latin-1 only, as the menu font)
+std::string KeyCapLabel(const std::string& name) {
+#ifdef BREAKDOWN_APP
+    uint8_t vk = Parse(name);
+    if (!vk || IsMouseButton(vk) || vk == kWheelUp || vk == kWheelDown || (vk >= '0' && vk <= '9')) return {};
+    uint32_t ch = 0;
+#ifdef _WIN32
+    // letters and digits are named by the layout's own codes already; the punctuation keys print what the layout says
+    if ((vk >= VK_OEM_1 && vk <= VK_OEM_3) || (vk >= VK_OEM_4 && vk <= VK_OEM_8) || vk == VK_OEM_102)
+        ch = MapVirtualKeyW(vk, MAPVK_VK_TO_CHAR) & 0x7FFFFFFFu;  // a dead key has the top bit set
+#else
+    ch = win32compat::KeyChar(vk);
+#endif
+    if (ch < 0x21 || ch > 0xFF || ch == 0x7F || (ch >= 0x80 && ch < 0xA1)) return {};
+    if ((ch >= 'a' && ch <= 'z') || (ch >= 0xE0 && ch <= 0xFE && ch != 0xF7)) ch -= 0x20;  // caps are in capitals
+    std::string out;
+    if (ch < 0x80) {
+        out += char(ch);
+    } else {
+        out += char(0xC0 | (ch >> 6));
+        out += char(0x80 | (ch & 0x3F));
+    }
+    return out == name ? std::string() : out;
+#else
+    (void)name;
+    return {};
+#endif
+}
+
 bool PromptsForKeyboard() {
     if (g_button_prompts == 1) return true;
     if (g_button_prompts == 2) return false;
@@ -791,7 +840,7 @@ void BindingsMenu() {
                 std::string text;
                 bool twice = false;  // the same key on another action too (an older or hand-edited file)
                 if (s < 2) {
-                    text = Name(g_bind[c][s]);
+                    text = Shown(g_bind[c][s]);
                     if (text.empty()) text = "-";
                     for (int o = 0; o < kControls && g_bind[c][s]; o++)
                         for (int r = 0; r < kSlots; r++)

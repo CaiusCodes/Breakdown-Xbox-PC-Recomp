@@ -119,6 +119,10 @@ enum : int {
     VK_LSHIFT = 0xA0, VK_RSHIFT = 0xA1, VK_LCONTROL = 0xA2, VK_RCONTROL = 0xA3, VK_LMENU = 0xA4, VK_RMENU = 0xA5,
     VK_OEM_1 = 0xBA, VK_OEM_PLUS = 0xBB, VK_OEM_COMMA = 0xBC, VK_OEM_MINUS = 0xBD, VK_OEM_PERIOD = 0xBE,
     VK_OEM_2 = 0xBF, VK_OEM_3 = 0xC0, VK_OEM_4 = 0xDB, VK_OEM_5 = 0xDC, VK_OEM_6 = 0xDD, VK_OEM_7 = 0xDE,
+    // breakdown-recomp patch (remappable controls): the rest of a full keyboard
+    VK_CLEAR = 0x0C, VK_SNAPSHOT = 0x2C, VK_APPS = 0x5D, VK_SLEEP = 0x5F, VK_F13 = 0x7C, VK_F14 = 0x7D, VK_F15 = 0x7E,
+    VK_F16 = 0x7F, VK_F17 = 0x80, VK_F18 = 0x81, VK_F19 = 0x82, VK_F20 = 0x83, VK_F21 = 0x84, VK_F22 = 0x85,
+    VK_F23 = 0x86, VK_F24 = 0x87, VK_NUMLOCK = 0x90, VK_SCROLL = 0x91, VK_OEM_8 = 0xDF, VK_OEM_102 = 0xE2,
 };
 
 // message boxes
@@ -134,6 +138,9 @@ std::string Utf8(const wchar_t* w);
 std::wstring Wide(const char* s);
 int MessageBox(void* window, const std::string& text, const std::string& caption, unsigned flags);
 bool KeyDown(int vk);  // the keyboard and mouse as SDL last saw them
+// breakdown-recomp patch (remappable controls): the character the key at that code's place prints on the player's
+// layout (SDL's keycode for its scancode), 0 for none: a prompt shows the key as its cap is labelled
+uint32_t KeyChar(int vk);
 void Close(void* window);
 }  // namespace win32compat
 

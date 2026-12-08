@@ -230,6 +230,7 @@ void Changed(bool display = false) {
 constexpr float kFontLoadPx = 34.0f;
 constexpr float kFontPx = 17.0f;  // at 720p, scaled with the display's height up to 3x
 bool g_font_loaded = false;
+ImFont* g_cap_font = nullptr;  // breakdown-recomp patch (GitHub issue #4): KeyCapFont
 
 // ---- the menu's rows (app.h): a page is a table of names and controls; Hint fills the foot line ----
 bool g_rows = false;     // a rows table is open
@@ -1016,7 +1017,30 @@ void LoadMenuFont() {
     static const ImWchar kRanges[] = {0x0020, 0x00FF, 0x2013, 0x2014, 0x2018, 0x201D, 0x2026, 0x2026, 0};
     g_font_loaded = io.Fonts->AddFontFromFileTTF(path.c_str(), kFontLoadPx, &cfg, kRanges) != nullptr;
     if (!g_font_loaded) io.Fonts->AddFontDefault();
+    // breakdown-recomp patch (GitHub issue #4): the key caps' bold face, as the caps in the menus' icon textures use
+    // (game/prompt_canvas.cpp), loaded at about the size a cap's letter has at 4K; the menu's font stays the first
+    // (ImGui's default)
+    std::vector<std::string> bold;
+#ifdef _WIN32
+    if (n && n < MAX_PATH) bold = {std::string(dir) + "\\Fonts\\segoeuib.ttf", std::string(dir) + "\\Fonts\\arialbd.ttf"};
+#else
+    for (const char* f : {"/usr/share/fonts/noto/NotoSans-Bold.ttf", "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
+                          "/usr/share/fonts/google-noto/NotoSans-Bold.ttf", "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf",
+                          "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+                          "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf",
+                          "/usr/share/fonts/liberation/LiberationSans-Bold.ttf",
+                          "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf"})
+        bold.push_back(f);
+#endif
+    for (const std::string& f : bold) {
+        if (GetFileAttributesA(f.c_str()) == INVALID_FILE_ATTRIBUTES) continue;
+        ImFontConfig caps;
+        caps.OversampleH = 1;
+        caps.OversampleV = 1;
+        if ((g_cap_font = io.Fonts->AddFontFromFileTTF(f.c_str(), 64.0f, &caps, kRanges))) break;
+    }
 }
+ImFont* KeyCapFont() { return g_cap_font; }
 
 void DrawOverlay() {
     ImGuiIO& io = ImGui::GetIO();

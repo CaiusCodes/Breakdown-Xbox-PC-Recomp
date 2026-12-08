@@ -34,6 +34,7 @@
 
 #ifdef BREAKDOWN_APP
 #include "app/app.h"
+#include "app/overlay.h"  // KeyCapFont
 #include "gpu/texturedumper.h"
 #include <imgui.h>
 #include <imgui_internal.h>  // ShadeVertsLinearColorGradientKeepAlpha
@@ -46,6 +47,7 @@ std::string PromptBinding(int control, bool mouse_first = false);  // src/common
 int ControllerButton(int control);                                 // the controller button that presses it, -1 none
 int ControllerIconStyle();                                         // 1 original Xbox, 2 Xbox, 3 PlayStation, 4 Nintendo
 bool PromptsForKeyboard();                                         // keys and the mouse in use (else a controller)
+std::string KeyCapLabel(const std::string& name);                  // what the player's layout prints on that key
 extern std::atomic<bool> g_triggers_swapped;                       // the punches' triggers trade places now
 extern std::atomic<bool> g_aim_locks_on;                           // a weapon out, nothing locked
 
@@ -101,42 +103,63 @@ using canvas::Rgba;
 
 constexpr int kScale = 8;  // drawing size over the texture's
 
-// what a key shows: a symbol where one reads at a glance (when a font here has it), else a short name
-struct Label {
-    std::string text;
-    bool symbol = false;
+// breakdown-recomp patch (GitHub issue #4, j: "I would also expect people to remap to any key on the keyboard, so
+// having neat icons ... for most keyboard keys will be needed"). What a key cap shows: its character, or a short word
+// in capitals (four letters at most, as j asked for SHFT on 2026-11-29), a smaller word above it where the place
+// matters (the keypad's NUM, a right-hand modifier's R), or an arrow; punctuation as the player's layout prints it
+// (KeyCapLabel). Every bindable key has one (keyboard_pad.cpp's names).
+struct CapText {
+    std::string main, sub;
+    int arrow = -1;  // 0 up, 1 down, 2 left, 3 right
 };
 
-Label LabelFor(const std::string& name) {
-    struct Short {
+CapText CapTextFor(const std::string& name) {
+    CapText t;
+    if (name.empty()) return t;
+    struct Word {
         const char* name;
-        const char* symbol;  // UTF-8, or null
-        const char* text;
+        const char* main;
+        const char* sub;
     };
-    static const Short kShort[] = {
-        {"Enter", "⏎", "Ent"},   {"Backspace", "⌫", "Bksp"}, {"Tab", "⇥", "Tab"},
-        {"LShift", "⇧", "Shift"}, {"RShift", "⇧", "Shift"},  {"Up", "↑", "Up"},
-        {"Down", "↓", "Dn"},     {"Left", "←", "Lt"},        {"Right", "→", "Rt"},
-        {"Escape", nullptr, "Esc"},   {"Space", nullptr, "Spc"},       {"LCtrl", nullptr, "Ctrl"},
-        {"RCtrl", nullptr, "Ctrl"},   {"LAlt", nullptr, "Alt"},        {"RAlt", nullptr, "Alt"},
-        {"CapsLock", nullptr, "Caps"}, {"PageUp", nullptr, "PgUp"},    {"PageDown", nullptr, "PgDn"},
-        {"Delete", nullptr, "Del"},   {"Insert", nullptr, "Ins"},      {"Pause", nullptr, "Pse"},
+    static const Word kWords[] = {
+        {"Enter", "ENT", ""},       {"Backspace", "BKSP", ""}, {"Tab", "TAB", ""},          {"Escape", "ESC", ""},
+        {"Space", "SPC", ""},       {"CapsLock", "CAPS", ""},  {"LShift", "SHFT", ""},      {"RShift", "SHFT", "R"},
+        {"LCtrl", "CTRL", ""},      {"RCtrl", "CTRL", "R"},    {"LAlt", "ALT", ""},         {"RAlt", "ALT", "R"},
+        {"PageUp", "PGUP", ""},     {"PageDown", "PGDN", ""},  {"Home", "HOME", ""},        {"End", "END", ""},
+        {"Insert", "INS", ""},      {"Delete", "DEL", ""},     {"Pause", "PAUS", ""},       {"PrintScreen", "PRSC", ""},
+        {"ScrollLock", "SCRL", ""}, {"NumLock", "NUML", ""},   {"Menu", "MENU", ""},        {"Clear", "CLR", ""},
+        {"Oem102", "\\", ""},       {"Oem8", "`", ""},
     };
-    for (const Short& s : kShort) {
-        if (name != s.name) continue;
-        if (s.symbol && canvas::CanDraw(s.symbol, false)) return {s.symbol, true};
-        return {s.text, false};
+    for (const Word& w : kWords)
+        if (name == w.name) {
+            t.main = w.main, t.sub = w.sub;
+            break;
+        }
+    static const char* const kArrows[] = {"Up", "Down", "Left", "Right"};
+    for (int a = 0; a < 4; a++)
+        if (name == kArrows[a]) t.arrow = a;
+    if (t.main.empty() && t.arrow < 0) {
+        if (name.size() > 3 && name.compare(0, 3, "Num") == 0) {
+            t.main = name.substr(3), t.sub = "NUM";
+        } else if (name.size() == 4 && name.compare(0, 2, "VK") == 0) {  // a key with no name: its code
+            t.main = name.substr(2), t.sub = "KEY";
+        } else {
+            t.main = name;
+        }
     }
-    return {name, false};
+    if (t.sub.empty() && t.arrow < 0)
+        if (std::string own = KeyCapLabel(name); !own.empty()) t.main = own;
+    return t;
 }
 
-// what one icon shows: a key's label, a mouse with one button lit, or a controller's button
+// what one icon shows: a key, a mouse with one button lit, or a controller's button
 struct Glyph {
     enum Kind : uint8_t { kBlank, kKey, kMouse, kPad };
     Kind kind = kBlank;
-    int button = 0;  // kMouse: 1 left, 2 right, 3 middle (and the wheel), 4 and 5 the side buttons; kPad: 0 to 16
+    int button = 0;  // kMouse: 1 left, 2 right, 3 middle, 4 and 5 the side buttons, 6 and 7 the wheel up and down;
+                     // kPad: 0 to 16
     int style = 2;   // kPad: 1 original Xbox, 2 Xbox, 3 PlayStation, 4 Nintendo
-    Label label;
+    CapText text;
 };
 
 Glyph GlyphFor(const std::string& binding) {
@@ -146,10 +169,10 @@ Glyph GlyphFor(const std::string& binding) {
         g.button = binding[5] - '0';
     } else if (binding == "WheelUp" || binding == "WheelDown") {
         g.kind = Glyph::kMouse;
-        g.button = 3;
+        g.button = binding == "WheelUp" ? 6 : 7;
     } else if (!binding.empty()) {
         g.kind = Glyph::kKey;
-        g.label = LabelFor(binding);
+        g.text = CapTextFor(binding);
     }
     return g;
 }
@@ -165,9 +188,11 @@ Glyph PadGlyph(int button, int style) {
 // off). The game draws only a 25 pixel circle of each icon: in the front end's texture A covers x 0-24 and B 26-49, in
 // the pause menu's A 0-25 and B 27-52, rows 0-25 (both dumped with the test option dump_textures). So each icon is a
 // disc that fits that circle: grey like the menus' hexagon buttons, lighter at the top, a pale rim and a dark outline
-// so it reads on any background, and the key's symbol or name (or a mouse with its bound button lit) in white. No
-// colour: the console's coloured buttons belong to the controller.
-const Rgba kTop = Grey(150), kBottom = Grey(34), kRim = Grey(214), kEdge = Grey(10), kInk = Grey(250), kShade = Grey(0);
+// so it reads on any background, and the key's name (or a mouse with its bound button lit) in white. No colour: the
+// console's coloured buttons belong to the controller. breakdown-recomp patch (GitHub issue #4): the same caps in the
+// textures and over the picture, through one painter (DrawCap), so a key looks alike in the menus and in play.
+const Rgba kTop = Grey(150), kBottom = Grey(34), kRim = Grey(214), kEdge = Grey(10), kInk = Grey(250),
+           kShade = Grey(0, 0.8f);
 
 // where the icons sit in one texture, in texture pixels
 struct Layout {
@@ -176,59 +201,23 @@ struct Layout {
 constexpr Layout kFrontEndLayout{12.5f, 37.75f, 12.5f, 11.6f};
 constexpr Layout kPauseLayout{13.0f, 40.0f, 13.0f, 12.1f};
 
-// the disc: a vertical grey gradient inside a dark outline, a sheen across its upper half and a pale inner rim;
-// returns the half size of the square inside the rim for the label (s: the outline's width)
-float Disc(Canvas& c, float cx, float cy, float rad, float s) {
-    canvas::Circle(c, cx, cy, rad, kEdge);
-    float in = rad - s;
-    canvas::GradientCircle(c, cx, cy, in, kTop, kBottom);
-    // a soft sheen across the upper half, as on the menus' metal
-    canvas::Ellipse(c, cx, cy - 0.6f * in + s / 2, 0.75f * in, 0.4f * in - s / 2, Grey(170));
-    canvas::Ring(c, cx, cy, in - s / 2, std::max(1.0f, s), kRim);
-    return in * 0.7f;
-}
-
-// text centred in the face, as large as fits, white with a dark shadow
-void Text(Canvas& c, float cx, float cy, float half, float em, const Label& label) {
-    float off = std::max(1.0f, em / 14);
-    canvas::Text(c, label.text, cx + off, cy + off, em, half * 2, kShade, !label.symbol);
-    canvas::Text(c, label.text, cx, cy, em, half * 2, kInk, !label.symbol);
-}
-
-// a mouse: a white outline, the bound button filled white (u: a twelfth of its height's half)
-void Mouse(Canvas& c, float cx, float cy, float u, int button, Rgba ink) {
-    float l = cx - 6 * u, t = cy - 9 * u, r = cx + 6 * u, b = cy + 9 * u, split = cy - 1 * u, round = 6 * u;
-    auto part = [&](float x0, float x1) {
-        canvas::Shape(c, x0, t, x1, split, ink, [&](float x, float y) {
-            float body = canvas::RoundRectDistance(x, y, l, t, r, b, round);
-            float box = std::max({x0 - x, x - x1, t - y, y - split});
-            return std::max(body, box);
-        });
-    };
-    if (button == 1) part(l, cx);
-    if (button == 2) part(cx, r);
-    float th = std::max(1.0f, u);
-    canvas::RoundRectLine(c, l, t, r, b, round, th, ink);
-    canvas::Line(c, l, split, r, split, th, ink);
-    canvas::Line(c, cx, t, cx, split, th, ink);
-    if (button == 3) canvas::RoundRect(c, cx - 1.2f * u, t + 2 * u, cx + 1.2f * u, t + 6 * u, u, ink);
-    if (button == 4 || button == 5) {  // side buttons stick out of the left flank
-        float y = button == 4 ? cy + 1 * u : cy - 4 * u;
-        canvas::RoundRect(c, l - 3 * u, y, l + 1 * u, y + 3 * u, u, ink);
-    }
-}
-
-// breakdown-recomp patch (GitHub issue #4): a controller button, in its controller's kind. Drawn through a painter so
-// that the icon textures (here) and the prompts over the picture (ImGui, DrawPromptCaps) look the same.
+// breakdown-recomp patch (GitHub issue #4): the icons are drawn through a painter, so that the icon textures (a
+// canvas, here) and the prompts over the picture (ImGui, DrawPromptCaps) look the same.
 struct Painter {
+    enum Corner { kTopLeft = 1, kTopRight = 2, kBottomLeft = 4, kBottomRight = 8, kAll = 15 };
     virtual ~Painter() = default;
     virtual void Circle(float x, float y, float r, Rgba c) = 0;
     virtual void Gradient(float x, float y, float r, Rgba top, Rgba bottom) = 0;
     virtual void Ring(float x, float y, float r, float t, Rgba c) = 0;
-    virtual void Rect(float x0, float y0, float x1, float y1, float round, Rgba c) = 0;
+    // corners: which are rounded
+    virtual void Rect(float x0, float y0, float x1, float y1, float round, Rgba c, int corners = kAll) = 0;
+    virtual void Tri(float x0, float y0, float x1, float y1, float x2, float y2, Rgba c) = 0;
     virtual void RectLine(float x0, float y0, float x1, float y1, float round, float t, Rgba c) = 0;
     virtual void Line(float x0, float y0, float x1, float y1, float t, Rgba c) = 0;
+    // text with its ink centred on (x, y), at the pixel height em or smaller to fit width
     virtual void Words(const std::string& s, float x, float y, float em, float width, Rgba c) = 0;
+    // the larger side of the text's ink at the pixel height em (0 for none)
+    virtual float InkSize(const std::string& s, float em) = 0;
 };
 
 struct CanvasPainter : Painter {
@@ -237,8 +226,17 @@ struct CanvasPainter : Painter {
     void Circle(float x, float y, float r, Rgba col) override { canvas::Circle(c, x, y, r, col); }
     void Gradient(float x, float y, float r, Rgba top, Rgba bottom) override { canvas::GradientCircle(c, x, y, r, top, bottom); }
     void Ring(float x, float y, float r, float t, Rgba col) override { canvas::Ring(c, x, y, r, t, col); }
-    void Rect(float x0, float y0, float x1, float y1, float round, Rgba col) override {
-        canvas::RoundRect(c, x0, y0, x1, y1, round, col);
+    void Rect(float x0, float y0, float x1, float y1, float round, Rgba col, int corners) override {
+        if (corners == kAll) return canvas::RoundRect(c, x0, y0, x1, y1, round, col);
+        canvas::Shape(c, x0, y0, x1, y1, col, [=](float px, float py) {
+            bool left = px < (x0 + x1) / 2, top = py < (y0 + y1) / 2;
+            int corner = top ? (left ? kTopLeft : kTopRight) : (left ? kBottomLeft : kBottomRight);
+            return canvas::RoundRectDistance(px, py, x0, y0, x1, y1, (corners & corner) ? round : 0.0f);
+        });
+    }
+    void Tri(float x0, float y0, float x1, float y1, float x2, float y2, Rgba col) override {
+        const float xy[6] = {x0, y0, x1, y1, x2, y2};
+        canvas::Triangle(c, xy, col);
     }
     void RectLine(float x0, float y0, float x1, float y1, float round, float t, Rgba col) override {
         canvas::RoundRectLine(c, x0, y0, x1, y1, round, t, col);
@@ -247,7 +245,75 @@ struct CanvasPainter : Painter {
     void Words(const std::string& s, float x, float y, float em, float width, Rgba col) override {
         canvas::Text(c, s, x, y, em, width, col, true);
     }
+    float InkSize(const std::string& s, float em) override { return canvas::InkSize(s, em, true); }
 };
+
+// a mouse in ink, its bound button filled (1 left, 2 right, 3 the wheel, 4 and 5 the side buttons, 6 and 7 the wheel
+// turned up or down: the wheel and an arrow beside it; 0 none, the mouse itself), about R tall
+void DrawMouse(Painter& p, float cx, float cy, float R, int button, Rgba ink) {
+    float u = R / 16;
+    if (button >= 6) cx -= 2 * u;  // room for the arrow
+    float l = cx - 6 * u, t = cy - 9 * u, r = cx + 6 * u, b = cy + 9 * u, split = cy - u, round = 6 * u;
+    float th = std::max(1.0f, 1.2f * u);
+    if (button == 1) p.Rect(l, t, cx, split, round, ink, Painter::kTopLeft);
+    if (button == 2) p.Rect(cx, t, r, split, round, ink, Painter::kTopRight);
+    p.RectLine(l, t, r, b, round, th, ink);
+    p.Line(l, split, r, split, th, ink);
+    p.Line(cx, t, cx, split, th, ink);
+    if (button == 3 || button >= 6) p.Rect(cx - 1.4f * u, t + 2 * u, cx + 1.4f * u, t + 6.5f * u, 1.4f * u, ink);
+    if (button == 4 || button == 5) {  // the side buttons stick out of the left flank
+        float y = button == 4 ? cy + 1.5f * u : cy - 3.5f * u;
+        p.Rect(l - 3 * u, y, l + th, y + 3 * u, u, ink);
+    }
+    if (button >= 6) {
+        float ax = r + 4 * u, ay = t + 4.25f * u, k = 2.6f * u, d = button == 6 ? -1.0f : 1.0f;
+        p.Tri(ax, ay + d * k, ax - k, ay - d * k * 0.4f, ax + k, ay - d * k * 0.4f, ink);
+    }
+}
+
+// an arrow (0 up, 1 down, 2 left, 3 right), about R long
+void DrawArrow(Painter& p, float cx, float cy, float R, int dir, Rgba ink) {
+    float dx = dir == 2 ? -1.0f : dir == 3 ? 1.0f : 0.0f, dy = dir == 0 ? -1.0f : dir == 1 ? 1.0f : 0.0f;
+    float nx = -dy, ny = dx, len = R * 0.5f, head = R * 0.42f, wide = R * 0.34f;
+    float tipx = cx + dx * len, tipy = cy + dy * len, basex = tipx - dx * head, basey = tipy - dy * head;
+    p.Line(cx - dx * len, cy - dy * len, basex + dx * R * 0.05f, basey + dy * R * 0.05f, R * 0.17f, ink);
+    p.Tri(tipx, tipy, basex + nx * wide, basey + ny * wide, basex - nx * wide, basey - ny * wide, ink);
+}
+
+// what is on a key cap of radius R, in one colour (drawn twice by DrawCap: a shadow, then white)
+void DrawCapInk(Painter& p, const Glyph& g, float x, float y, float R, Rgba ink) {
+    if (g.kind == Glyph::kMouse) return DrawMouse(p, x, y, R * 1.2f, g.button, ink);
+    if (g.kind != Glyph::kKey) return;
+    const CapText& t = g.text;
+    if (t.arrow >= 0) return DrawArrow(p, x, y, R * 1.25f, t.arrow, ink);
+    bool one = t.main.size() == 1 || (t.main.size() == 2 && uint8_t(t.main[0]) >= 0xC0);  // a character
+    // a small mark (. , ' ` - ° and the like) larger, up to half the letters' height, so that it reads on a small cap
+    auto size = [&](float em) {
+        float has = one ? p.InkSize(t.main, em) : 0, want = em * 0.5f;
+        return has > 0 && has < want ? em * std::min(1.8f, want / has) : em;
+    };
+    if (t.sub.empty()) {
+        p.Words(t.main, x, y, size(R * (one ? 1.05f : 0.8f)), R * 1.48f, ink);
+        return;
+    }
+    p.Words(t.sub, x, y - R * 0.44f, R * (t.sub.size() == 1 ? 0.48f : 0.4f), R * 1.1f, ink);
+    p.Words(t.main, x, y + R * 0.18f, size(R * (one ? 0.78f : 0.6f)), R * 1.3f, ink);
+}
+
+// a key cap: a dark outline, grey metal lighter at the top with a soft sheen, a pale rim, and its key (a blank one for
+// nothing bound); a: how opaque
+void DrawCap(Painter& p, const Glyph& g, float x, float y, float R, float a = 1) {
+    auto A = [&](Rgba c) { return Rgba{c.r, c.g, c.b, c.a * a}; };
+    p.Circle(x, y, R, A(kEdge));
+    float in = R * 0.9f;
+    p.Gradient(x, y, in, A(kTop), A(kBottom));
+    p.Circle(x, y - in * 0.42f, in * 0.52f, A(Grey(255, 0.13f)));
+    float rim = std::max(1.0f, R * 0.075f);
+    p.Ring(x, y, in - rim / 2, rim, A(kRim));
+    float off = std::max(1.0f, R * 0.05f);
+    DrawCapInk(p, g, x + off, y + off, R, A(kShade));
+    DrawCapInk(p, g, x, y, R, A(kInk));
+}
 
 // the label on a controller button, by kind (1 original Xbox, 2 Xbox, 3 PlayStation, 4 Nintendo); null for a shape
 const char* PadText(int b, int style) {
@@ -386,22 +452,19 @@ void DrawPad(Painter& p, float x, float y, float R, int b, int style, float a = 
     }
 }
 
-// one icon on the canvas at (cx, cy), radius rad (canvas pixels); s the outline's width
-void DrawGlyph(Canvas& c, const Glyph& g, float cx, float cy, float rad, float s) {
-    if (g.kind == Glyph::kPad) {
-        CanvasPainter p(c);
-        DrawPad(p, cx, cy, rad, g.button, g.style);
-        return;
-    }
-    float half = Disc(c, cx, cy, rad, s);
-    if (g.kind == Glyph::kMouse) Mouse(c, cx, cy, rad / 12, g.button, kInk);
-    if (g.kind == Glyph::kKey) Text(c, cx, cy, half, g.label.symbol ? half * 2 : half * 2 * 0.7f, g.label);
+// one icon on the canvas at (cx, cy), radius rad (canvas pixels)
+void DrawGlyph(Canvas& c, const Glyph& g, float cx, float cy, float rad) {
+    CanvasPainter p(c);
+    if (g.kind == Glyph::kPad) DrawPad(p, cx, cy, rad, g.button, g.style);
+    else DrawCap(p, g, cx, cy, rad);
 }
 
-// white ink only, on a transparent ground: a mouse with the bound button lit, or a short label
-void Ink(Canvas& c, const Glyph& g, float cx, float cy, float half) {
-    if (g.kind == Glyph::kMouse) Mouse(c, cx, cy, std::max(1.0f, half / 10), g.button, kInk);
-    else canvas::Text(c, g.label.text, cx, cy, half * 2, half * 2, kInk, !g.label.symbol);
+// white ink only, on a transparent ground (the atlases' L and R letters' cells): a key cap's content for radius R
+void Ink(Canvas& c, const Glyph& g, float cx, float cy, float R) {
+    CanvasPainter p(c);
+    float off = std::max(1.0f, R * 0.05f);
+    DrawCapInk(p, g, cx + off, cy + off, R, kShade);
+    DrawCapInk(p, g, cx, cy, R, kInk);
 }
 
 // level 0 from the canvas, then mip levels down to the size given
@@ -440,8 +503,8 @@ void Finish(const Canvas& c, uint32_t down_to, gpu::texturedumper::Image& out) {
 bool Make(const Glyph& a, const Glyph& b, const Layout& at, gpu::texturedumper::Image& out) {
     Canvas c(64 * kScale, 32 * kScale);
     float cy = at.cy * kScale, rad = at.r * kScale;
-    DrawGlyph(c, a, at.ax * kScale, cy, rad, kScale);
-    DrawGlyph(c, b, at.bx * kScale, cy, rad, kScale);
+    DrawGlyph(c, a, at.ax * kScale, cy, rad);
+    DrawGlyph(c, b, at.bx * kScale, cy, rad);
     Finish(c, 64, out);
     return true;
 }
@@ -516,26 +579,23 @@ bool PatchAtlas(const gpu::texturedumper::Image& base, const Cell* cells, size_t
             if (cell.mode != kKeyCap) continue;
             int b = PadIconFor(cell.control, style);
             if (b < 0) continue;
-            DrawGlyph(c, PadGlyph(b, style), cx, cy, rad, kScale);
+            DrawGlyph(c, PadGlyph(b, style), cx, cy, rad);
         } else {
             switch (cell.mode) {
                 case kKeyCap:  // an unbound control shows a blank cap, not the console's button
-                    DrawGlyph(c, GlyphFor(AtlasBinding(cell.control)), cx, cy, rad, kScale);
+                    DrawGlyph(c, GlyphFor(AtlasBinding(cell.control)), cx, cy, rad);
                     break;
-                case kBlankCap: DrawGlyph(c, Glyph{}, cx, cy, rad, kScale); break;
+                case kBlankCap: DrawGlyph(c, Glyph{}, cx, cy, rad); break;
                 case kClear: break;  // drawn as nothing: transparent
                 case kInkMouse: {
                     std::string bound = AtlasBinding(cell.control);
                     Glyph g = GlyphFor(bound.empty() ? std::string("Mouse1") : bound);
                     if (g.kind != Glyph::kMouse) g = GlyphFor("Mouse1");
-                    Ink(c, g, cx, cy, (rad + kScale / 2.0f) * 0.6f);
+                    Ink(c, g, cx, cy, (rad + kScale / 2.0f) * 0.95f);
                     break;
                 }
                 case kInkMove: {
-                    Glyph g;
-                    g.kind = Glyph::kKey;
-                    g.label = LabelFor(MoveKeys());
-                    Ink(c, g, cx, cy, (rad + kScale / 2.0f) * 0.6f);
+                    Ink(c, GlyphFor(MoveKeys()), cx, cy, (rad + kScale / 2.0f) * 0.95f);
                     break;
                 }
             }
@@ -909,8 +969,16 @@ struct ImGuiPainter : Painter {
                                                       Col(top), Col(bottom));
     }
     void Ring(float x, float y, float r, float t, Rgba c) override { dl->AddCircle(ImVec2(x, y), r, Col(c), 0, t); }
-    void Rect(float x0, float y0, float x1, float y1, float round, Rgba c) override {
-        dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x1, y1), Col(c), round);
+    void Rect(float x0, float y0, float x1, float y1, float round, Rgba c, int corners) override {
+        ImDrawFlags f = 0;
+        if (corners & kTopLeft) f |= ImDrawFlags_RoundCornersTopLeft;
+        if (corners & kTopRight) f |= ImDrawFlags_RoundCornersTopRight;
+        if (corners & kBottomLeft) f |= ImDrawFlags_RoundCornersBottomLeft;
+        if (corners & kBottomRight) f |= ImDrawFlags_RoundCornersBottomRight;
+        dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x1, y1), Col(c), f ? round : 0.0f, f);
+    }
+    void Tri(float x0, float y0, float x1, float y1, float x2, float y2, Rgba c) override {
+        dl->AddTriangleFilled(ImVec2(x0, y0), ImVec2(x1, y1), ImVec2(x2, y2), Col(c));
     }
     void RectLine(float x0, float y0, float x1, float y1, float round, float t, Rgba c) override {
         dl->AddRect(ImVec2(x0, y0), ImVec2(x1, y1), Col(c), round, 0, t);
@@ -918,19 +986,37 @@ struct ImGuiPainter : Painter {
     void Line(float x0, float y0, float x1, float y1, float t, Rgba c) override {
         dl->AddLine(ImVec2(x0, y0), ImVec2(x1, y1), Col(c), t);
     }
-    // text at the pixel height em (smaller to fit width), its capitals centred on (x, y), as canvas::Text places it
+    // the box the text's ink covers at size, from where AddText starts it (x0, y0, x1, y1); false for none
+    bool InkBox(const std::string& s, float size, ImVec4& box) const {
+        float k = size / font->FontSize, pen = 0;
+        box = ImVec4(1e9f, 1e9f, -1e9f, -1e9f);
+        for (const char* at = s.c_str(); *at;) {
+            unsigned int ch = 0;
+            at += ImTextCharFromUtf8(&ch, at, nullptr);
+            const ImFontGlyph* g = font->FindGlyph(ImWchar(ch));
+            if (!g) continue;
+            if (g->Visible) {
+                box.x = std::min(box.x, pen + g->X0 * k), box.y = std::min(box.y, g->Y0 * k);
+                box.z = std::max(box.z, pen + g->X1 * k), box.w = std::max(box.w, g->Y1 * k);
+            }
+            pen += g->AdvanceX * k;
+        }
+        return box.x <= box.z;
+    }
+    // breakdown-recomp patch (GitHub issue #4): the ink centred, as canvas::Text places it, so a key's mark (a dot,
+    // a dash, an accented capital) sits where it does in the menus' icons
     void Words(const std::string& s, float x, float y, float em, float width, Rgba c) override {
         if (s.empty() || !font || font->FontSize <= 0) return;
-        const ImFontGlyph* h = font->FindGlyphNoFallback('H');
-        float cap0 = h ? h->Y0 : font->FontSize * 0.25f, cap1 = h ? h->Y1 : font->FontSize * 0.75f;
-        float size = em;
-        ImVec2 ts = font->CalcTextSizeA(size, 1e9f, 0, s.c_str());
-        if (ts.x > width && ts.x > 0) {
-            size *= width / ts.x;
-            ts = font->CalcTextSizeA(size, 1e9f, 0, s.c_str());
-        }
-        float k = size / font->FontSize;
-        dl->AddText(font, size, ImVec2(x - ts.x / 2, y - (cap0 + cap1) / 2 * k), Col(c), s.c_str());
+        float size = em, line = font->CalcTextSizeA(size, 1e9f, 0, s.c_str()).x;
+        if (line > width && line > 0) size *= width / line;
+        ImVec4 b;
+        if (!InkBox(s, size, b)) return;
+        dl->AddText(font, size, ImVec2(x - (b.x + b.z) / 2, y - (b.y + b.w) / 2), Col(c), s.c_str());
+    }
+    float InkSize(const std::string& s, float em) override {
+        ImVec4 b;
+        if (s.empty() || !font || font->FontSize <= 0 || !InkBox(s, em, b)) return 0;
+        return std::max(b.z - b.x, b.w - b.y);
     }
 };
 
@@ -954,7 +1040,8 @@ void DrawPromptCaps() {
     float mid = std::min(pw, fh * 4 / 3);  // flat draws sit in the 4:3 middle of a wide picture
     float left = (w - mid) / 2, top = (h - ph) / 2 - crop * fh, sx = mid / 640, sy = fh / 480;
     ImDrawList* dl = ImGui::GetBackgroundDrawList();
-    ImFont* font = ImGui::GetFont();
+    ImFont* font = app::KeyCapFont();  // bold, as the menus' icons; else the menu's font
+    if (!font) font = ImGui::GetFont();
     for (const Cap& c : caps) {
         if (c.alpha <= 0.01f || c.r <= 0) continue;
         ImVec2 o(left + c.cx * sx, top + c.cy * sy);
@@ -964,54 +1051,11 @@ void DrawPromptCaps() {
             DrawPad(p, o.x, o.y, r, c.pad, c.style, c.alpha);
             continue;
         }
-        auto A = [&](int v) { return int(float(v) * c.alpha); };
-        dl->AddCircleFilled(o, r, IM_COL32(10, 10, 10, A(255)), 48);
-        float in = r * 0.88f;
-        dl->AddCircleFilled(o, in, IM_COL32(58, 58, 58, A(255)), 48);
-        dl->AddCircleFilled(ImVec2(o.x, o.y - in * 0.18f), in * 0.80f, IM_COL32(92, 92, 92, A(255)), 48);
-        dl->AddCircleFilled(ImVec2(o.x, o.y - in * 0.45f), in * 0.48f, IM_COL32(128, 128, 128, A(170)), 48);
-        dl->AddCircle(o, in, IM_COL32(214, 214, 214, A(255)), 48, std::max(1.0f, r * 0.07f));
         std::string bound = c.control == -1 ? MoveKeys() : c.control == -2 ? std::string() : CapBinding(c.control);
         Glyph g = GlyphFor(bound);
         if (c.control == -2) g.kind = Glyph::kMouse, g.button = 0;  // looking: the mouse itself, no button lit
-        const ImU32 ink = IM_COL32(250, 250, 250, A(255)), shade = IM_COL32(0, 0, 0, A(200));
-        if (g.kind == Glyph::kMouse) {  // a mouse, the bound button lit
-            float mw = in * 0.42f, mh = in * 0.62f, rr = mw * 0.9f, th = std::max(1.0f, r * 0.07f);
-            ImVec2 a(o.x - mw, o.y - mh), b(o.x + mw, o.y + mh);
-            float split = o.y - mh * 0.15f;
-            if (g.button == 1) dl->AddRectFilled(a, ImVec2(o.x, split), ink, rr, ImDrawFlags_RoundCornersTopLeft);
-            if (g.button == 2) dl->AddRectFilled(ImVec2(o.x, a.y), ImVec2(b.x, split), ink, rr, ImDrawFlags_RoundCornersTopRight);
-            dl->AddRect(a, b, ink, rr, 0, th);
-            dl->AddLine(ImVec2(a.x, split), ImVec2(b.x, split), ink, th);
-            dl->AddLine(ImVec2(o.x, a.y), ImVec2(o.x, split), ink, th);
-            if (g.button == 3) dl->AddRectFilled(ImVec2(o.x - th * 1.5f, a.y + mh * 0.25f), ImVec2(o.x + th * 1.5f, a.y + mh * 0.65f), ink, th);
-            if (g.button == 4 || g.button == 5) {  // the side buttons stick out of the left flank
-                float y = g.button == 4 ? o.y + mh * 0.15f : o.y - mh * 0.35f;
-                dl->AddRectFilled(ImVec2(a.x - mw * 0.45f, y), ImVec2(a.x + th, y + mh * 0.28f), ink, th);
-            }
-            continue;
-        }
-        std::string text;
-        // breakdown-recomp patch (j, 2026-11-29: "Maybe the Shift icon text could of been bigger or just say SHFT"):
-        // longer names are cut to four capitals or fewer and drawn larger, filling the cap's width
-        static const std::pair<const char*, const char*> kNames[] = {
-            {"LShift", "SHFT"}, {"RShift", "SHFT"}, {"LCtrl", "CTRL"}, {"RCtrl", "CTRL"}, {"LAlt", "ALT"},
-            {"RAlt", "ALT"},    {"Escape", "ESC"},  {"Backspace", "BKSP"}, {"CapsLock", "CAPS"},
-            {"PageUp", "PGUP"}, {"PageDown", "PGDN"}, {"Delete", "DEL"}, {"Insert", "INS"}, {"Space", "SPC"},
-            {"Enter", "ENT"},   {"Tab", "TAB"}};
-        text = bound.empty() ? "?" : bound;
-        for (const auto& [from, to] : kNames)
-            if (bound == from) text = to;
-        float size = in * (text.size() == 1 ? 1.15f : 0.9f);
-        ImVec2 ts = font->CalcTextSizeA(size, 1e9f, 0, text.c_str());
-        if (ts.x > in * 1.7f) {
-            size *= in * 1.7f / ts.x;
-            ts = font->CalcTextSizeA(size, 1e9f, 0, text.c_str());
-        }
-        ImVec2 at(o.x - ts.x / 2, o.y - ts.y / 2);
-        float off = std::max(1.0f, size / 14);
-        dl->AddText(font, size, ImVec2(at.x + off, at.y + off), shade, text.c_str());
-        dl->AddText(font, size, at, ink, text.c_str());
+        ImGuiPainter p(dl, font);
+        DrawCap(p, g, o.x, o.y, r, c.alpha);
     }
 }
 #endif

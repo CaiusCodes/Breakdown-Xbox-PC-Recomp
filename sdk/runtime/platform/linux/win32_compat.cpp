@@ -97,6 +97,7 @@ SDL_Scancode Scancode(int vk) {
     if (vk >= '1' && vk <= '9') return SDL_Scancode(SDL_SCANCODE_1 + (vk - '1'));
     if (vk == '0') return SDL_SCANCODE_0;
     if (vk >= VK_F1 && vk <= VK_F12) return SDL_Scancode(SDL_SCANCODE_F1 + (vk - VK_F1));
+    if (vk >= VK_F13 && vk <= VK_F24) return SDL_Scancode(SDL_SCANCODE_F13 + (vk - VK_F13));  // breakdown-recomp patch
     if (vk >= VK_NUMPAD0 + 1 && vk <= VK_NUMPAD0 + 9) return SDL_Scancode(SDL_SCANCODE_KP_1 + (vk - VK_NUMPAD0 - 1));
     switch (vk) {
         case VK_BACK: return SDL_SCANCODE_BACKSPACE;
@@ -141,6 +142,13 @@ SDL_Scancode Scancode(int vk) {
         case VK_OEM_5: return SDL_SCANCODE_BACKSLASH;
         case VK_OEM_6: return SDL_SCANCODE_RIGHTBRACKET;
         case VK_OEM_7: return SDL_SCANCODE_APOSTROPHE;
+        // breakdown-recomp patch (remappable controls): the rest of a full keyboard
+        case VK_CLEAR: return SDL_SCANCODE_CLEAR;
+        case VK_SNAPSHOT: return SDL_SCANCODE_PRINTSCREEN;
+        case VK_APPS: return SDL_SCANCODE_APPLICATION;
+        case VK_NUMLOCK: return SDL_SCANCODE_NUMLOCKCLEAR;
+        case VK_SCROLL: return SDL_SCANCODE_SCROLLLOCK;
+        case VK_OEM_102: return SDL_SCANCODE_NONUSBACKSLASH;
         default: return SDL_SCANCODE_UNKNOWN;
     }
 }
@@ -163,7 +171,18 @@ bool KeyDown(int vk) {
     if (sc == SDL_SCANCODE_UNKNOWN) return false;
     int n = 0;
     const bool* keys = SDL_GetKeyboardState(&n);
-    return keys && int(sc) < n && keys[sc];
+    if (!keys) return false;
+    // breakdown-recomp patch (remappable controls): the keypad's Enter is Enter, as Windows reports it
+    if (vk == VK_RETURN && SDL_SCANCODE_KP_ENTER < n && keys[SDL_SCANCODE_KP_ENTER]) return true;
+    return int(sc) < n && keys[sc];
+}
+
+uint32_t KeyChar(int vk) {
+    if (!SDL_WasInit(SDL_INIT_VIDEO)) return 0;
+    SDL_Scancode sc = Scancode(vk);
+    if (sc == SDL_SCANCODE_UNKNOWN) return 0;
+    SDL_Keycode k = SDL_GetKeyFromScancode(sc, SDL_KMOD_NONE, false);
+    return (k & SDLK_SCANCODE_MASK) ? 0 : uint32_t(k);
 }
 
 void Close(void*) {

@@ -63,5 +63,7 @@ void Triangle(Canvas& c, const float xy[6], Rgba col);
 bool Text(Canvas& c, const std::string& utf8, float cx, float cy, float height, float width, Rgba col, bool bold = true);
 // whether some font here draws every character of the text
 bool CanDraw(const std::string& utf8, bool bold = true);
+// the larger side of the text's ink at the pixel height height (0 when it draws nothing)
+float InkSize(const std::string& utf8, float height, bool bold = true);
 
 }  // namespace breakdown::canvas

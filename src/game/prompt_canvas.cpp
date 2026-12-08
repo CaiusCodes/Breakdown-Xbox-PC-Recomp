@@ -246,7 +246,40 @@ void Triangle(Canvas& c, const float p[6], Rgba col) {
          });
 }
 
+namespace {
+
+// the box the text's ink covers at scale, in pixels from the pen's start on the baseline; false when none
+bool InkBox(const Face* f, const std::u32string& text, float scale, int& left, int& top, int& right, int& bottom) {
+    float pen = 0;
+    top = 1 << 30, bottom = -(1 << 30), left = 1 << 30, right = -(1 << 30);
+    for (size_t i = 0; i < text.size(); i++) {
+        int x0, y0, x1, y1;
+        float shift = pen - std::floor(pen);
+        stbtt_GetCodepointBitmapBoxSubpixel(&f->info, int(text[i]), scale, scale, shift, 0, &x0, &y0, &x1, &y1);
+        if (x1 > x0 && y1 > y0) {
+            top = std::min(top, y0), bottom = std::max(bottom, y1);
+            left = std::min(left, int(std::floor(pen)) + x0), right = std::max(right, int(std::floor(pen)) + x1);
+        }
+        int adv = 0, lsb = 0;
+        stbtt_GetCodepointHMetrics(&f->info, int(text[i]), &adv, &lsb);
+        pen += adv * scale;
+        if (i + 1 < text.size()) pen += stbtt_GetCodepointKernAdvance(&f->info, int(text[i]), int(text[i + 1])) * scale;
+    }
+    return top <= bottom;
+}
+
+}  // namespace
+
 bool CanDraw(const std::string& utf8, bool bold) { return FaceFor(Decode(utf8), bold) != nullptr; }
+
+float InkSize(const std::string& utf8, float height, bool bold) {
+    std::u32string text = Decode(utf8);
+    const Face* f = FaceFor(text, bold);
+    int left, top, right, bottom;
+    if (!f || text.empty() || !InkBox(f, text, stbtt_ScaleForPixelHeight(&f->info, height), left, top, right, bottom))
+        return 0;
+    return float(std::max(right - left, bottom - top));
+}
 
 bool Text(Canvas& c, const std::string& utf8, float cx, float cy, float height, float width, Rgba col, bool bold) {
     std::u32string text = Decode(utf8);
@@ -266,24 +299,10 @@ bool Text(Canvas& c, const std::string& utf8, float cx, float cy, float height, 
         if (line <= width) break;
     }
     // the ink's box, to centre it
-    float pen = 0;
-    int top = 1 << 30, bottom = -(1 << 30), left = 1 << 30, right = -(1 << 30);
-    for (size_t i = 0; i < text.size(); i++) {
-        int x0, y0, x1, y1;
-        float shift = pen - std::floor(pen);
-        stbtt_GetCodepointBitmapBoxSubpixel(&f->info, int(text[i]), scale, scale, shift, 0, &x0, &y0, &x1, &y1);
-        if (x1 > x0 && y1 > y0) {
-            top = std::min(top, y0), bottom = std::max(bottom, y1);
-            left = std::min(left, int(std::floor(pen)) + x0), right = std::max(right, int(std::floor(pen)) + x1);
-        }
-        int adv = 0, lsb = 0;
-        stbtt_GetCodepointHMetrics(&f->info, int(text[i]), &adv, &lsb);
-        pen += adv * scale;
-        if (i + 1 < text.size()) pen += stbtt_GetCodepointKernAdvance(&f->info, int(text[i]), int(text[i + 1])) * scale;
-    }
-    if (top > bottom) return true;  // spaces only
+    int left, top, right, bottom;
+    if (!InkBox(f, text, scale, left, top, right, bottom)) return true;  // spaces only
     float ox = cx - (left + right) / 2.0f, oy = cy - (top + bottom) / 2.0f;
-    pen = 0;
+    float pen = 0;
     std::vector<unsigned char> bmp;
     for (size_t i = 0; i < text.size(); i++) {
         float at = ox + pen;
