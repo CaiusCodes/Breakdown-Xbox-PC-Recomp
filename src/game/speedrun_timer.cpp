@@ -54,7 +54,10 @@ namespace breakdown {
 // settings.toml
 bool g_speedrun_timer = false;     // speedrun_timer: shown (and timing); off by default
 uint32_t g_speedrun_timing = 0;    // speedrun_timing: 0 without loads, 1 real time
-bool g_speedrun_splits = true;     // speedrun_splits: the list of areas under the timer
+uint32_t g_speedrun_size = 0;      // speedrun_size: 0 small, 1 medium, 2 large (the first size, j 2026-12-09: "a little big")
+uint32_t g_speedrun_split_rows = 5;  // speedrun_split_rows: areas listed under the timer, 0 none (up to 8)
+uint32_t g_speedrun_split_times = 0;  // speedrun_split_times: 0 the run's time at each split, 1 each area's time alone
+uint32_t g_speedrun_compare = 0;   // speedrun_compare: deltas against 0 the personal best, 1 the best areas, 2 nothing
 
 extern bool g_infinite_health;  // cheats.cpp
 extern bool g_no_clip;
@@ -105,6 +108,16 @@ struct Bests {
     std::array<double, kCount> best{};  // 0: none
     int64_t pb_when = 0;                // when the personal best was set (seconds since 1970), 0 unknown
     double Total() const { return pb[kCount - 1]; }
+    // every area's best alone put together; 0 while one has none (the ending has no time of its own: its split is
+    // the moment its movie starts)
+    double SumOfBest() const {
+        double sum = 0;
+        for (int i = 0; i < kCount - 1; i++) {
+            if (best[i] <= 0) return 0;
+            sum += best[i];
+        }
+        return sum;
+    }
 };
 
 // a finished run, as the history keeps it (speedrun-history.txt)
@@ -498,20 +511,48 @@ void DrawSpeedrunTimer() {
     ImFont* font = ImGui::GetFont();
     ImDrawList* d = ImGui::GetBackgroundDrawList();
 
-    const float u = std::max(0.5f, ph / 720.0f);  // 1 at 720 lines
+    // F1 > Speedrun > Timer size: Large is 1 at 720 lines
+    static const float kSizes[] = {0.72f, 0.86f, 1.0f};
+    const float u = std::max(0.5f, ph / 720.0f) * kSizes[std::min(g_speedrun_size, 2u)];
     const float small = std::round(11.5f * u), row = std::round(15.0f * u), big = std::round(34.0f * u);
     const float pad = std::round(12 * u), margin = std::round(16 * u), width = std::round(260 * u);
     const float track = 0.16f * small, row_h = std::round(row * 1.55f);
 
-    // which areas the list shows: up to 3 done before the current one and the next ones, 8 rows in all
-    int first_row = 0, rows = 0;
-    if (g_speedrun_splits) {
-        const int kRows = 8;
+    // which areas the list shows: the current one, about half the rows done before it and the rest coming next
+    const int rows = int(std::min(g_speedrun_split_rows, 8u));
+    int first_row = 0;
+    if (rows) {
         int cur = r.state == State::Idle ? 0 : r.current;
-        first_row = std::clamp(cur - 3, 0, kCount - kRows);
-        rows = kRows;
+        first_row = std::clamp(cur - (rows - 1) / 2, 0, kCount - rows);
     }
     bool has_pb = b.Total() > 0;
+
+    // F1 > Speedrun > Split times and Compare with
+    const bool alone_view = g_speedrun_split_times == 1;
+    const uint32_t compare = std::min(g_speedrun_compare, 2u);
+    const int from = r.state == State::Idle ? 0 : r.first;  // a level select run's times begin at its first area
+    // the comparison's time for area i: from the run's first area to the end of i, or the area alone; 0 none
+    auto target = [&](int i) -> double {
+        if (compare == 2) return 0;
+        if (compare == 0) {  // the personal best's splits
+            if (b.pb[i] <= 0) return 0;
+            int base = alone_view ? i : from;
+            if (base == 0) return b.pb[i];
+            return b.pb[base - 1] > 0 ? b.pb[i] - b.pb[base - 1] : 0;
+        }
+        if (alone_view) return b.best[i];  // the best areas, put together
+        double sum = 0;
+        for (int k = from; k <= std::min(i, kCount - 2); k++) {
+            if (b.best[k] <= 0) return 0;
+            sum += b.best[k];
+        }
+        return sum;
+    };
+    // the run's own time for area i, done: its split or the area alone; 0 unknown (the area before was skipped)
+    auto mine = [&](int i) -> double {
+        if (!alone_view || i == r.first) return splits[i];
+        return splits[i - 1] > 0 ? splits[i] - splits[i - 1] : 0;
+    };
     float height = pad + small + std::round(6 * u) + big + std::round(4 * u) + (rows ? std::round(10 * u) + rows * row_h : 0) +
                    std::round(8 * u) + small + pad;
     ImVec2 lo(std::floor(right - margin - width), std::floor(top + margin)), hi(lo.x + width, lo.y + height);
@@ -576,24 +617,27 @@ void DrawSpeedrunTimer() {
             // right: the split (done), the live delta (current, once behind the best), or the personal best's split
             std::string right_text, delta;
             ImU32 rc = kMuted, dc = kMuted;
-            double pb = b.pb[i];
+            double aim = target(i);
             if (done) {
-                right_text = Format(splits[i], false, 1);
+                double t = mine(i);
+                right_text = t > 0 ? Format(t, false, 1) : "-";
                 rc = kText;
-                if (pb > 0) {
-                    delta = Format(splits[i] - pb, true, 1);
-                    dc = splits[i] <= pb ? kAhead : kRedHi;
+                if (aim > 0 && t > 0) {
+                    delta = Format(t - aim, true, 1);
+                    dc = t <= aim ? kAhead : kRedHi;
                     double alone = splits[i] - (i > r.first ? splits[i - 1] : 0);
                     if (!r.cheats && b.best[i] > 0 && std::fabs(alone - b.best[i]) < 1e-6) dc = kGold;
                 }
-            } else if (current) {
-                right_text = pb > 0 ? Format(pb, false, 1) : "-";
-                if (pb > 0 && now > pb - 10) {  // show the delta once within ten seconds of the best's split
-                    delta = Format(now - pb, true, 1);
-                    dc = now <= pb ? kAhead : kRedHi;
-                }
+            } else if (skipped) {
+                right_text = "-";  // before a level select run's first area
             } else {
-                right_text = pb > 0 ? Format(pb, false, 1) : "-";
+                right_text = aim > 0 ? Format(aim, false, 1) : "-";
+                // the area being played: its time so far against the comparison, once within ten seconds of it
+                double live = !alone_view || i == r.first ? now : splits[i - 1] > 0 ? now - splits[i - 1] : 0;
+                if (current && aim > 0 && live > 0 && live > aim - 10) {
+                    delta = Format(live - aim, true, 1);
+                    dc = live <= aim ? kAhead : kRedHi;
+                }
             }
             float rw = TextWidth(font, row, right_text.c_str());
             d->AddText(font, row, ImVec2(xr - rw, ty), rc, right_text.c_str());
@@ -611,6 +655,7 @@ void DrawSpeedrunTimer() {
     ImU32 fc = kMuted;
     if (r.state != State::Idle && r.cheats) foot = "CHEATS ON  -  NOT KEPT", fc = kRedHi;
     else if (r.state != State::Idle && r.practice) foot = "LEVEL SELECT PRACTICE";
+    else if (compare == 1 && b.SumOfBest() > 0) foot = "SUM OF BEST  " + Format(b.SumOfBest());
     else foot = has_pb ? "PERSONAL BEST  " + Format(b.Total()) : "NO PERSONAL BEST YET";
     Tracked(d, font, small, ImVec2(x, y), fc, foot.c_str(), track * 0.8f);
 }
@@ -703,10 +748,51 @@ void SpeedrunPage() {
     app::Hint("Without loads: the time the game spends loading an area (NOW LOADING) is left out, so a faster PC "
               "does not give a faster time. Real time: every second from the start. Both are kept; this page and "
               "the timer show this one.");
-    if (check("Show splits", g_speedrun_splits,
-              "The areas under the timer: each one's time, and how far ahead (green) or behind (red) of your best "
-              "run you are. Gold is your best time yet for that area alone."))
-        app::Save();
+    auto choose = [](const char* label, uint32_t& value, const char* const* names, int count, const char* hint) {
+        app::Row(label);
+        ImGui::PushID(label);
+        int v = value < uint32_t(count) ? int(value) : 0;
+        if (ImGui::Combo("##v", &v, names, count)) {
+            value = uint32_t(v);
+            app::Save();
+        }
+        ImGui::PopID();
+        app::Hint(hint);
+    };
+    // j, 2026-12-09: "a couple options for the speedrun timer size and split options"
+    {
+        const char* sizes[] = {"Small", "Medium", "Large"};
+        choose("Timer size", g_speedrun_size, sizes, 3,
+               "How big the timer and its list of areas are drawn: Small keeps it out of the way, Large reads easily "
+               "from across the room.");
+    }
+    app::Row("Splits shown");
+    {
+        static const uint32_t kRowCounts[] = {0, 1, 3, 5, 8};
+        const char* names[] = {"Off", "Current area only", "3 areas", "5 areas", "8 areas"};
+        int v = 3;
+        for (int i = 0; i < 5; i++)
+            if (g_speedrun_split_rows == kRowCounts[i]) v = i;
+        if (ImGui::Combo("##rows", &v, names, 5)) {
+            g_speedrun_split_rows = kRowCounts[v];
+            app::Save();
+        }
+    }
+    app::Hint("How many areas are listed under the timer: the one you are in, the ones just done above it and the "
+              "next ones below. Off shows the time alone.");
+    ImGui::BeginDisabled(g_speedrun_split_rows == 0);
+    {
+        const char* views[] = {"From the start", "Area alone"};
+        choose("Split times", g_speedrun_split_times, views, 2,
+               "From the start: each area shows the run's time when you left it. Area alone: how long you took in "
+               "that area by itself.");
+        const char* against[] = {"Personal best", "Best areas", "Nothing"};
+        choose("Compare with", g_speedrun_compare, against, 3,
+               "What each area's difference is measured against: your personal best run, or your best time in each "
+               "area put together (the sum of best). Green is ahead, red behind, gold your best time yet for that "
+               "area alone. Nothing leaves the differences out.");
+    }
+    ImGui::EndDisabled();
     app::Rows(false);
 
     Bests b;

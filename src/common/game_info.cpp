@@ -35,7 +35,10 @@ extern bool g_completion_100;
 extern bool g_skip_intro;
 extern bool g_speedrun_timer;      // src/game/speedrun_timer.cpp
 extern uint32_t g_speedrun_timing;
-extern bool g_speedrun_splits;
+extern uint32_t g_speedrun_size;
+extern uint32_t g_speedrun_split_rows;
+extern uint32_t g_speedrun_split_times;
+extern uint32_t g_speedrun_compare;
 extern bool g_hud_edges;
 extern bool g_hide_black_bars;
 extern bool g_ghost_image;  // src/game/ghost_image.cpp
@@ -68,6 +71,11 @@ void TestInit() {
     breakdown::g_completion_100 = app::TestOption("completion_100") == "1";
     breakdown::g_speedrun_timer = app::TestOption("speedrun_timer") == "1";  // breakdown-recomp patch
     breakdown::g_speedrun_timing = app::TestOption("speedrun_timing") == "1" ? 1 : 0;
+    for (auto [key, value] : {std::pair{"speedrun_size", &breakdown::g_speedrun_size},
+                              {"speedrun_split_rows", &breakdown::g_speedrun_split_rows},
+                              {"speedrun_split_times", &breakdown::g_speedrun_split_times},
+                              {"speedrun_compare", &breakdown::g_speedrun_compare}})
+        if (std::string v = app::TestOption(key); !v.empty()) *value = uint32_t(std::strtoul(v.c_str(), nullptr, 10));
     breakdown::g_start_area = app::TestOption("area");
     breakdown::g_start_spot = app::TestOption("spot");
     gpu::wide::g_glow = app::TestOption("glow") != "0";
@@ -163,7 +171,10 @@ const app::GameInfo app::kGame = {
                 {"infinite_health", &breakdown::g_infinite_health, nullptr},  // cheat (src/game/cheats.cpp)
                 {"speedrun_timer", &breakdown::g_speedrun_timer, nullptr},  // F1 > Speedrun (speedrun_timer.cpp)
                 {"speedrun_timing", nullptr, &breakdown::g_speedrun_timing},  // 0 without loads, 1 real time
-                {"speedrun_splits", &breakdown::g_speedrun_splits, nullptr},
+                {"speedrun_size", nullptr, &breakdown::g_speedrun_size},  // 0 small, 1 medium, 2 large
+                {"speedrun_split_rows", nullptr, &breakdown::g_speedrun_split_rows},  // areas listed, 0 none
+                {"speedrun_split_times", nullptr, &breakdown::g_speedrun_split_times},  // 0 from the start, 1 alone
+                {"speedrun_compare", nullptr, &breakdown::g_speedrun_compare},  // 0 PB, 1 best areas, 2 nothing
                 {"language", nullptr, &breakdown::g_language}},  // text language, 0 English (src/game/language.cpp)
     .load = breakdown::LoadBindings,      // [bindings]: keys and mouse buttons (src/common/keyboard_pad.cpp)
     .save = breakdown::SaveBindings,      // writes them back
