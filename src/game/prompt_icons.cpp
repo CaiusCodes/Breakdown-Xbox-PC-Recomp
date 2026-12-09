@@ -86,6 +86,11 @@ std::string CapBinding(int control) { return control == kOwnA ? AtlasBinding(0) 
 // j, 2026-12-09 ("Kenney icons everywhere"): every other kind of icons is Kenney's, so each button is drawn, and the
 // sticks a prompt shows (-1 moving, -2 looking) are Kenney's sticks (17 left, 18 right).
 constexpr int kNoButton = 16, kLeftStick = 17, kRightStick = 18;
+// j, 2026-12-09 ("thumbstick up down left and right icons ... we needed this in the training room"): a stick pushed one
+// way, Kenney's stick with its arrow: 19 + dir the left stick, 25 + dir the right (dir 0 up, 1 down, 2 left, 3 right,
+// 4 left and right, 5 up and down)
+constexpr int kStickWays = 19;
+const char* const kWaySuffix[6] = {"_up", "_down", "_left", "_right", "_horizontal", "_vertical"};
 int PadIconFor(int control, int style) {
     if (control == -1 || control == -2) return style >= 2 ? (control == -1 ? kLeftStick : kRightStick) : -1;
     if (control < 0 || control >= 16) return -1;
@@ -530,6 +535,13 @@ const char* PadText(int b, int style) {
 // Kenney's for every kind but the original Xbox; else (and with no Kenney font in the overlay) the round buttons below
 void DrawPad(Painter& p, float x, float y, float R, int b, int style, float a = 1) {
     auto A = [&](Rgba c) { return Rgba{c.r, c.g, c.b, c.a * a}; };
+    if (style >= 2 && style <= 5 && b >= kStickWays && b < kStickWays + 12) {  // a stick pushed one way
+        int stick = b < kStickWays + 6 ? kLeftStick : kRightStick;
+        std::string name = std::string(kPadIcons[style][stick]) + kWaySuffix[(b - kStickWays) % 6];
+        if (DrawKenney(p, kPadSets[style], name.c_str(), x, y, R, a)) return;
+        b = stick;
+    }
+    if (b >= kStickWays) b = b < kStickWays + 6 ? kLeftStick : kRightStick;
     if (style >= 2 && style <= 5 && b >= 0 && b <= kRightStick) {
         if (DrawKenney(p, kPadSets[style], kPadIcons[style][b], x, y, R, a)) return;
         if (b == kNoButton && p.HasIcons(kPadSets[style])) {  // nothing bound: a blank white button
@@ -993,6 +1005,7 @@ struct Cap {
     float alpha;
     int control;      // PromptBinding's, or -1 moving and -2 looking, or kOwnA
     int pad = -1;     // a controller button to draw instead of a key (PadIconFor), -1 a key
+    int way = -1;     // a stick's: which way the game's lit arrow points (kWaySuffix), -1 none or any
     int style = 2;    // its kind of controller
 };
 std::mutex g_caps_lock;
@@ -1022,7 +1035,7 @@ void PromptGroupsBegin(uint32_t display) {
     for (uint32_t g = kernel::R32(display + 0x38); g && n < 1024; g = kernel::R32(g + 0x10), n++) {
         if (!kernel::R32(g + 0x40)) continue;
         uint32_t base = 0, trigger = 0, outline = 0, top = 0, letter = 0, face_a = 0, arrow[4] = {};
-        int side = 0, arrows = 0;
+        int side = 0, arrows = 0, lit = 0;  // lit: the arrows drawn white (bit 0 up, 1 down, 2 left, 3 right)
         float ax = 0, ay = 0;
         uint32_t end = kernel::R32(g + 0x0C), k = 0;
         for (uint32_t e = kernel::R32(g + 0x08); e && e < end && k < 256; k++) {
@@ -1040,6 +1053,9 @@ void PromptGroupsBegin(uint32_t display) {
                          ((u == 23 || u == 33) && v == 62 && w == 10 && h == 15)) {
                     if (arrows < 4) arrow[arrows] = p;
                     arrows++;
+                    // j, 2026-12-09: a stick prompt draws all four arrows, grey (0.36), the way to push white (and
+                    // blinking): up 0,62, down 0,72, left 23,62, right 33,62 (the opening's walk prompt: up)
+                    if (F32(p + 0x30) > 0.6f) lit |= 1 << (v == 72 ? 1 : u == 23 ? 2 : u == 33 ? 3 : 0);
                     ax += F32(p) + w * std::abs(F32(p + 0x20)) / 2;
                     ay += F32(p + 4) + h * std::abs(F32(p + 0x24)) / 2;
                 }
@@ -1091,11 +1107,19 @@ void PromptGroupsBegin(uint32_t display) {
         // The cap sits on the outline, the frame the game draws round the trigger (322,335 alone; 292 and 352 in a
         // pair), else on the trigger or the stick's base; it is as opaque as the prompt's most opaque piece.
         c.control = base ? (arrows ? (side < 0 ? -1 : -2) : (side < 0 ? 10 : 11)) : (side < 0 ? 6 : 7);
+        if (base && arrows) {
+            static const int kWayOf[16] = {-1, 0, 1, 5, 2, -1, -1, -1, 3, -1, -1, -1, 4, -1, -1, -1};
+            c.way = kWayOf[lit & 15];
+        }
         if (mode == 2) {  // a controller: only a button drawn otherwise than the console's
             c.pad = PadIconFor(c.control, style);
             c.style = style;
             if (c.pad < 0) continue;
+            if (c.way >= 0 && (c.pad == kLeftStick || c.pad == kRightStick))
+                c.pad = kStickWays + (c.pad == kRightStick ? 6 : 0) + c.way;
         }
+        // an icon with its own arrows (Kenney's stick pushed one way; the mouse moved one way) replaces the game's
+        const bool own_arrows = c.pad >= kStickWays || (mode == 1 && c.control == -2 && c.way >= 0);
         uint32_t at = base ? base : outline ? outline : trigger;
         float sx = std::abs(F32(at + 0x20)), sy = std::abs(F32(at + 0x24));
         c.cx = F32(at) + F32(at + 0x18) * sx / 2;
@@ -1124,6 +1148,13 @@ void PromptGroupsBegin(uint32_t display) {
         // the arrows step out a little round the cap, which is wider than the stick's top they hugged
         for (int i = 0; i < arrows && i < 4; i++) {
             uint32_t q = arrow[i];
+            if (own_arrows) {
+                for (uint32_t a : {q + 0x20, q + 0x24}) {
+                    g_hidden.push_back({a, kernel::R32(a)});
+                    kernel::W32(a, 0);
+                }
+                continue;
+            }
             float qx = F32(q) + F32(q + 0x18) * std::abs(F32(q + 0x20)) / 2 - c.cx;
             float qy = F32(q + 4) + F32(q + 0x1C) * std::abs(F32(q + 0x24)) / 2 + 16 - c.cy;
             float dx = std::abs(qx) > std::abs(qy) ? (qx > 0 ? 6.0f : -6.0f) : 0;
@@ -1280,9 +1311,17 @@ void DrawPromptCaps() {
             DrawPad(p, o.x, o.y, r, c.pad, c.style, c.alpha);
             continue;
         }
-        std::string bound = c.control == -1 ? MoveKeys() : c.control == -2 ? std::string() : CapBinding(c.control);
+        // j, 2026-12-09 (the training room's stick prompts): a stick pushed one way shows that way's move key (A for
+        // left), and looking the mouse moved that way
+        std::string bound = c.control == -2 ? std::string() : c.control != -1 ? CapBinding(c.control)
+                            : c.way >= 0 && c.way < 4 ? PromptBinding(16 + c.way) : std::string();
+        if (c.control == -1 && bound.empty()) bound = MoveKeys();
         Glyph g = GlyphFor(bound);
-        if (c.control == -2) g.kind = Glyph::kMouse, g.button = 0, g.icon = kMouseIcon;  // looking: the mouse
+        if (c.control == -2) {  // looking: the mouse
+            g.kind = Glyph::kMouse, g.button = 0;
+            g.icon = c.way == 0 || c.way == 1 || c.way == 5 ? "mouse_vertical"
+                     : c.way == 2 || c.way == 3 || c.way == 4 ? "mouse_horizontal" : kMouseIcon;
+        }
         ImGuiPainter p(dl, font);
         DrawCap(p, g, o.x, o.y, r, c.alpha);
     }
@@ -1316,6 +1355,11 @@ void LoadPromptIcons() {
     add(kenney::kKeys, kMouseIcon);
     for (int style = 2; style <= 5; style++)
         for (const char* name : kPadIcons[style]) add(kPadSets[style], name);
+    for (int style = 2; style <= 5; style++)
+        for (int stick : {kLeftStick, kRightStick})
+            for (const char* way : kWaySuffix) add(kPadSets[style], (std::string(kPadIcons[style][stick]) + way).c_str());
+    add(kenney::kKeys, "mouse_horizontal");
+    add(kenney::kKeys, "mouse_vertical");
     for (int set = 0; set < kenney::kSets; set++) {
         const kenney::Font& f = kenney::FontOf(kenney::Set(set));
         app::AddOverlayFont(f.ttf, f.size, kKenneyPx, codes[set], &g_kenney_fonts[set]);

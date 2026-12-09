@@ -258,7 +258,12 @@ backing) and a d-pad direction is red on a white cross, as Kenney's coloured d-p
 icons pack we had colored ones"); keys and the mouse stay white, drawn by canvas::Icon on the textures and by an ImGui font (app::AddOverlayFont, 160 px, only the code points
 used) over the picture and in F1 > Controls, where each binding shows its icon before its name. A key Kenney has no
 icon for (the keypad's, the right-hand modifiers, F13 to F24, layout characters) keeps its drawn cap, now a white
-key like Kenney's. In pad prompts the movement and look sticks get Kenney's stick icons. The Steam Deck style is
+key like Kenney's. In pad prompts the movement and look sticks get Kenney's stick icons. A stick prompt draws all
+four arrows, grey (colour 0.36 at +0x30), and the way to push white and blinking (pieces 0,62 up, 0,72 down, 23,62
+left, 33,62 right); that way picks Kenney's stick pushed up, down, left or right (or left and right, up and down),
+which carries its own arrow, so the game's go (j, 2026-12-09: "thumbstick up down left and right icons ... we needed
+this in the training room"). With keys a pushed left stick shows that way's move key (A for left) with the game's
+arrows, and a pushed right stick the mouse moved that way (mouse_horizontal, mouse_vertical). The Steam Deck style is
 picked automatically for the Deck's own controls (Valve 28DE:1205, a name with "Steam Deck", or Valve's vendor with
 SteamDeck=1, input::Family::SteamDeck). Packages carry Kenney's licence as licenses/Kenney-Input-Prompts-License.txt.
 
