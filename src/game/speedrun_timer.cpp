@@ -1,4 +1,4 @@
-// Speedrun timer (j, 2026-12-08): an on-screen timer, off by default (F1 > Game > Speedrun timer), with a split as
+// Speedrun timer (j, 2026-12-08): an on-screen timer, off by default (F1 > Speedrun), with a split as
 // each area of the story is reached, the time without loads, and the best times kept beside the settings.
 //
 // What it follows in the game:
@@ -29,12 +29,15 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <mutex>
 #include <sstream>
+#include <ctime>
 #include <string>
+#include <vector>
 
 #include "core/log.h"
 #include "kernel/kernel.h"
@@ -100,12 +103,24 @@ struct Run {
 struct Bests {
     std::array<double, kCount> pb{};    // 0: none
     std::array<double, kCount> best{};  // 0: none
+    int64_t pb_when = 0;                // when the personal best was set (seconds since 1970), 0 unknown
     double Total() const { return pb[kCount - 1]; }
+};
+
+// a finished run, as the history keeps it (speedrun-history.txt)
+struct Past {
+    int64_t when = 0;  // seconds since 1970, when it finished
+    std::array<double, kCount> loadless{}, real{};  // splits from the start, 0 not reached
+    int first = 0;
+    bool cheats = false, practice = false;
+    bool pb[2] = {false, false};  // a new personal best then, per timing
+    const std::array<double, kCount>& Splits(int t) const { return t == 0 ? loadless : real; }
 };
 
 std::mutex g_lock;
 Run g_run;
 Bests g_bests[2];  // [0] without loads, [1] real time
+std::vector<Past> g_history;  // oldest first
 bool g_bests_loaded = false;
 
 bool Cheating() { return g_infinite_health || g_no_clip || g_all_key_items || g_unlimited_ammo || g_infinite_energy; }
@@ -125,21 +140,79 @@ void Times(const Run& r, Clock::time_point now, double& real, double& loadless) 
     loadless = std::max(0.0, real - loads);
 }
 
-// speedrun-times.txt beside the settings: one line per time, "<timing> <pb|best> <area> <seconds>"
-std::filesystem::path BestsFile() {
+// beside the settings; a test run keeps its own in its output folder (or none), never touching the player's
+std::filesystem::path Folder() {
 #ifdef BREAKDOWN_APP
-    return app::Paths().settings / "speedrun-times.txt";
+    if (app::Testing()) return app::TestOption("out");
+    return app::Paths().settings;
 #else
-    return "speedrun-times.txt";
+    return {};
 #endif
+}
+bool Keeps() {
+#ifdef BREAKDOWN_APP
+    return !app::Testing() || !app::TestOption("out").empty();
+#else
+    return false;
+#endif
+}
+// speedrun-times.txt: one line per time, "<timing> <pb|best> <area> <seconds>", and "<timing> pb_when <unix time>"
+std::filesystem::path BestsFile() { return Folder() / "speedrun-times.txt"; }
+// speedrun-history.txt: one line per finished run, "run <unix time> <flags> <first area>" then each area's split
+// without loads and in real time (0 not reached); flags: p practice, c cheats, 0/1 personal best per timing
+std::filesystem::path HistoryFile() { return Folder() / "speedrun-history.txt"; }
+
+int64_t UnixNow() { return int64_t(std::time(nullptr)); }
+
+void LoadHistory() {
+    std::ifstream f(HistoryFile());
+    std::string line;
+    while (std::getline(f, line)) {
+        std::istringstream in(line);
+        std::string tag, flags;
+        Past r;
+        if (!(in >> tag >> r.when >> flags >> r.first) || tag != "run") continue;
+        r.practice = flags.find('p') != std::string::npos;
+        r.cheats = flags.find('c') != std::string::npos;
+        r.pb[0] = flags.find('L') != std::string::npos;
+        r.pb[1] = flags.find('R') != std::string::npos;
+        for (int i = 0; i < kCount && in; i++) in >> r.loadless[i] >> r.real[i];
+        r.first = std::clamp(r.first, 0, kCount - 1);
+        g_history.push_back(r);
+    }
+}
+
+void AppendHistory(const Past& r) {
+    g_history.push_back(r);
+    if (!Keeps()) return;
+    bool fresh = !std::filesystem::exists(HistoryFile());
+    std::ofstream f(HistoryFile(), std::ios::app);
+    if (!f) {
+        LOGR("speedrun: could not write %s", HistoryFile().string().c_str());
+        return;
+    }
+    if (fresh)
+        f << "# Breakdown speedrun history (F1 > Speedrun): run, when (unix time), flags (p practice, c cheats, L/R a\n"
+             "# personal best without loads / in real time), first area (0 opening), then per area the split from the\n"
+             "# start without loads and in real time, in seconds (0: not reached)\n";
+    std::string flags = std::string(r.practice ? "p" : "") + (r.cheats ? "c" : "") + (r.pb[0] ? "L" : "") +
+                        (r.pb[1] ? "R" : "");
+    if (flags.empty()) flags = "-";
+    char buf[64];
+    std::snprintf(buf, sizeof buf, "run %lld %s %d", (long long)r.when, flags.c_str(), r.first);
+    f << buf;
+    for (int i = 0; i < kCount; i++) {
+        std::snprintf(buf, sizeof buf, " %.3f %.3f", r.loadless[i], r.real[i]);
+        f << buf;
+    }
+    f << "\n";
 }
 
 void LoadBests() {
     if (g_bests_loaded) return;
     g_bests_loaded = true;
-#ifdef BREAKDOWN_APP
-    if (app::Testing()) return;  // a test run keeps nothing
-#endif
+    if (!Keeps()) return;
+    LoadHistory();
     std::ifstream f(BestsFile());
     std::string line;
     while (std::getline(f, line)) {
@@ -148,6 +221,10 @@ void LoadBests() {
         double s = 0;
         if (!(in >> timing >> kind >> area >> s) || s <= 0) continue;
         int t = timing == "without_loads" ? 0 : timing == "real_time" ? 1 : -1;
+        if (t >= 0 && kind == "pb_when") {
+            g_bests[t].pb_when = int64_t(std::atoll(area.c_str()));
+            continue;
+        }
         int i = AreaIndex(area);
         if (t < 0 || i < 0) continue;
         if (kind == "pb") g_bests[t].pb[i] = s;
@@ -156,19 +233,21 @@ void LoadBests() {
 }
 
 void SaveBests() {
-#ifdef BREAKDOWN_APP
-    if (app::Testing()) return;
-#endif
+    if (!Keeps()) return;
     std::ofstream f(BestsFile(), std::ios::trunc);
     if (!f) {
         LOGR("speedrun: could not write %s", BestsFile().string().c_str());
         return;
     }
-    f << "# Breakdown speedrun times (F1 > Game > Speedrun timer): timing, pb (the personal best's split, from the\n"
+    f << "# Breakdown speedrun times (F1 > Speedrun): timing, pb (the personal best's split, from the\n"
          "# start) or best (the area alone), area, seconds. Delete this file to start again.\n";
     static const char* const kTimings[] = {"without_loads", "real_time"};
     char buf[96];
-    for (int t = 0; t < 2; t++)
+    for (int t = 0; t < 2; t++) {
+        if (g_bests[t].pb_when) {
+            std::snprintf(buf, sizeof buf, "%s pb_when %lld 1\n", kTimings[t], (long long)g_bests[t].pb_when);
+            f << buf;
+        }
         for (int i = 0; i < kCount; i++) {
             if (g_bests[t].pb[i] > 0) {
                 std::snprintf(buf, sizeof buf, "%s pb %s %.3f\n", kTimings[t], kAreas[i], g_bests[t].pb[i]);
@@ -179,6 +258,7 @@ void SaveBests() {
                 f << buf;
             }
         }
+    }
 }
 
 // the run's splits for a timing
@@ -291,15 +371,24 @@ void Finish(const char* movie) {
     Split(g_run, last, real, loadless);
     g_run.state = State::Finished;
     bool pb = false;
+    Past past;
+    past.when = UnixNow();
+    past.loadless = g_run.loadless;
+    past.real = g_run.real;
+    past.first = g_run.first;
+    past.cheats = g_run.cheats;
+    past.practice = g_run.practice;
     if (Counts(g_run))
         for (int t = 0; t < 2; t++) {
             const auto& s = Splits(g_run, t);
             if (g_bests[t].Total() <= 0 || s[last] < g_bests[t].Total()) {
                 g_bests[t].pb = s;
-                pb = true;
+                g_bests[t].pb_when = past.when;
+                past.pb[t] = pb = true;
             }
         }
     if (pb) SaveBests();
+    AppendHistory(past);  // every finished run, kept or not
     LOGR("speedrun: finished (%s) at %.3f s, %.3f s without loads%s%s", movie, real, loadless,
          pb ? ", a personal best" : "", Counts(g_run) ? "" : " (not kept: practice or cheats)");
 }
@@ -374,6 +463,13 @@ ImU32 Fade(ImU32 c, float a) { return (c & 0x00FFFFFF) | (ImU32(std::clamp(a, 0.
 
 // GameInfo::ui through build_tag.cpp, inside the ImGui frame: the timer in the picture's top right corner
 void DrawSpeedrunTimer() {
+    // a test run's "speedrun_end F": the ending movie's stop at frame F, to check the finish, the bests and the history
+    static const uint64_t end_at = app::Testing() ? std::strtoull(app::TestOption("speedrun_end").c_str(), nullptr, 10) : 0;
+    static bool ended = false;
+    if (end_at && !ended && app::TestFrames() >= end_at) {
+        ended = true;
+        Finish("test");
+    }
     if (!g_speedrun_timer) return;
     Run r;
     Bests b;
@@ -449,12 +545,14 @@ void DrawSpeedrunTimer() {
         tx += cw;
     }
     // the state, left of the time
-    const char* note = r.state == State::Idle      ? "NEW GAME STARTS"
+    const char* note = r.state == State::Idle      ? "READY"
                        : r.state == State::Stopped ? "STOPPED"
                        : finished                  ? (new_pb ? "PERSONAL BEST" : "FINISHED")
                        : r.loading && timing == 0  ? "LOADING"
                                                    : "";
-    if (*note) Tracked(d, font, small, ImVec2(x, y + big - small - 2 * u), new_pb ? kGold : kMuted, note, track);
+    // only where it fits beside the time (a long time leaves no room)
+    if (*note && x + TextWidth(font, small, note, track) < xr - tw - 8 * u)
+        Tracked(d, font, small, ImVec2(x, y + big - small - 2 * u), new_pb ? kGold : kMuted, note, track);
     y += big + std::round(4 * u);
 
     if (rows) {
@@ -517,27 +615,261 @@ void DrawSpeedrunTimer() {
     Tracked(d, font, small, ImVec2(x, y), fc, foot.c_str(), track * 0.8f);
 }
 
-// F1 > Game > Clear best times
-void ClearSpeedrunBests() {
-    std::lock_guard l(g_lock);
-    LoadBests();
-    g_bests[0] = g_bests[1] = Bests{};
-    std::error_code ec;
-    std::filesystem::remove(BestsFile(), ec);
-    LOGR("speedrun: best times cleared");
+namespace {
+
+std::string When(int64_t t, bool brief = false) {
+    if (!t) return "-";
+    std::time_t tt = std::time_t(t);
+    std::tm tm{};
+#ifdef _WIN32
+    localtime_s(&tm, &tt);
+#else
+    localtime_r(&tt, &tm);
+#endif
+    char b[48];
+    // brief: no year when it is this year's
+    std::time_t now = std::time(nullptr);
+    std::tm nt{};
+#ifdef _WIN32
+    localtime_s(&nt, &now);
+#else
+    localtime_r(&now, &nt);
+#endif
+    std::strftime(b, sizeof b, brief && nt.tm_year == tm.tm_year ? "%d %b  %H:%M" : "%d %b %Y  %H:%M", &tm);
+    return b[0] == '0' ? b + 1 : b;
 }
-bool HasSpeedrunBests() {
-    std::lock_guard l(g_lock);
-    LoadBests();
-    for (auto& b : g_bests)
-        for (int i = 0; i < kCount; i++)
-            if (b.pb[i] > 0 || b.best[i] > 0) return true;
-    return false;
+
+// a table header in spaced capitals, muted
+void Header(const char* text) {
+    ImGui::TableNextColumn();
+    ImVec2 at = ImGui::GetCursorScreenPos();
+    float size = ImGui::GetFontSize() * 0.78f;
+    Tracked(ImGui::GetWindowDrawList(), ImGui::GetFont(), size, ImVec2(at.x, at.y + ImGui::GetFontSize() * 0.12f),
+            ImGui::GetColorU32(ImGuiCol_TextDisabled), text, size * 0.16f);
+    ImGui::Dummy(ImVec2(TextWidth(ImGui::GetFont(), size, text, size * 0.16f), ImGui::GetFontSize()));
+}
+
+void Cell(const std::string& text, ImU32 col = 0) {
+    ImGui::TableNextColumn();
+    if (col) ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(col));
+    ImGui::TextUnformatted(text.c_str());
+    if (col) ImGui::PopStyleColor();
+}
+
+// the run's last area reached, from the splits (the area after the last done one, or the ending)
+int Reached(const Past& r, int t) {
+    int last = r.first;
+    for (int i = r.first; i < kCount; i++)
+        if (r.Splits(t)[i] > 0) last = i;
+    return last;
+}
+
+// a section title as the F1 menu's headings are set, with a red hexagon
+void Section(const char* text) {
+    ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * 0.6f));
+    ImVec2 at = ImGui::GetCursorScreenPos();
+    float em = ImGui::GetFontSize(), r = em * 0.32f;
+    ImDrawList* d = ImGui::GetWindowDrawList();
+    Hexagon(d, ImVec2(at.x + r, at.y + em * 0.5f), r, kRed, true, 1);
+    Tracked(d, ImGui::GetFont(), em * 0.9f, ImVec2(at.x + 2 * r + em * 0.6f, at.y + em * 0.05f), kText, text, em * 0.2f);
+    ImGui::Dummy(ImVec2(0, em * 1.2f));
+}
+
+}  // namespace
+
+// F1 > Speedrun: the timer's settings, then the best times and the history of finished runs
+void SpeedrunPage() {
+    auto check = [](const char* label, bool& v, const char* hint) {
+        app::Row(label);
+        ImGui::PushID(label);
+        bool c = app::Toggle("##v", v);
+        ImGui::PopID();
+        app::Hint(hint);
+        return c;
+    };
+    if (check("Speedrun timer", g_speedrun_timer,
+              "A timer in the top right corner: it starts when you choose a difficulty for a New Game, splits as "
+              "you reach each area and stops when the ending movie starts. Your times are kept on this page."))
+        app::Save();
+    app::Row("Timing");
+    {
+        int v = g_speedrun_timing == 1 ? 1 : 0;
+        const char* timings[] = {"Without loads", "Real time"};
+        if (ImGui::Combo("##timing", &v, timings, 2)) {
+            g_speedrun_timing = uint32_t(v);
+            app::Save();
+        }
+    }
+    app::Hint("Without loads: the time the game spends loading an area (NOW LOADING) is left out, so a faster PC "
+              "does not give a faster time. Real time: every second from the start. Both are kept; this page and "
+              "the timer show this one.");
+    if (check("Show splits", g_speedrun_splits,
+              "The areas under the timer: each one's time, and how far ahead (green) or behind (red) of your best "
+              "run you are. Gold is your best time yet for that area alone."))
+        app::Save();
+    app::Rows(false);
+
+    Bests b;
+    std::vector<Past> history;
+    int t = g_speedrun_timing == 1 ? 1 : 0;
+    {
+        std::lock_guard l(g_lock);
+        LoadBests();
+        b = g_bests[t];
+        history = g_history;
+    }
+    const float em = ImGui::GetFontSize();
+    const ImU32 muted = ImGui::GetColorU32(ImGuiCol_TextDisabled);
+
+    // the personal best and the sum of the best areas
+    Section(t == 0 ? "BEST TIMES  -  WITHOUT LOADS" : "BEST TIMES  -  REAL TIME");
+    double sum = 0;
+    int bests = 0;
+    for (int i = 0; i < kCount - 1; i++)  // the ending's own time is the moment its movie starts
+        if (b.best[i] > 0) sum += b.best[i], bests++;
+    if (ImGui::BeginTable("##summary", 2, ImGuiTableFlags_SizingFixedFit)) {
+        ImGui::TableSetupColumn("a", ImGuiTableColumnFlags_WidthFixed, 11 * em);
+        ImGui::TableSetupColumn("b", ImGuiTableColumnFlags_WidthStretch);
+        Cell("Personal best");
+        Cell(b.Total() > 0 ? Format(b.Total()) + "   " + When(b.pb_when) : "None yet: finish a run from New Game",
+             b.Total() > 0 ? kText : muted);
+        Cell("Sum of best areas");
+        char note[64];
+        std::snprintf(note, sizeof note, "   (%d of %d areas)", bests, kCount - 1);
+        Cell(bests ? Format(sum) + (bests < kCount - 1 ? note : "") : "-", bests ? kGold : muted);
+        ImGui::EndTable();
+    }
+
+    // each area: its best time alone, and the personal best's time there and split
+    ImGuiTableFlags tf = ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_PadOuterX;
+    if (ImGui::BeginTable("##areas", 4, tf)) {
+        ImGui::TableSetupColumn("area", ImGuiTableColumnFlags_WidthStretch);
+        for (int c = 0; c < 3; c++) ImGui::TableSetupColumn("t", ImGuiTableColumnFlags_WidthFixed, 5.6f * em);
+        ImGui::TableNextRow();
+        Header("AREA");
+        Header("BEST ALONE");
+        Header("IN YOUR PB");
+        Header("PB SPLIT");
+        for (int i = 0; i < kCount; i++) {
+            ImGui::TableNextRow();
+            char label[48];
+            std::snprintf(label, sizeof label, "%02d  %s", i + 1, kAreas[i]);
+            Cell(label, b.best[i] > 0 || b.pb[i] > 0 ? kText : muted);
+            double in_pb = b.pb[i] > 0 && (i == 0 || b.pb[i - 1] > 0) ? b.pb[i] - (i ? b.pb[i - 1] : 0) : 0;
+            Cell(b.best[i] > 0 ? Format(b.best[i]) : "-", b.best[i] > 0 ? kGold : muted);
+            Cell(in_pb > 0 ? Format(in_pb) : "-", in_pb > 0 ? kText : muted);
+            Cell(b.pb[i] > 0 ? Format(b.pb[i]) : "-", b.pb[i] > 0 ? kText : muted);
+        }
+        ImGui::EndTable();
+    }
+
+    // every finished run, newest first; one picked shows its areas
+    Section("FINISHED RUNS");
+    static int picked = app::Testing() && !app::TestOption("speedrun_pick").empty()  // a test run's picture
+                            ? int(g_history.size()) - std::atoi(app::TestOption("speedrun_pick").c_str())
+                            : -1;
+    if (history.empty()) {
+        ImGui::TextDisabled("None yet. A run is kept here when the ending movie starts.");
+    } else if (ImGui::BeginTable("##runs", 4, tf)) {
+        ImGui::TableSetupColumn("when", ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableSetupColumn("time", ImGuiTableColumnFlags_WidthFixed, 5.6f * em);
+        ImGui::TableSetupColumn("other", ImGuiTableColumnFlags_WidthFixed, 5.6f * em);
+        ImGui::TableSetupColumn("note", ImGuiTableColumnFlags_WidthFixed, 7.0f * em);
+        ImGui::TableNextRow();
+        Header("FINISHED");
+        Header(t == 0 ? "NO LOADS" : "REAL TIME");
+        Header(t == 0 ? "REAL TIME" : "NO LOADS");
+        Header("");
+        int shown = 0;
+        for (int k = int(history.size()) - 1; k >= 0 && shown < 50; k--, shown++) {
+            const Past& r = history[size_t(k)];
+            ImGui::TableNextRow();
+            ImGui::TableNextColumn();
+            ImGui::PushID(k);
+            std::string label = When(r.when, true);
+            if (ImGui::Selectable(label.c_str(), picked == k, ImGuiSelectableFlags_SpanAllColumns))
+                picked = picked == k ? -1 : k;
+            ImGui::PopID();
+            double a = r.Splits(t)[kCount - 1], o = r.Splits(1 - t)[kCount - 1];
+            Cell(a > 0 ? Format(a) : "-", r.pb[t] ? kGold : kText);
+            Cell(o > 0 ? Format(o) : "-", muted);
+            std::string note = r.cheats ? "cheats" : r.practice ? std::string("from ") + kAreas[r.first]
+                               : r.pb[t]  ? "personal best"
+                                          : "";
+            Cell(note, r.cheats ? kRedHi : r.pb[t] ? kGold : muted);
+        }
+        ImGui::EndTable();
+        if (picked >= 0 && picked < int(history.size())) {
+            const Past& r = history[size_t(picked)];
+            std::string title = "RUN OF " + When(r.when);
+            for (char& c : title) c = char(std::toupper((unsigned char)c));
+            Section(title.c_str());
+            if (ImGui::BeginTable("##run", 4, tf)) {
+                ImGui::TableSetupColumn("area", ImGuiTableColumnFlags_WidthStretch);
+                for (int c = 0; c < 3; c++) ImGui::TableSetupColumn("t", ImGuiTableColumnFlags_WidthFixed, 5.6f * em);
+                ImGui::TableNextRow();
+                Header("AREA");
+                Header("TIME THERE");
+                Header("SPLIT");
+                Header("VS BEST");
+                const auto& sp = r.Splits(t);
+                for (int i = r.first; i <= Reached(r, t); i++) {
+                    if (sp[i] <= 0) continue;
+                    ImGui::TableNextRow();
+                    char label[48];
+                    std::snprintf(label, sizeof label, "%02d  %s", i + 1, kAreas[i]);
+                    Cell(label);
+                    double there = i > r.first && sp[i - 1] > 0 ? sp[i] - sp[i - 1] : (i == 0 ? sp[i] : 0);
+                    Cell(there > 0 ? Format(there) : "-", there > 0 ? kText : muted);
+                    Cell(Format(sp[i]));
+                    if (there > 0 && b.best[i] > 0) {
+                        double d = there - b.best[i];
+                        Cell(std::fabs(d) < 0.005 ? "best" : Format(d, true), std::fabs(d) < 0.005 ? kGold : muted);
+                    } else {
+                        Cell("-", muted);
+                    }
+                }
+                ImGui::EndTable();
+            }
+        }
+    }
+
+    // starting again
+    ImGui::Dummy(ImVec2(0, em * 0.8f));
+    bool any = b.Total() > 0 || bests > 0 || !history.empty();
+    if (!any) ImGui::BeginDisabled();
+    static bool confirm = false;
+    if (!confirm) {
+        if (ImGui::Button("Clear all speedrun times")) confirm = true;
+    } else {
+        ImGui::TextUnformatted("Forget every best time and finished run?");
+        ImGui::SameLine();
+        if (ImGui::Button("Clear")) {
+            std::lock_guard l(g_lock);
+            g_bests[0] = g_bests[1] = Bests{};
+            g_history.clear();
+            std::error_code ec;
+            std::filesystem::remove(BestsFile(), ec);
+            std::filesystem::remove(HistoryFile(), ec);
+            picked = -1;
+            confirm = false;
+            LOGR("speedrun: all times cleared");
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Keep them")) confirm = false;
+    }
+    if (!any) ImGui::EndDisabled();
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    ImGui::TextWrapped("Kept in speedrun-times.txt and speedrun-history.txt beside the settings.");
+    ImGui::PopStyleColor();
+    // a test run's "menu_scroll F": the page scrolled to its foot from frame F, for a picture of the rest
+    static const uint64_t scroll_at =
+        app::Testing() ? std::strtoull(app::TestOption("menu_scroll").c_str(), nullptr, 10) : 0;
+    if (scroll_at && app::TestFrames() >= scroll_at) ImGui::SetScrollHereY(1.0f);
 }
 #else
 void DrawSpeedrunTimer() {}
-void ClearSpeedrunBests() {}
-bool HasSpeedrunBests() { return false; }
+void SpeedrunPage() {}
 #endif
 
 }  // namespace breakdown
