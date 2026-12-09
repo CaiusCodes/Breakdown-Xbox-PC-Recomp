@@ -65,6 +65,13 @@ namespace breakdown {
 bool MenuPointer();                          // menu_mouse.cpp: a game menu has the mouse
 void TakeMouse(int32_t& dx, int32_t& dy);   // mouse_look.cpp: the raw counts not taken yet
 uint32_t HeroObject();                       // mouse_look.cpp: the hero (his feet at +0, +4, +8)
+bool PromptsForKeyboard();                    // keyboard_pad.cpp: keys and the mouse used last (else a controller)
+void NoteKeyboardUse();                       // and photo mode's keys or mouse in use
+int ControllerIconStyle();                    // the controller's icons: 1 original Xbox, 2 Xbox, 3 PlayStation, 4 Nintendo,
+                                              // 5 Steam Deck (F1 > Controls > Controller icons, or the pad's kind)
+// prompt_icons.cpp: a controller button's icon (pad 0 A ... 15 d-pad right, 17 and 18 the sticks), its width w
+// centred on (x, y)
+void DrawMenuIcon(ImDrawList* dl, const std::string& binding, int pad, int style, float x, float y, float w);
 extern uint32_t g_field_of_view;             // widescreen.cpp
 
 namespace {
@@ -593,6 +600,15 @@ void Frame(X86Context& ctx) {
 
     int32_t mx = 0, my = 0;
     TakeMouse(mx, my);
+    // the help shows the device used last: photo mode's keys or the mouse in use count as the keyboard's
+    if (!test) {
+        bool keys = mx || my;
+        for (int vk : {int('W'), int('A'), int('S'), int('D'), int('E'), int('Q'), int('C'), int('F'), int('G'), int('H'),
+                       int('R'), int(VK_SPACE), int(VK_LCONTROL), int(VK_LSHIFT), int(VK_LMENU), int(VK_RETURN),
+                       int(VK_LBUTTON), int(VK_LEFT), int(VK_RIGHT), int(VK_UP), int(VK_DOWN)})
+            keys = keys || Key(vk);
+        if (keys) NoteKeyboardUse();
+    }
     Cam& c = g_cam;
     // turning: the mouse at mouse look's speed, the right stick, the arrow keys
     auto stick = [](int16_t v) {
@@ -782,8 +798,11 @@ void DrawPhotoMode() {
         for (int i = 0; i < 6; i++) pts[i] = ImVec2(c.x + r * std::cos(i * kPi / 3), c.y + r * std::sin(i * kPi / 3));
         dl->AddConvexPolyFilled(pts, 6, col);
     };
-    // the controller's lines while one is connected (a test run: "photo_pad 1")
-    bool pad = app::Testing() ? app::TestOption("photo_pad") == "1" : g_pad.connected;
+    // the controller's lines, its own icons (j, 2026-12-09: "is it possible to use gamepad icons? or make sure at least
+    // it may change based on the type of gamepad connected?"), when it was used last, as the prompts (F1 > Controls >
+    // Button prompts and Controller icons; a test run: "button_prompts 2", "controller_icons N")
+    bool pad = !PromptsForKeyboard();
+    int style = ControllerIconStyle();
     struct Line {
         const char* keys;
         const char* what;
@@ -797,9 +816,12 @@ void DrawPhotoMode() {
                          {"L3", "Faster"},        {"LB  RB", "Zoom"},           {"D-PAD L  R", pose.c_str()},
                          {"A", "Take picture"},   {"Y", "Hide this"},           {"X", "Reset camera"},
                          {"B", "Back to the game"}};
+    // the same lines' buttons as icons: the right and left sticks (18, 17), RT LT, L3, LB RB (White 5, Black 4),
+    // d-pad left and right, A, Y, X, B
+    const int kPadIcons[10][2] = {{18, -1}, {17, -1}, {7, 6}, {10, -1}, {5, 4}, {14, 15}, {0, -1}, {3, -1}, {2, -1}, {1, -1}};
     const Line* lines = pad ? kPad : kKeys;
     const int count = 10;
-    float line_h = em * 1.45f, key_w = em * 7.2f, pad_x = em * 1.1f, pad_y = em * 0.9f;
+    float line_h = em * (pad ? 1.7f : 1.45f), key_w = em * (pad ? 4.2f : 7.2f), pad_x = em * 1.1f, pad_y = em * 0.9f;
     float title = em * 1.1f;
     float box_w = em * 18.0f;
     float box_h = pad_y * 2 + title * 1.6f + (g_help ? count * line_h : 0) + (msg.empty() ? 0 : line_h * 1.2f);
@@ -816,7 +838,16 @@ void DrawPhotoMode() {
     y += title * 1.6f;
     if (g_help) {
         for (int i = 0; i < count; i++) {
-            tracked(x, y, em * 0.82f, red, lines[i].keys, em * 0.08f);
+            if (pad) {
+                float w = em * 1.4f, ix = x + w / 2, cy = y + em * 0.42f;
+                for (int b : kPadIcons[i]) {
+                    if (b < 0) continue;
+                    DrawMenuIcon(dl, std::string(), b, style, ix, cy, w);
+                    ix += w + em * 0.2f;
+                }
+            } else {
+                tracked(x, y, em * 0.82f, red, lines[i].keys, em * 0.08f);
+            }
             dl->AddText(font, em, ImVec2(x + key_w, y - em * 0.08f), text, lines[i].what);
             y += line_h;
         }

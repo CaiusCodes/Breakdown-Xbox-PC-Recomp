@@ -713,6 +713,9 @@ bool PromptsForKeyboard() {
     if (!g_real_pads.load()) return true;
     return g_keyboard_ms.load() > g_pad_ms.load();
 }
+// breakdown-recomp patch (photo mode, src/game/photo_mode.cpp): photo mode has the keys and the mouse to itself while
+// it is on, so it notes their use here, and its help follows the device used last as the prompts do
+void NoteKeyboardUse() { g_keyboard_ms = NowMs(); }
 // changes with every binding (and these settings), so that the prompts draw their icons again
 uint32_t BindingsGeneration() { return g_generation.load() + g_button_prompts * 7919u + g_controller_icons * 104729u; }
 
