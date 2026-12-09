@@ -66,4 +66,10 @@ bool CanDraw(const std::string& utf8, bool bold = true);
 // the larger side of the text's ink at the pixel height height (0 when it draws nothing)
 float InkSize(const std::string& utf8, float height, bool bold = true);
 
+// breakdown-recomp patch (GitHub issue #4): one glyph of a font held in memory (Kenney's icons, kenney_icons.h),
+// scaled so its ink fills the box w x h centred on (cx, cy) as far as its shape allows; false when the font has none
+bool Icon(Canvas& c, const unsigned char* ttf, uint32_t code, float cx, float cy, float w, float h, Rgba col);
+// the glyph's ink, width over height (false when it has none)
+bool IconAspect(const unsigned char* ttf, uint32_t code, float& aspect);
+
 }  // namespace breakdown::canvas

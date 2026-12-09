@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>  // breakdown-recomp patch: getenv (the Steam Deck)
+#include <cstring>
 #include <iterator>
 #include <mutex>
 #include <utility>
@@ -324,6 +326,25 @@ Family PadFamily(int port) {
     std::lock_guard lock(g_lock);
     SDL_Gamepad* pad = port >= 0 && port < 4 ? g_pads[port] : nullptr;
     if (!pad) return Family::None;
+    // breakdown-recomp patch (GitHub issue #4, j, 2026-12-09): the Steam Deck's controls, read directly (Valve's
+    // 28DE:1205) or through Steam Input, whose virtual pad (Valve's too) Steam's SteamDeck=1 marks as on a Deck
+    const char* name = SDL_GetGamepadName(pad);
+    const char* deck = std::getenv("SteamDeck");
+    bool valve = SDL_GetGamepadVendor(pad) == 0x28DE;
+    if ((valve && SDL_GetGamepadProduct(pad) == 0x1205) || (name && std::strstr(name, "Steam Deck")) ||
+        (valve && deck && std::strcmp(deck, "1") == 0)) {
+        switch (SDL_GetGamepadType(pad)) {  // a PlayStation or Nintendo pad through Steam Input keeps its own kind
+            case SDL_GAMEPAD_TYPE_PS3:
+            case SDL_GAMEPAD_TYPE_PS4:
+            case SDL_GAMEPAD_TYPE_PS5:
+            case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:
+            case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
+            case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
+            case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:
+            case SDL_GAMEPAD_TYPE_GAMECUBE: break;
+            default: return Family::SteamDeck;
+        }
+    }
     switch (SDL_GetGamepadType(pad)) {
         case SDL_GAMEPAD_TYPE_XBOX360:
         case SDL_GAMEPAD_TYPE_XBOXONE: return Family::Xbox;

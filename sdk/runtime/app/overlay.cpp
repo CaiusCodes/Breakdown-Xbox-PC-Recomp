@@ -231,6 +231,19 @@ constexpr float kFontLoadPx = 34.0f;
 constexpr float kFontPx = 17.0f;  // at 720p, scaled with the display's height up to 3x
 bool g_font_loaded = false;
 ImFont* g_cap_font = nullptr;  // breakdown-recomp patch (GitHub issue #4): KeyCapFont
+// breakdown-recomp patch (GitHub issue #4): the game's own fonts to load with the menu's (AddOverlayFont)
+struct ExtraFont {
+    const void* ttf;
+    size_t bytes;
+    float px;
+    std::vector<uint32_t> codes;
+    std::vector<ImWchar> ranges;  // kept while the atlas lives
+    ImFont** out;
+};
+std::vector<ExtraFont>& ExtraFonts() {
+    static std::vector<ExtraFont> fonts;
+    return fonts;
+}
 
 // ---- the menu's rows (app.h): a page is a table of names and controls; Hint fills the foot line ----
 bool g_rows = false;     // a rows table is open
@@ -1039,8 +1052,33 @@ void LoadMenuFont() {
         caps.OversampleV = 1;
         if ((g_cap_font = io.Fonts->AddFontFromFileTTF(f.c_str(), 64.0f, &caps, kRanges))) break;
     }
+    // breakdown-recomp patch (GitHub issue #4): the game's own fonts (AddOverlayFont)
+    for (ExtraFont& e : ExtraFonts()) {
+        e.ranges.clear();
+        std::sort(e.codes.begin(), e.codes.end());
+        for (uint32_t c : e.codes) {
+            if (!c || c > 0xFFFF) continue;  // ImWchar is 16 bits here
+            if (e.ranges.size() >= 2 && e.ranges.back() + 1 == c) e.ranges.back() = ImWchar(c);
+            else e.ranges.insert(e.ranges.end(), {ImWchar(c), ImWchar(c)});
+        }
+        if (e.ranges.empty()) continue;
+        e.ranges.push_back(0);
+        ImFontConfig cfg;
+        cfg.FontDataOwnedByAtlas = false;  // the caller's bytes
+        cfg.OversampleH = 1;
+        cfg.OversampleV = 1;
+        cfg.PixelSnapH = true;
+        ImFont* f = io.Fonts->AddFontFromMemoryTTF(const_cast<void*>(e.ttf), int(e.bytes), e.px, &cfg, e.ranges.data());
+        if (e.out) *e.out = f;
+        LOGR("overlay: game font of %zu bytes, %zu code points at %.0f px %s", e.bytes, e.codes.size(), e.px,
+             f ? "loaded" : "not loaded");
+    }
 }
 ImFont* KeyCapFont() { return g_cap_font; }
+void AddOverlayFont(const void* ttf, size_t bytes, float px, std::vector<uint32_t> codes, ImFont** out) {
+    if (out) *out = nullptr;
+    if (ttf && bytes) ExtraFonts().push_back({ttf, bytes, px, std::move(codes), {}, out});
+}
 
 void DrawOverlay() {
     ImGuiIO& io = ImGui::GetIO();

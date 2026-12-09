@@ -243,9 +243,22 @@ Keys and the mouse: key caps everywhere (as before). A controller: the console's
 button bound elsewhere in F1 > Controls, or a controller of another kind, gets drawn icons: PlayStation (cross,
 circle, square, triangle, L1/R1, L2/R2, Options/Create, L3/R3), Nintendo (B A Y X by place, L/R, ZL/ZR, +/-), and an
 Xbox pad's RB and LB for the original's Black and White. F1 > Controls > Controller icons picks the kind (Automatic
-from SDL's gamepad type, Original Xbox, Xbox, PlayStation, Nintendo). The same glyph code draws the textures and the
-overlay (a Painter with a canvas and an ImGui back end), so both look alike. A stick's movement keeps the console's
-icon: the sticks cannot be remapped (the game's own Controller Settings has its stick layouts).
+from SDL's gamepad type, Original Xbox, Xbox, PlayStation, Nintendo, Steam Deck). The same glyph code draws the
+textures and the overlay (a Painter with a canvas and an ImGui back end), so both look alike. A stick's movement
+keeps the console's icon: the sticks cannot be remapped (the game's own Controller Settings has its stick layouts).
+
+Kenney's icons (j, 2026-12-09: "Kenney icons everywhere"): the keys, the mouse and every controller style but
+Original Xbox use Kenney's Input Prompts 1.5A (CC0, kenney.nl/assets/input-prompts), the icon fonts of its Keyboard &
+Mouse, Xbox Series, PlayStation Series, Nintendo Switch and Steam Deck sets, kept in res/prompts/kenney with their
+`name: U+XXXX` maps and built into the executable (CMakeLists.txt writes kenney_icons_data.cpp at configure time;
+src/game/kenney_icons.{h,cpp} look names up). Original Xbox keeps the console's art and the round caps. Each icon is
+white over a dark backing (the solid twin of an `_outline` icon, so a d-pad direction or a mouse button shows which
+one), drawn by canvas::Icon on the textures and by an ImGui font (app::AddOverlayFont, 160 px, only the code points
+used) over the picture and in F1 > Controls, where each binding shows its icon before its name. A key Kenney has no
+icon for (the keypad's, the right-hand modifiers, F13 to F24, layout characters) keeps its drawn cap, now a white
+key like Kenney's. In pad prompts the movement and look sticks get Kenney's stick icons. The Steam Deck style is
+picked automatically for the Deck's own controls (Valve 28DE:1205, a name with "Steam Deck", or Valve's vendor with
+SteamDeck=1, input::Family::SteamDeck). Packages carry Kenney's licence as licenses/Kenney-Input-Prompts-License.txt.
 
 ## Remapping (GitHub issue #4, 2026-12-08)
 
@@ -266,6 +279,6 @@ controller" restore the defaults.
   out of it, and while a cell waits for a button the menu ignores the controller (`app::CaptureMenuInput`).
 - settings.toml: `[bindings]` (keys, as before) and `[controller]` (action = button, the same names: `a = "x"`),
   `button_prompts` (0 automatic, 1 keyboard and mouse, 2 controller) and `controller_icons` (0 automatic, 1 original
-  Xbox, 2 Xbox, 3 PlayStation, 4 Nintendo).
+  Xbox, 2 Xbox, 3 PlayStation, 4 Nintendo, 5 Steam Deck).
 - Test runs: `pad_hook 1`, `key_bindings`, `controller_bindings`, `controller_icons`, `button_prompts`,
   `prompt_icons 2` (docs/testing.md).

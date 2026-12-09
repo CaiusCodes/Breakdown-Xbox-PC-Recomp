@@ -23,7 +23,9 @@ void DeviceEvent(uint32_t id, bool added);  // breakdown-recomp patch (native Li
 // a button, and the prompts, which follow the controller last used.
 Pad ReadController(int port);
 // which buttons the controller on that port has written on it (SDL's gamepad type), for the title's prompts
-enum class Family : uint8_t { None, Xbox, PlayStation, Nintendo, Other };
+// breakdown-recomp patch (GitHub issue #4, j, 2026-12-09): SteamDeck, the Deck's own controls (by its USB ids, or
+// Steam's virtual pad on a Deck)
+enum class Family : uint8_t { None, Xbox, PlayStation, Nintendo, Other, SteamDeck };
 Family PadFamily(int port);
 
 // breakdown-recomp patch: every controller at once, for the PC settings menu (overlay.cpp). Holding Back and pressing

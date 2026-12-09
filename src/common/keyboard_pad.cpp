@@ -18,6 +18,7 @@
 #include <atomic>
 #include <cfloat>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -51,11 +52,15 @@ std::atomic<bool> g_triggers_swapped{false};
 std::atomic<bool> g_aim_locks_on{false};
 // settings.toml button_prompts: which buttons the prompts show, 0 the device last used, 1 keyboard and mouse, 2 the
 // controller's; controller_icons: 0 the controller's own kind, 1 the original Xbox's (the game's own icons, Black and
-// White), 2 Xbox (LB and RB), 3 PlayStation, 4 Nintendo (F1 > Controls)
+// White), 2 Xbox (LB and RB), 3 PlayStation, 4 Nintendo, 5 Steam Deck (F1 > Controls)
 uint32_t g_button_prompts = 0;
 uint32_t g_controller_icons = 0;
 
 std::string KeyCapLabel(const std::string& name);  // below: what the player's layout prints on a key
+#ifdef BREAKDOWN_APP
+// src/game/prompt_icons.cpp: F1 > Controls' icon of a binding or a controller button (breakdown-recomp patch)
+void DrawMenuIcon(ImDrawList* dl, const std::string& binding, int pad, int style, float x, float y, float w);
+#endif
 
 namespace {
 
@@ -110,7 +115,7 @@ constexpr const char* kGroups[] = {"MOVING", "FIGHTING", "ACTIONS AND MENUS", "D
 constexpr int kSlots = 2;
 
 // the controller's buttons by kind (controller_icons 1 to 4, Family): what each of the sixteen is called in the menu
-constexpr const char* kPadNames[5][kPadButtons] = {
+constexpr const char* kPadNames[6][kPadButtons] = {
     // the game's own (original Xbox)
     {"A", "B", "X", "Y", "Black", "White", "Left trigger", "Right trigger", "Start", "Back", "Left stick click",
      "Right stick click", "D-pad up", "D-pad down", "D-pad left", "D-pad right"},
@@ -124,6 +129,9 @@ constexpr const char* kPadNames[5][kPadButtons] = {
     // SDL names a Nintendo pad's buttons by place: the bottom one (A's) is labelled B, and so on
     {"B", "A", "Y", "X", "R", "L", "ZL", "ZR", "+", "-", "LS click", "RS click", "D-pad up", "D-pad down",
      "D-pad left", "D-pad right"},
+    // breakdown-recomp patch (j, 2026-12-09, Kenney's Steam Deck icons): the Steam Deck's own controls
+    {"A", "B", "X", "Y", "R1", "L1", "L2", "R2", "Menu", "View", "L3", "R3", "D-pad up", "D-pad down", "D-pad left",
+     "D-pad right"},
 };
 
 // the controller: which of its buttons presses each of the pad's sixteen (by default its own; -1 none)
@@ -393,11 +401,12 @@ std::string AssignPad(int c, int p, int style) {
 
 // the kind of icons and names the controller gets: controller_icons, or the kind of the controller last used
 int PadStyle() {
-    if (g_controller_icons >= 1 && g_controller_icons <= 4) return int(g_controller_icons);
+    if (g_controller_icons >= 1 && g_controller_icons <= 5) return int(g_controller_icons);
 #ifdef BREAKDOWN_APP
     switch (input::PadFamily(g_pad_port.load())) {
         case input::Family::PlayStation: return 3;
         case input::Family::Nintendo: return 4;
+        case input::Family::SteamDeck: return 5;  // breakdown-recomp patch (j, 2026-12-09)
         default: return 2;
     }
 #else
@@ -723,17 +732,17 @@ void BindingsMenu() {
         app::Hint("Which buttons the game's prompts show. Automatic: keys and the mouse after you press a key or click, "
                   "the controller's buttons after you press one of them.");
         app::Row("Controller icons");
-        const char* kinds[] = {"Automatic", "Original Xbox", "Xbox", "PlayStation", "Nintendo"};
-        v = g_controller_icons < 5 ? int(g_controller_icons) : 0;
+        const char* kinds[] = {"Automatic", "Original Xbox", "Xbox", "PlayStation", "Nintendo", "Steam Deck"};
+        v = g_controller_icons < 6 ? int(g_controller_icons) : 0;
         ImGui::PushID("icons");
-        if (ImGui::Combo("##v", &v, kinds, 5)) {
+        if (ImGui::Combo("##v", &v, kinds, 6)) {
             g_controller_icons = uint32_t(v);
             LOGR("settings menu: controller icons %s", kinds[v]);
             app::Save();
         }
         ImGui::PopID();
-        app::Hint("Automatic matches your controller: PlayStation and Nintendo buttons on those, and LB and RB instead of "
-                  "the original's Black and White on an Xbox pad or Steam Deck. Original Xbox keeps the game's own.");
+        app::Hint("Automatic matches your controller: Xbox, PlayStation, Nintendo or Steam Deck buttons (Kenney's "
+                  "icons). Original Xbox keeps the game's own, with Black and White.");
     }
 
     // what is waiting for a key or button: a key slot (0, 1) or the controller column (2)
@@ -868,9 +877,22 @@ void BindingsMenu() {
                 const float tall = ImGui::GetFrameHeight();
                 const float room = ImGui::GetContentRegionAvail().x - ImGui::GetStyle().FramePadding.x * 2;
                 const float wide = ImGui::CalcTextSize(text.c_str()).x;
-                if (wide > room && room > 0) ImGui::SetWindowFontScale((std::max)(0.6f, room / wide));
-                bool clicked = ImGui::Button(text.c_str(), ImVec2(-FLT_MIN, tall));
+                // breakdown-recomp patch (j, 2026-12-09: "Kenney icons everywhere"): the key's or button's icon before
+                // its name, as the prompts show it, in the room spaces leave at the label's start
+                const bool icon = !listening && (s < 2 ? g_bind[c][s] != 0 : g_pad[c] >= 0);
+                const float icon_w = tall * 0.84f, gap = icon ? icon_w + tall * 0.2f : 0;
+                if (wide + gap > room && room > 0) ImGui::SetWindowFontScale((std::max)(0.5f, (room - gap) / wide));
+                std::string label = text;
+                if (icon) label = std::string(size_t(std::ceil(gap / ImGui::CalcTextSize(" ").x)), ' ') + text;
+                const float label_w = ImGui::CalcTextSize(label.c_str()).x;
+                bool clicked = ImGui::Button((label + "###slot").c_str(), ImVec2(-FLT_MIN, tall));
                 ImGui::SetWindowFontScale(1.0f);
+                if (icon) {
+                    ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+                    float x = (std::max)((a.x + b.x - label_w + icon_w) / 2, a.x + icon_w / 2 + 2);
+                    DrawMenuIcon(ImGui::GetWindowDrawList(), s < 2 ? Name(g_bind[c][s]) : std::string(),
+                                 s < 2 ? -1 : int(g_pad[c]), style, x, (a.y + b.y) / 2, icon_w);
+                }
                 if (twice) ImGui::PopStyleColor();
                 if (clicked && !listening) {
                     listen_control = c;

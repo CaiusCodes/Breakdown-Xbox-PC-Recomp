@@ -270,6 +270,57 @@ bool InkBox(const Face* f, const std::u32string& text, float scale, int& left, i
 
 }  // namespace
 
+namespace {
+
+// a font held in memory, opened once (the bytes stay the caller's)
+const stbtt_fontinfo* MemoryFace(const unsigned char* ttf) {
+    static std::mutex lock;
+    static std::vector<std::pair<const unsigned char*, stbtt_fontinfo>> faces;
+    std::lock_guard l(lock);
+    for (auto& f : faces)
+        if (f.first == ttf) return &f.second;
+    stbtt_fontinfo info{};
+    if (!ttf || !stbtt_InitFont(&info, ttf, stbtt_GetFontOffsetForIndex(ttf, 0))) return nullptr;
+    faces.emplace_back(ttf, info);
+    return &faces.back().second;
+}
+
+// the glyph's ink box in font units (y up); false for none
+bool IconBox(const stbtt_fontinfo* f, uint32_t code, int& x0, int& y0, int& x1, int& y1) {
+    int g = f ? stbtt_FindGlyphIndex(f, int(code)) : 0;
+    return g && stbtt_GetGlyphBox(f, g, &x0, &y0, &x1, &y1) && x1 > x0 && y1 > y0;
+}
+
+}  // namespace
+
+bool IconAspect(const unsigned char* ttf, uint32_t code, float& aspect) {
+    int x0, y0, x1, y1;
+    if (!IconBox(MemoryFace(ttf), code, x0, y0, x1, y1)) return false;
+    aspect = float(x1 - x0) / float(y1 - y0);
+    return true;
+}
+
+bool Icon(Canvas& c, const unsigned char* ttf, uint32_t code, float cx, float cy, float w, float h, Rgba col) {
+    const stbtt_fontinfo* f = MemoryFace(ttf);
+    int ux0, uy0, ux1, uy1;
+    if (!IconBox(f, code, ux0, uy0, ux1, uy1)) return false;
+    float scale = std::min(w / float(ux1 - ux0), h / float(uy1 - uy0));
+    // the ink's centre on (cx, cy): in pixels its box runs from ux0 * scale right and -uy1 * scale down from the pen
+    float ox = cx - (ux0 + ux1) * scale / 2, oy = cy + (uy0 + uy1) * scale / 2;
+    float sx = ox - std::floor(ox), sy = oy - std::floor(oy);
+    int g = stbtt_FindGlyphIndex(f, int(code)), x0, y0, x1, y1;
+    stbtt_GetGlyphBitmapBoxSubpixel(f, g, scale, scale, sx, sy, &x0, &y0, &x1, &y1);
+    int bw = x1 - x0, bh = y1 - y0;
+    if (bw <= 0 || bh <= 0) return true;
+    std::vector<unsigned char> bmp(size_t(bw) * bh, 0);
+    stbtt_MakeGlyphBitmapSubpixel(f, bmp.data(), bw, bh, bw, scale, scale, sx, sy, g);
+    int bx = int(std::floor(ox)) + x0, by = int(std::floor(oy)) + y0;
+    for (int y = 0; y < bh; y++)
+        for (int x = 0; x < bw; x++)
+            if (unsigned char v = bmp[size_t(y) * bw + x]) c.Blend(bx + x, by + y, col, v / 255.0f);
+    return true;
+}
+
 bool CanDraw(const std::string& utf8, bool bold) { return FaceFor(Decode(utf8), bold) != nullptr; }
 
 float InkSize(const std::string& utf8, float height, bool bold) {

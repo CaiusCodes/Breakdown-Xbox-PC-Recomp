@@ -14,6 +14,11 @@
 // breakdown-recomp patch (GitHub issue #4, 2026-12-08): drawn with prompt_canvas.h rather than GDI, so the Linux build
 // and the Steam Deck have them too; the controller's icons for a remapped or non-Xbox controller; the device used last
 // rather than whether a controller is plugged in.
+// breakdown-recomp patch (GitHub issue #4, j, 2026-12-09, from the pack j sent: "Kenney icons everywhere"): keys, the
+// mouse and the Xbox Series, PlayStation, Switch and Steam Deck buttons are Kenney's Input Prompts icons
+// (kenney_icons.h, CC0), white on a dark backing that fills their cut-out letters; a key the pack has no icon for is a
+// key cap of the same look with its name. Original Xbox (F1 > Controls > Controller icons) keeps the console's own
+// icons and the round metal buttons below.
 #include "common/app_build.h"  // breakdown-recomp patch: BREAKDOWN_APP
 #include <algorithm>
 #include <atomic>
@@ -37,7 +42,8 @@
 #include "app/overlay.h"  // KeyCapFont
 #include "gpu/texturedumper.h"
 #include <imgui.h>
-#include <imgui_internal.h>  // ShadeVertsLinearColorGradientKeepAlpha
+#include <imgui_internal.h>  // ShadeVertsLinearColorGradientKeepAlpha, ImTextCharToUtf8
+#include "kenney_icons.h"
 #include "prompt_canvas.h"
 #endif
 
@@ -45,7 +51,7 @@ namespace breakdown {
 
 std::string PromptBinding(int control, bool mouse_first = false);  // src/common/keyboard_pad.cpp
 int ControllerButton(int control);                                 // the controller button that presses it, -1 none
-int ControllerIconStyle();                                         // 1 original Xbox, 2 Xbox, 3 PlayStation, 4 Nintendo
+int ControllerIconStyle();  // 1 original Xbox, 2 Xbox, 3 PlayStation, 4 Nintendo, 5 Steam Deck
 bool PromptsForKeyboard();                                         // keys and the mouse in use (else a controller)
 std::string KeyCapLabel(const std::string& name);                  // what the player's layout prints on that key
 extern std::atomic<bool> g_triggers_swapped;                       // the punches' triggers trade places now
@@ -76,13 +82,16 @@ constexpr int kOwnA = 100;
 std::string CapBinding(int control) { return control == kOwnA ? AtlasBinding(0) : InPlayBinding(control); }
 
 // breakdown-recomp patch (GitHub issue #4): the controller's icon for one of the pad's sixteen controls. -1: the
-// console's own icon is right (the control's own button, and the console's kind of icon for it: always with the
-// original Xbox's, and with an Xbox pad's but for Black and White, which are its bumpers); else the button to draw.
+// console's own icon is right (the control's own button with the original Xbox's icons); else the button to draw.
+// j, 2026-12-09 ("Kenney icons everywhere"): every other kind of icons is Kenney's, so each button is drawn, and the
+// sticks a prompt shows (-1 moving, -2 looking) are Kenney's sticks (17 left, 18 right).
+constexpr int kNoButton = 16, kLeftStick = 17, kRightStick = 18;
 int PadIconFor(int control, int style) {
+    if (control == -1 || control == -2) return style >= 2 ? (control == -1 ? kLeftStick : kRightStick) : -1;
     if (control < 0 || control >= 16) return -1;
     int p = ControllerButton(control);
-    if (p == control && (style == 1 || (style == 2 && control != 4 && control != 5))) return -1;
-    return p < 0 ? 16 : p;  // 16: no button (drawn as a blank)
+    if (p == control && style == 1) return -1;
+    return p < 0 ? kNoButton : p;  // no button: drawn as a blank
 }
 
 // the icon textures' keys (64x32, D3DFMT_DXT4/5, level 0's 2048 bytes)
@@ -152,14 +161,68 @@ CapText CapTextFor(const std::string& name) {
     return t;
 }
 
+// breakdown-recomp patch (j, 2026-12-09: "Kenney icons everywhere"): Kenney's icon for a key or mouse button bound
+// (keyboard_pad.cpp's names), a character key's by the character the player's layout prints on it; null where the pack
+// has none (the keypad but for + and Enter, the right-hand modifiers, F13 to F24, Menu, Clear, other characters): those
+// are key caps of the same look with the key's name.
+struct KeyIcon {
+    const char* key;
+    const char* icon;
+};
+// The mouse's buttons are its outline icons, which fill the button meant (the filled icons mark it by colour alone);
+constexpr KeyIcon kKeyIcons[] = {
+    {"Mouse1", "mouse_left_outline"},  {"Mouse2", "mouse_right_outline"},  {"Mouse3", "mouse_scroll_outline"},
+    {"Mouse4", "mouse_side_back_outline"}, {"Mouse5", "mouse_side_forward_outline"},
+    {"WheelUp", "mouse_scroll_up_outline"}, {"WheelDown", "mouse_scroll_down_outline"},
+    {"Enter", "keyboard_enter"},       {"Backspace", "keyboard_backspace"},
+    {"Tab", "keyboard_tab"},          {"Escape", "keyboard_escape"},       {"Space", "keyboard_space"},
+    {"CapsLock", "keyboard_capslock"}, {"LShift", "keyboard_shift"},       {"LCtrl", "keyboard_ctrl"},
+    {"LAlt", "keyboard_alt"},         {"PageUp", "keyboard_page_up"},      {"PageDown", "keyboard_page_down"},
+    {"Home", "keyboard_home"},        {"End", "keyboard_end"},             {"Insert", "keyboard_insert"},
+    {"Delete", "keyboard_delete"},    {"Pause", "keyboard_pause"},         {"PrintScreen", "keyboard_printscreen"},
+    {"ScrollLock", "keyboard_scroll_lock"}, {"NumLock", "keyboard_numlock"}, {"Num+", "keyboard_numpad_plus"},
+    {"Up", "keyboard_arrow_up"},      {"Down", "keyboard_arrow_down"},     {"Left", "keyboard_arrow_left"},
+    {"Right", "keyboard_arrow_right"}, {"F1", "keyboard_f1"},             {"F2", "keyboard_f2"},
+    {"F3", "keyboard_f3"},            {"F4", "keyboard_f4"},               {"F5", "keyboard_f5"},
+    {"F6", "keyboard_f6"},            {"F7", "keyboard_f7"},               {"F8", "keyboard_f8"},
+    {"F9", "keyboard_f9"},            {"F10", "keyboard_f10"},             {"F11", "keyboard_f11"},
+    {"F12", "keyboard_f12"},
+};
+// by the character printed on the key (letters and digits are keyboard_a, keyboard_0 and so on)
+constexpr KeyIcon kCharIcons[] = {
+    {",", "keyboard_comma"},         {".", "keyboard_period"},        {";", "keyboard_semicolon"},
+    {":", "keyboard_colon"},         {"'", "keyboard_apostrophe"},    {"\"", "keyboard_quote"},
+    {"/", "keyboard_slash_forward"}, {"\\", "keyboard_slash_back"},   {"[", "keyboard_bracket_open"},
+    {"]", "keyboard_bracket_close"}, {"<", "keyboard_bracket_less"},  {">", "keyboard_bracket_greater"},
+    {"-", "keyboard_minus"},         {"=", "keyboard_equals"},        {"+", "keyboard_plus"},
+    {"*", "keyboard_asterisk"},      {"^", "keyboard_caret"},         {"~", "keyboard_tilde"},
+    {"!", "keyboard_exclamation"},   {"?", "keyboard_question"},      {"_", "keyboard_underscore"},
+};
+// the looking mouse, and a letter's or digit's icon names
+constexpr const char* kMouseIcon = "mouse_outline";
+std::string KeyIconName(const std::string& binding, const CapText& t) {
+    for (const KeyIcon& k : kKeyIcons)
+        if (binding == k.key) return k.icon;
+    if (!t.sub.empty() || t.arrow >= 0) return {};
+    if (t.main.size() == 1) {
+        char c = t.main[0];
+        if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'))
+            return std::string("keyboard_") + char(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+    }
+    for (const KeyIcon& k : kCharIcons)
+        if (t.main == k.key) return k.icon;
+    return {};
+}
+
 // what one icon shows: a key, a mouse with one button lit, or a controller's button
 struct Glyph {
     enum Kind : uint8_t { kBlank, kKey, kMouse, kPad };
     Kind kind = kBlank;
     int button = 0;  // kMouse: 1 left, 2 right, 3 middle, 4 and 5 the side buttons, 6 and 7 the wheel up and down;
-                     // kPad: 0 to 16
-    int style = 2;   // kPad: 1 original Xbox, 2 Xbox, 3 PlayStation, 4 Nintendo
+                     // kPad: 0 to 16, 17 and 18 the left and right sticks
+    int style = 2;   // kPad: 1 original Xbox, 2 Xbox, 3 PlayStation, 4 Nintendo, 5 Steam Deck
     CapText text;
+    std::string icon;  // Kenney's icon (kKeys for a key or the mouse), empty for none
 };
 
 Glyph GlyphFor(const std::string& binding) {
@@ -174,6 +237,7 @@ Glyph GlyphFor(const std::string& binding) {
         g.kind = Glyph::kKey;
         g.text = CapTextFor(binding);
     }
+    if (!binding.empty()) g.icon = KeyIconName(binding, g.text);
     return g;
 }
 Glyph PadGlyph(int button, int style) {
@@ -218,6 +282,10 @@ struct Painter {
     virtual void Words(const std::string& s, float x, float y, float em, float width, Rgba c) = 0;
     // the larger side of the text's ink at the pixel height em (0 for none)
     virtual float InkSize(const std::string& s, float em) = 0;
+    // breakdown-recomp patch (j, 2026-12-09): one of Kenney's icons, its ink fitted into w x h centred on (x, y);
+    // false when there is none to draw
+    virtual bool Icon(kenney::Set set, uint32_t code, float x, float y, float w, float h, Rgba c) = 0;
+    virtual bool HasIcons(kenney::Set set) = 0;  // the set's font is there to draw with
 };
 
 struct CanvasPainter : Painter {
@@ -246,7 +314,81 @@ struct CanvasPainter : Painter {
         canvas::Text(c, s, x, y, em, width, col, true);
     }
     float InkSize(const std::string& s, float em) override { return canvas::InkSize(s, em, true); }
+    bool Icon(kenney::Set set, uint32_t code, float x, float y, float w, float h, Rgba col) override {
+        return canvas::Icon(c, kenney::FontOf(set).ttf, code, x, y, w, h, col);
+    }
+    bool HasIcons(kenney::Set) override { return true; }  // built in
 };
+
+// breakdown-recomp patch (j, 2026-12-09: "Kenney icons everywhere"). Kenney's icon for each of the controller's buttons
+// by kind (2 Xbox, 3 PlayStation, 4 Nintendo by place: SDL's bottom button, A's, is labelled B; 5 Steam Deck), Black
+// and White being the right and left bumpers, then the left and right sticks (kLeftStick, kRightStick). The d-pad's
+// ways are outline icons, which fill the way meant; PlayStation's Options and Create are the labelled ones.
+constexpr kenney::Set kPadSets[6] = {kenney::kXbox, kenney::kXbox, kenney::kXbox, kenney::kPlayStation, kenney::kSwitch,
+                                     kenney::kDeck};
+constexpr const char* kPadIcons[6][19] = {
+    {},
+    {},
+    {"xbox_button_a", "xbox_button_b", "xbox_button_x", "xbox_button_y", "xbox_rb", "xbox_lb", "xbox_lt", "xbox_rt",
+     "xbox_button_menu", "xbox_button_view", "xbox_ls", "xbox_rs", "xbox_dpad_up_outline", "xbox_dpad_down_outline",
+     "xbox_dpad_left_outline", "xbox_dpad_right_outline", nullptr, "xbox_stick_l", "xbox_stick_r"},
+    {"playstation_button_cross", "playstation_button_circle", "playstation_button_square", "playstation_button_triangle",
+     "playstation_trigger_r1", "playstation_trigger_l1", "playstation_trigger_l2", "playstation_trigger_r2",
+     "playstation5_button_options", "playstation5_button_create", "playstation_button_l3", "playstation_button_r3",
+     "playstation_dpad_up_outline", "playstation_dpad_down_outline", "playstation_dpad_left_outline",
+     "playstation_dpad_right_outline", nullptr, "playstation_stick_l", "playstation_stick_r"},
+    {"switch_button_b", "switch_button_a", "switch_button_y", "switch_button_x", "switch_button_r", "switch_button_l",
+     "switch_button_zl", "switch_button_zr", "switch_button_plus", "switch_button_minus", "switch_stick_l_press",
+     "switch_stick_r_press", "switch_dpad_up_outline", "switch_dpad_down_outline", "switch_dpad_left_outline",
+     "switch_dpad_right_outline", nullptr, "switch_stick_l", "switch_stick_r"},
+    {"steamdeck_button_a", "steamdeck_button_b", "steamdeck_button_x", "steamdeck_button_y", "steamdeck_button_r1",
+     "steamdeck_button_l1", "steamdeck_button_l2", "steamdeck_button_r2", "steamdeck_button_options",
+     "steamdeck_button_view", "steamdeck_stick_l_press", "steamdeck_stick_r_press", "steamdeck_dpad_up_outline",
+     "steamdeck_dpad_down_outline", "steamdeck_dpad_left_outline", "steamdeck_dpad_right_outline", nullptr,
+     "steamdeck_stick_l", "steamdeck_stick_r"},
+};
+
+// how much of a cap's width (2R) an icon fills, its look: white on a dark backing that fills the cut-out letters, so
+// they read on any picture, over a soft shadow
+constexpr float kIconFill = 0.94f;
+const Rgba kIconInk = Grey(250), kIconBack = Grey(22, 0.94f), kIconShade = Grey(0, 0.7f);
+
+// an outline icon's filled twin, the same shape whole (the d-pad's plain cross, the mouse without a button marked),
+// drawn dark under it as its backing; empty for an icon that is filled itself
+std::string SolidOf(const std::string& name) {
+    constexpr const char kOutline[] = "_outline";
+    if (name.size() < 8 || name.compare(name.size() - 8, 8, kOutline) != 0) return {};
+    if (size_t d = name.find("_dpad_"); d != std::string::npos) return name.substr(0, d) + "_dpad";
+    return name.substr(0, name.size() - 8);
+}
+
+// Kenney's icon centred on (x, y) in a cap of radius R; a: how opaque. false when there is none (then the caller draws
+// its own)
+bool DrawKenney(Painter& p, kenney::Set set, const char* name, float x, float y, float R, float a = 1) {
+    uint32_t code = name ? kenney::Code(set, name) : 0;
+    float aspect = 1;
+    if (!code || !canvas::IconAspect(kenney::FontOf(set).ttf, code, aspect)) return false;
+    auto A = [&](Rgba c) { return Rgba{c.r, c.g, c.b, c.a * a}; };
+    float side = 2 * R * kIconFill, w = aspect >= 1 ? side : side * aspect, h = aspect >= 1 ? side / aspect : side;
+    float off = std::max(1.0f, R * 0.07f);
+    uint32_t solid = kenney::Code(set, SolidOf(name).c_str());
+    if (!p.Icon(set, solid ? solid : code, x + off, y + off, w, h, A(kIconShade))) return false;
+    // the backing: the middle of the icon, inside its edge; the ENTER key is L-shaped, its top left corner open, so
+    // there its column and its bottom row
+    auto back = [&](float fx0, float fy0, float fx1, float fy1) {
+        float x0 = x - w / 2 + w * fx0, y0 = y - h / 2 + h * fy0, x1 = x - w / 2 + w * fx1, y1 = y - h / 2 + h * fy1;
+        p.Rect(x0, y0, x1, y1, std::min(x1 - x0, y1 - y0) * 0.25f, A(kIconBack));
+    };
+    if (std::strcmp(name, "keyboard_enter") == 0) {
+        back(0.54f, 0.12f, 0.88f, 0.88f);
+        back(0.12f, 0.55f, 0.88f, 0.88f);
+    } else {
+        back(0.12f, 0.12f, 0.88f, 0.88f);
+    }
+    if (solid) p.Icon(set, solid, x, y, w, h, A(kIconBack));
+    p.Icon(set, code, x, y, w, h, A(kIconInk));
+    return true;
+}
 
 // a mouse in ink, its bound button filled (1 left, 2 right, 3 the wheel, 4 and 5 the side buttons, 6 and 7 the wheel
 // turned up or down: the wheel and an arrow beside it; 0 none, the mouse itself), about R tall
@@ -300,9 +442,24 @@ void DrawCapInk(Painter& p, const Glyph& g, float x, float y, float R, Rgba ink)
     p.Words(t.main, x, y + R * 0.18f, size(R * (one ? 0.78f : 0.6f)), R * 1.3f, ink);
 }
 
-// a key cap: a dark outline, grey metal lighter at the top with a soft sheen, a pale rim, and its key (a blank one for
+// breakdown-recomp patch (j, 2026-12-09): a key the pack has no icon for (or nothing bound, a blank): a key cap in
+// Kenney's look, a white rounded square with its name cut in dark
+void DrawPlainKey(Painter& p, const Glyph& g, float x, float y, float R, float a) {
+    auto A = [&](Rgba c) { return Rgba{c.r, c.g, c.b, c.a * a}; };
+    float h = 2 * R * kIconFill * 0.98f, round = h * 0.17f, off = std::max(1.0f, R * 0.07f);
+    p.Rect(x - h / 2 + off, y - h / 2 + off, x + h / 2 + off, y + h / 2 + off, round, A(kIconShade));
+    p.Rect(x - h / 2, y - h / 2, x + h / 2, y + h / 2, round, A(kIconInk));
+    DrawCapInk(p, g, x, y, R * 0.98f, A(kIconBack));
+}
+
+// a key cap: Kenney's icon of the key or mouse button; else in the original Xbox's look (no Kenney font in the
+// overlay) a dark outline, grey metal lighter at the top with a soft sheen, a pale rim, and its key (a blank one for
 // nothing bound); a: how opaque
 void DrawCap(Painter& p, const Glyph& g, float x, float y, float R, float a = 1) {
+    if (g.kind == Glyph::kMouse || g.kind == Glyph::kKey || g.kind == Glyph::kBlank) {
+        if (!g.icon.empty() && DrawKenney(p, kenney::kKeys, g.icon.c_str(), x, y, R, a)) return;
+        if (p.HasIcons(kenney::kKeys)) return DrawPlainKey(p, g, x, y, R, a);  // the pack lacks this one
+    }
     auto A = [&](Rgba c) { return Rgba{c.r, c.g, c.b, c.a * a}; };
     p.Circle(x, y, R, A(kEdge));
     float in = R * 0.9f;
@@ -315,8 +472,10 @@ void DrawCap(Painter& p, const Glyph& g, float x, float y, float R, float a = 1)
     DrawCapInk(p, g, x, y, R, A(kInk));
 }
 
-// the label on a controller button, by kind (1 original Xbox, 2 Xbox, 3 PlayStation, 4 Nintendo); null for a shape
+// the label on a controller button, by kind (1 original Xbox, 2 Xbox, 3 PlayStation, 4 Nintendo); null for a shape.
+// The round buttons' look has no Steam Deck of its own: it draws an Xbox pad's.
 const char* PadText(int b, int style) {
+    if (style == 5) style = 2;
     static const char* const kText[5][16] = {
         {},
         {"A", "B", "X", "Y", "", "", "L", "R", "START", "BACK", "L", "R", "", "", "", ""},
@@ -328,9 +487,21 @@ const char* PadText(int b, int style) {
     return kText[style][b];
 }
 
-// one controller button centred on (x, y), inside radius R; a sets how opaque
+// one controller button centred on (x, y), inside radius R; a sets how opaque. breakdown-recomp patch (j, 2026-12-09):
+// Kenney's for every kind but the original Xbox; else (and with no Kenney font in the overlay) the round buttons below
 void DrawPad(Painter& p, float x, float y, float R, int b, int style, float a = 1) {
     auto A = [&](Rgba c) { return Rgba{c.r, c.g, c.b, c.a * a}; };
+    if (style >= 2 && style <= 5 && b >= 0 && b <= kRightStick) {
+        if (DrawKenney(p, kPadSets[style], kPadIcons[style][b], x, y, R, a)) return;
+        if (b == kNoButton && p.HasIcons(kPadSets[style])) {  // nothing bound: a blank white button
+            float r = R * kIconFill, off = std::max(1.0f, R * 0.07f);
+            p.Circle(x + off, y + off, r, A(kIconShade));
+            p.Circle(x, y, r, A(kIconInk));
+            p.Circle(x, y, r * 0.62f, A(kIconBack));
+            return;
+        }
+    }
+    if (style == 5) style = 2;
     const Rgba edge = A(Grey(12)), ink = A(Grey(250)), shade = A(Grey(0, 0.8f)), dim = A(Grey(140));
     auto words = [&](const char* s, float em, float width) {
         float off = std::max(1.0f, em / 14);
@@ -343,8 +514,9 @@ void DrawPad(Painter& p, float x, float y, float R, int b, int style, float a = 
         p.Gradient(x, y, R * 0.86f, A(Grey(84)), A(Grey(26)));
         p.Ring(x, y, R * 0.86f, std::max(1.0f, R * 0.05f), A(Grey(150)));
     };
-    if (b >= 16) {  // nothing bound: a blank grey button
+    if (b >= 16) {  // nothing bound: a blank grey button; a stick: L or R on it
         dark_disc();
+        if (b > kNoButton) words(b == kLeftStick ? "L" : "R", R * 0.8f, R * 1.2f);
         return;
     }
     if (b <= 3) {  // A B X Y
@@ -459,9 +631,11 @@ void DrawGlyph(Canvas& c, const Glyph& g, float cx, float cy, float rad) {
     else DrawCap(p, g, cx, cy, rad);
 }
 
-// white ink only, on a transparent ground (the atlases' L and R letters' cells): a key cap's content for radius R
+// white ink only, on a transparent ground (the atlases' L and R letters' cells): a key cap's content for radius R;
+// breakdown-recomp patch (j, 2026-12-09): Kenney's icon where the pack has one
 void Ink(Canvas& c, const Glyph& g, float cx, float cy, float R) {
     CanvasPainter p(c);
+    if (!g.icon.empty() && DrawKenney(p, kenney::kKeys, g.icon.c_str(), cx, cy, R)) return;
     float off = std::max(1.0f, R * 0.05f);
     DrawCapInk(p, g, cx + off, cy + off, R, kShade);
     DrawCapInk(p, g, cx, cy, R, kInk);
@@ -952,6 +1126,11 @@ void PromptGroupsEnd() {
 #ifdef BREAKDOWN_APP
 namespace {
 
+// breakdown-recomp patch (j, 2026-12-09): Kenney's fonts in the overlay, each with the icons the prompts use
+// (LoadPromptIcons); null until loaded
+ImFont* g_kenney_fonts[kenney::kSets] = {};
+constexpr float kKenneyPx = 160.0f;  // an icon's ink is about half that: sharp to about a 1440p picture
+
 // the controller's buttons over the picture: DrawPad through ImGui's draw list, in screen pixels
 struct ImGuiPainter : Painter {
     ImDrawList* dl;
@@ -1018,6 +1197,17 @@ struct ImGuiPainter : Painter {
         if (s.empty() || !font || font->FontSize <= 0 || !InkBox(s, em, b)) return 0;
         return std::max(b.z - b.x, b.w - b.y);
     }
+    bool Icon(kenney::Set set, uint32_t code, float x, float y, float w, float h, Rgba c) override {
+        ImFont* f = set >= 0 && set < kenney::kSets ? g_kenney_fonts[set] : nullptr;
+        const ImFontGlyph* g = f && code <= 0xFFFF ? f->FindGlyphNoFallback(ImWchar(code)) : nullptr;
+        if (!g || !g->Visible || g->X1 <= g->X0 || g->Y1 <= g->Y0) return false;
+        float k = std::min(w / (g->X1 - g->X0), h / (g->Y1 - g->Y0));
+        char utf8[5] = {};
+        ImTextCharToUtf8(utf8, code);
+        dl->AddText(f, f->FontSize * k, ImVec2(x - (g->X0 + g->X1) / 2 * k, y - (g->Y0 + g->Y1) / 2 * k), Col(c), utf8);
+        return true;
+    }
+    bool HasIcons(kenney::Set set) override { return set >= 0 && set < kenney::kSets && g_kenney_fonts[set]; }
 };
 
 }  // namespace
@@ -1053,9 +1243,42 @@ void DrawPromptCaps() {
         }
         std::string bound = c.control == -1 ? MoveKeys() : c.control == -2 ? std::string() : CapBinding(c.control);
         Glyph g = GlyphFor(bound);
-        if (c.control == -2) g.kind = Glyph::kMouse, g.button = 0;  // looking: the mouse itself, no button lit
+        if (c.control == -2) g.kind = Glyph::kMouse, g.button = 0, g.icon = kMouseIcon;  // looking: the mouse
         ImGuiPainter p(dl, font);
         DrawCap(p, g, o.x, o.y, r, c.alpha);
+    }
+}
+
+// breakdown-recomp patch (j, 2026-12-09: "Kenney icons everywhere"): F1 > Controls' icon of a key or mouse button
+// bound (binding: keyboard_pad.cpp's name), or of a controller button (pad 0 to 15, in the kind of icons style), its
+// width w centred on (x, y) in the menu's draw list
+void DrawMenuIcon(ImDrawList* dl, const std::string& binding, int pad, int style, float x, float y, float w) {
+    ImFont* font = app::KeyCapFont();
+    if (!font) font = ImGui::GetFont();
+    ImGuiPainter p(dl, font);
+    float r = w / (2 * kIconFill);
+    if (pad >= 0) DrawPad(p, x, y, r, pad, style);
+    else DrawCap(p, GlyphFor(binding), x, y, r);
+}
+
+// breakdown-recomp patch (j, 2026-12-09): Kenney's fonts for the overlay, before its fonts load (GameInfo::init), with
+// only the icons the prompts use
+void LoadPromptIcons() {
+    std::vector<uint32_t> codes[kenney::kSets];
+    auto add = [&](kenney::Set set, const char* name) {
+        if (uint32_t c = name ? kenney::Code(set, name) : 0) codes[set].push_back(c);
+        if (uint32_t c = name ? kenney::Code(set, SolidOf(name).c_str()) : 0) codes[set].push_back(c);  // its backing
+    };
+    for (const KeyIcon& k : kKeyIcons) add(kenney::kKeys, k.icon);
+    for (const KeyIcon& k : kCharIcons) add(kenney::kKeys, k.icon);
+    for (char c = 'a'; c <= 'z'; c++) add(kenney::kKeys, (std::string("keyboard_") + c).c_str());
+    for (char c = '0'; c <= '9'; c++) add(kenney::kKeys, (std::string("keyboard_") + c).c_str());
+    add(kenney::kKeys, kMouseIcon);
+    for (int style = 2; style <= 5; style++)
+        for (const char* name : kPadIcons[style]) add(kPadSets[style], name);
+    for (int set = 0; set < kenney::kSets; set++) {
+        const kenney::Font& f = kenney::FontOf(kenney::Set(set));
+        app::AddOverlayFont(f.ttf, f.size, kKenneyPx, codes[set], &g_kenney_fonts[set]);
     }
 }
 #endif

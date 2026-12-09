@@ -35,7 +35,7 @@ Free and open-source.
 - **Remappable controls:** keys, mouse buttons and controller buttons, with conflicts sorted out for you
 - **Precise mouse aiming:** adjustable sensitivity and invert Y
 - **Mouse menu navigation:** in the pause menu, inventory and options
-- **Dynamic input prompts:** on-screen prompts show your own bindings and switch between keyboard and controller as you play, with Xbox, PlayStation or Nintendo buttons
+- **Dynamic input prompts:** on-screen prompts show your own bindings and switch between keyboard and controller as you play, with Xbox, PlayStation, Nintendo or Steam Deck buttons
 - **Controller support:** any XInput or SDL controller, with the original console layout
 - **Built-in update checker**
 - **Portable installation:** saves and settings stay in the game folder
@@ -149,6 +149,7 @@ More detail is in the [docs](docs/) folder.
 - [XbSymbolDatabase](https://github.com/Cxbx-Reloaded/XbSymbolDatabase) by the Cxbx-Reloaded team – Xbox library symbol data.
 - [LLVM](https://llvm.org) – Builds the game on your PC.
 - [vkd3d-proton](https://github.com/HansKristian-Work/vkd3d-proton) and [vkd3d](https://gitlab.winehq.org/wine/vkd3d) – DirectX 12 on Vulkan for the Linux version.
+- [Input Prompts](https://kenney.nl/assets/input-prompts) by Kenney (CC0) – Key, mouse and controller button icons.
 - [SDL3](https://www.libsdl.org), [Dear ImGui](https://github.com/ocornut/imgui), [toml++](https://github.com/marzer/tomlplusplus), [Zydis](https://github.com/zyantific/zydis) and [SMAA](https://github.com/iryoku/smaa).
 
 Third-party components keep their own licences; see the `licenses` folder in the release.

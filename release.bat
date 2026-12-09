@@ -27,6 +27,7 @@ copy /y recomplauncher.json "%PKG%\" >nul || (echo recomplauncher.json missing &
 copy /y "%SDK%\THIRD_PARTY.txt" "%PKG%\licenses\" >nul
 copy /y "%SDK%\LICENSE" "%PKG%\licenses\XboxXBE-Recomp-LICENSE.txt" >nul
 copy /y "%SDK%\tools\LLVM-LICENSE.txt" "%PKG%\licenses\" >nul
+copy /y res\prompts\kenney\License.txt "%PKG%\licenses\Kenney-Input-Prompts-License.txt" >nul
 rem the compiler without its work folder or any built game code: the first start builds the game from the player's copy
 robocopy "%OUT%\compiler" "%PKG%\resources\runtime\compiler" /e /xd work /xf *.dll *.obj *.lib *.pdb /njh /njs /nfl /ndl >nul
 if errorlevel 8 exit /b 1

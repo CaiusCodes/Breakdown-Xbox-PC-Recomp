@@ -46,6 +46,7 @@ extern uint32_t g_language;
 extern std::string g_start_area;
 extern std::string g_start_spot;
 std::vector<std::string> BugState();  // src/game/bug_state.cpp
+void LoadPromptIcons();               // src/game/prompt_icons.cpp: Kenney's icon fonts for the overlay
 }
 
 namespace {
@@ -61,6 +62,7 @@ void TestInit() {
         std::filesystem::create_directories(diag::g_detailed_dir, ec);
     }
 #ifdef BREAKDOWN_APP
+    breakdown::LoadPromptIcons();  // breakdown-recomp patch (GitHub issue #4): before the overlay's fonts load
     if (!app::Testing()) return;
     breakdown::g_skip_intro = app::TestOption("skip_intro") != "0";
     breakdown::g_infinite_health = app::TestOption("infinite_health") == "1";
