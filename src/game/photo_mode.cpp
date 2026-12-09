@@ -260,7 +260,117 @@ void ShowHead(bool on) {
     LOGR("photo mode: the hero's head shown (%d part groups)", swapped);
 }
 
-void Start() {
+// breakdown-recomp patch (j, 2026-12-09: "we can always have the poses and reset his position back to the original
+// state before photo mode pose was changed ... jumping, crouching or prone too!"): poses. The world stays paused; only
+// the hero is run, through his own character task's update (0x3E710, a kind 2 task the pause skips), for the frames of
+// a move, with the pad pressed as a player would (input::Override, then the game's pad read 0x18C5A0 and its button
+// state 0x22E80), so every pose is one of the game's own moves at a chosen frame, and the game's frame step is held at
+// 1/30 s meanwhile so the frames are the same at any frame rate. Before each pose, and when photo mode ends, the hero
+// (his whole character, 0x79A0 bytes from the pool 0x2A97A0, and his task past its links) is put back as photo mode
+// found him. The player has no lying-down move: knock-downs come only from hits.
+constexpr uint32_t kTaskRoot = 0x298A40;   // the task tree the main loop runs (first task at +8, next at +0x18)
+constexpr uint32_t kCharUpdate = 0x3E710;  // a character task's update (the task's character index at +0x142)
+constexpr uint32_t kCharOf = 0x4FF20;      // (index) the character
+constexpr uint32_t kCharSize = 0x79A0;
+constexpr uint32_t kTaskKeep = 0x30, kTaskSize = 0x200;  // a task's own fields, after its header and links
+constexpr uint32_t kPadPoll = 0x18C5A0, kPadButtons = 0x22E80;
+constexpr uint32_t kFrameTimes[] = {0x29BD3C, 0x29BD38, 0x434F68};  // seconds, and twice scaled (frame_rate.cpp)
+
+enum PadBit : uint8_t { kBlack = 0x10, kLT = 0x40, kRT = 0x80 };  // analog buttons, as bits
+constexpr uint16_t kStickL = 0x40, kStickR = 0x80;
+struct PoseStep {
+    int frames;
+    uint16_t buttons;  // digital
+    uint8_t analog;    // PadBit
+};
+struct Pose {
+    const char* name;
+    PoseStep steps[6];
+};
+// tried in bettou (2026-12-09): no kick came from any press, both triggers together, a direction, a hold or a chain
+const Pose kPoses[] = {
+    {"Original", {}},
+    {"Crouching", {{4, kStickR, 0}, {20, 0, 0}}},
+    {"Crouch punch", {{4, kStickR, 0}, {18, 0, 0}, {3, 0, kLT}, {3, 0, 0}}},
+    {"Jumping", {{3, 0, kBlack}, {5, 0, 0}}},
+    {"Jump tuck", {{3, 0, kBlack}, {13, 0, 0}}},
+    {"Right punch", {{3, 0, kRT}, {7, 0, 0}}},
+    {"Left punch", {{3, 0, kLT}, {5, 0, 0}}},
+    {"Hook", {{2, 0, kLT}, {6, 0, 0}, {2, 0, kLT}, {6, 0, 0}, {2, 0, kLT}, {6, 0, 0}}},
+    {"Combo finish", {{2, 0, kRT}, {6, 0, 0}, {2, 0, kLT}, {6, 0, 0}, {2, 0, kRT}, {3, 0, 0}}},
+    {"Guard", {{15, kStickL, 0}}},
+    {"Fists up", {{40, 0, kRT}}},
+};
+constexpr int kPoseCount = int(std::size(kPoses));
+
+std::vector<uint32_t> g_hero_was, g_task_was;  // the hero and his task as photo mode found them
+uint32_t g_hero = 0, g_hero_task = 0;
+int g_pose = 0;
+bool g_posed = false;  // the hero was run since photo mode began
+
+void KeepHero(X86Context& ctx) {
+    g_pose = 0;
+    g_posed = false;
+    g_hero_task = 0;
+    g_hero = HeroObject();
+    if (!g_hero) return;
+    for (uint32_t t = kernel::R32(kTaskRoot + 8), n = 0; t && n < 8000; n++, t = kernel::R32(t + 0x18))
+        if (kernel::R32(t + 0x20) == kCharUpdate &&
+            kernel::CallGuest(ctx, kCharOf, {uint32_t(int32_t(int16_t(kernel::R16(t + 0x142))))}) == g_hero) {
+            g_hero_task = t;
+            break;
+        }
+    if (!g_hero_task) return;
+    g_hero_was.resize(kCharSize / 4);
+    for (uint32_t i = 0; i < kCharSize / 4; i++) g_hero_was[i] = kernel::R32(g_hero + i * 4);
+    g_task_was.clear();
+    for (uint32_t o = kTaskKeep; o < kTaskSize; o += 4) g_task_was.push_back(kernel::R32(g_hero_task + o));
+}
+
+void PutHeroBack() {
+    if (!g_posed || !g_hero_task) return;
+    for (uint32_t i = 0; i < kCharSize / 4; i++) kernel::W32(g_hero + i * 4, g_hero_was[i]);
+    for (uint32_t o = kTaskKeep, i = 0; o < kTaskSize; o += 4, i++) kernel::W32(g_hero_task + o, g_task_was[i]);
+}
+
+void SetPose(X86Context& ctx, int which) {
+    which = (which % kPoseCount + kPoseCount) % kPoseCount;
+    if (!g_hero_task) {
+        LOGR("photo mode: no poses here (the hero's task was not found)");
+        return;
+    }
+    PutHeroBack();
+    g_pose = which;
+    const Pose& pose = kPoses[which];
+    uint32_t times[std::size(kFrameTimes)];
+    for (size_t i = 0; i < std::size(kFrameTimes); i++) {
+        times[i] = kernel::R32(kFrameTimes[i]);
+        float step = 1.0f / 30;
+        uint32_t u;
+        std::memcpy(&u, &step, 4);
+        kernel::W32(kFrameTimes[i], u);
+    }
+    int frames = 0;
+    for (const PoseStep& st : pose.steps) {
+        input::Pad pad;
+        pad.connected = true;
+        pad.buttons = st.buttons;
+        for (int b = 0; b < 8; b++)
+            if (st.analog & (1 << b)) pad.analog[b] = 255;
+        for (int i = 0; i < st.frames; i++, frames++) {
+            input::Override(0, &pad);
+            kernel::CallGuest(ctx, kPadPoll, {});
+            kernel::CallGuest(ctx, kPadButtons, {});
+            kernel::CallGuest(ctx, kCharUpdate, {g_hero_task});
+            g_posed = true;
+        }
+    }
+    input::Override(0, nullptr);
+    for (size_t i = 0; i < std::size(kFrameTimes); i++) kernel::W32(kFrameTimes[i], times[i]);
+    LOGR("photo mode: pose %s (%d frames, the hero's move %d)", pose.name, frames, int16_t(kernel::R16(g_hero + 0x17C)));
+}
+
+void Start(X86Context& ctx) {
     uint32_t n = kernel::R32(kSlotCount);
     g_slot = g_game_slot < n ? g_game_slot : 0;
     V3 r, u, b, p;
@@ -282,6 +392,7 @@ void Start() {
     g_good_room = kernel::R32(SlotBase(g_slot) + kSlotMatrix + 0x84);
     g_paused_before = kernel::G<uint8_t>(kPaused);
     kernel::G<uint8_t>(kPaused) = 1;
+    KeepHero(ctx);
     g_fov_now = c.fov;
     g_on = true;
     LOGR("photo mode: on (slot %u of %u, camera at %.1f %.1f %.1f, floor %.1f, yaw %.1f pitch %.1f, rows r %.2f %.2f %.2f b %.2f %.2f %.2f)",
@@ -292,6 +403,9 @@ void Stop() {
     if (!g_on) return;
     g_on = false;
     g_fov_now = 0;
+    PutHeroBack();
+    g_posed = false;
+    g_pose = 0;
     kernel::G<uint8_t>(kPaused) = g_paused_before;
     ShowHead(false);
     g_hold = true;
@@ -358,11 +472,12 @@ void TakePicture() {
 #endif
 }
 
-// a test run's "photo F[,F...]" switches photo mode at those frames, "photo_shot F[,F...]" takes pictures, and
-// "photo_fov F:degrees" zooms; the file's presses drive the camera
+// a test run's "photo F[,F...]" switches photo mode at those frames, "photo_shot F[,F...]" takes pictures,
+// "photo_fov F:degrees" zooms and "photo_pose F:number[,...]" poses the hero; the file's presses drive the camera
 struct TestPlan {
     std::vector<uint64_t> toggles, shots;
     std::vector<std::pair<uint64_t, float>> fovs;
+    std::vector<std::pair<uint64_t, float>> poses;  // "photo_pose F:pose number"
 };
 const TestPlan& Plan() {
     static const TestPlan plan = [] {
@@ -389,6 +504,15 @@ const TestPlan& Plan() {
             p.fovs.push_back({at, deg});
             c = *end ? end + 1 : end;
         }
+        f = app::TestOption("photo_pose");
+        for (const char* c = f.c_str(); *c;) {
+            char* end = nullptr;
+            uint64_t at = std::strtoull(c, &end, 10);
+            if (end == c || *end != ':') break;
+            float m = std::strtof(end + 1, &end);
+            p.poses.push_back({at, m});
+            c = *end ? end + 1 : end;
+        }
 #endif
         return p;
     }();
@@ -412,6 +536,7 @@ void Frame(X86Context& ctx) {
         static uint64_t last_frame = 0;
         test_from = last_frame;
         test_to = last_frame = app::TestFrames();
+        dt = float(test_to - test_from) / 30;  // the same camera moves at any test speed
     }
     if (test) {
         app::TestPad(0, pad);
@@ -438,7 +563,7 @@ void Frame(X86Context& ctx) {
         if (g_on) {
             Stop();
         } else if (toggle) {
-            if (CanStart()) Start();
+            if (CanStart()) Start(ctx);
             else LOGR("photo mode: not now (not in play)");
         }
     }
@@ -532,6 +657,20 @@ void Frame(X86Context& ctx) {
     if (shot && !shot_was) TakePicture();
     h_was = h, r_was = reset, shot_was = shot;
 
+    // poses: F or d-pad right the next, G or d-pad left the one before
+    constexpr uint16_t kLeft = 4, kRight = 8;
+    static bool next_was = false, back_was = false;
+    bool next = Key('F') || (pad.buttons & kRight), back = Key('G') || (pad.buttons & kLeft);
+    int want = g_pose;
+    if (next && !next_was) want = g_pose + 1;
+    if (back && !back_was) want = g_pose - 1;
+    next_was = next, back_was = back;
+#ifdef BREAKDOWN_APP
+    for (auto& [at, number] : Plan().poses)
+        if (at > test_from && at <= test_to) want = int(number);
+#endif
+    if (want != g_pose) SetPose(ctx, want);
+
     WriteMatrix();
 #ifdef BREAKDOWN_APP
     if (test && test_to != test_from && test_to % 5 == 0)
@@ -581,7 +720,8 @@ bool PhotoPad(int port, input::Pad& pad) {
     bool held = (pad.buttons & 0xF0) ||
                 std::any_of(std::begin(pad.analog), std::end(pad.analog), [](uint8_t a) { return a > 0x20; });
 #ifdef BREAKDOWN_APP
-    for (int vk : {int('P'), int(VK_ESCAPE), int(VK_RETURN), int(VK_LBUTTON), int(VK_SPACE), int('E'), int('Q'), int('R'), int('H')})
+    for (int vk : {int('P'), int(VK_ESCAPE), int(VK_RETURN), int(VK_LBUTTON), int(VK_SPACE), int('E'), int('Q'), int('R'), int('H'),
+                   int('F'), int('G')})
         if (GetAsyncKeyState(vk) & 0x8000) held = true;
 #endif
     if (g_on || (g_hold && held)) {
@@ -630,17 +770,20 @@ void DrawPhotoMode() {
         const char* keys;
         const char* what;
     };
+    std::string pose = std::string("Pose: ") + kPoses[g_pose].name;
     const Line kKeys[] = {{"MOUSE", "Look"},      {"W A S D", "Move"},       {"SPACE  CTRL", "Up and down"},
-                          {"SHIFT  ALT", "Faster, slower"}, {"WHEEL", "Zoom"}, {"ENTER  CLICK", "Take picture"},
-                          {"H", "Hide this"}, {"R", "Reset camera"}, {"P  ESC", "Back to the game"}};
+                          {"SHIFT  ALT", "Faster, slower"}, {"WHEEL", "Zoom"}, {"F  G", pose.c_str()},
+                          {"ENTER  CLICK", "Take picture"}, {"H", "Hide this"}, {"R", "Reset camera"},
+                          {"P  ESC", "Back to the game"}};
     const Line kPad[] = {{"R STICK", "Look"},     {"L STICK", "Move"},          {"RT  LT", "Up and down"},
-                         {"L3", "Faster"},        {"LB  RB", "Zoom"},           {"A", "Take picture"},
-                         {"Y", "Hide this"},      {"X", "Reset camera"},        {"B", "Back to the game"}};
+                         {"L3", "Faster"},        {"LB  RB", "Zoom"},           {"D-PAD L  R", pose.c_str()},
+                         {"A", "Take picture"},   {"Y", "Hide this"},           {"X", "Reset camera"},
+                         {"B", "Back to the game"}};
     const Line* lines = pad ? kPad : kKeys;
-    const int count = 9;
+    const int count = 10;
     float line_h = em * 1.45f, key_w = em * 7.2f, pad_x = em * 1.1f, pad_y = em * 0.9f;
     float title = em * 1.1f;
-    float box_w = em * 16.5f;
+    float box_w = em * 18.0f;
     float box_h = pad_y * 2 + title * 1.6f + (g_help ? count * line_h : 0) + (msg.empty() ? 0 : line_h * 1.2f);
     float x0 = std::floor(left + ph * 0.03f), y0 = std::floor(bottom - ph * 0.03f - box_h);
     dl->AddRectFilled(ImVec2(x0, y0), ImVec2(x0 + box_w, y0 + box_h), bg, em * 0.3f);

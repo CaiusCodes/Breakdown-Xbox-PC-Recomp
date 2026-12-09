@@ -223,9 +223,24 @@ bool ReadLocked(int port, Pad& p) {
     return true;
 }
 
+std::mutex g_override_lock;
+bool g_overridden[4] = {};
+Pad g_override[4];
+
 }  // namespace
 
+void Override(int port, const Pad* pad) {
+    if (port < 0 || port >= 4) return;
+    std::lock_guard lock(g_override_lock);
+    g_overridden[port] = pad != nullptr;
+    if (pad) g_override[port] = *pad;
+}
+
 Pad Poll(int port) {
+    if (port >= 0 && port < 4) {
+        std::lock_guard lock(g_override_lock);
+        if (g_overridden[port]) return g_override[port];
+    }
     Pad p;
     // breakdown-recomp patch: a test run plays its file on pad 1; no controller or keyboard reaches the game
     if (app::Testing()) {

@@ -15,6 +15,9 @@ void Init();  // window thread, before boot; the game code window starts it earl
 uint16_t HeldOnAnyController();  // face buttons as XINPUT_GAMEPAD_A/B/X/Y masks, GameInfo::pad left out
 // the controller on that port, then GameInfo::pad
 Pad Poll(int port);
+// breakdown-recomp patch (photo mode poses): while set, Poll gives this pad on that port instead of the controller's,
+// keyboard's or a test file's; null lets it go
+void Override(int port, const Pad* pad);
 void Rumble(int port, uint16_t left, uint16_t right);
 void DeviceEvent(uint32_t id, bool added);  // breakdown-recomp patch (native Linux build): a pad plugged in or out
 

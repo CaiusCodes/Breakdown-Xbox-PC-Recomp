@@ -73,7 +73,20 @@ void Apply(const std::string& s, Pad& p) {
 
 }  // namespace
 
+namespace {
+bool g_overridden[4] = {};
+Pad g_override[4];
+}  // namespace
+
+// breakdown-recomp patch (photo mode poses): as core/input.cpp's
+void Override(int port, const Pad* pad) {
+    if (port < 0 || port >= 4) return;
+    g_overridden[port] = pad != nullptr;
+    if (pad) g_override[port] = *pad;
+}
+
 Pad Poll(int port) {
+    if (port >= 0 && port < 4 && g_overridden[port]) return g_override[port];
     static const std::vector<Press> script = LoadScript();
     static Press live{-1, "", 0};
     Pad p;

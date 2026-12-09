@@ -241,8 +241,9 @@ void GameMenu(app::MenuTab tab) {
         app::Row("Photo mode");
         ImGui::AlignTextToFramePadding();
         ImGui::TextDisabled("P, or L3 + R3");
-        app::Hint("In play: stops the game, hides the HUD and frees the camera. Enter, left click or A saves a "
-                  "picture to Pictures\\Breakdown. Esc or B goes back to the game.");
+        app::Hint("In play: stops the game, hides the HUD and frees the camera. F and G (d-pad left and right) pose "
+                  "Derrick, Enter, left click or A saves a picture to Pictures\\Breakdown, and Esc or B goes back "
+                  "to the game, with Derrick as he was.");
         bool changed = Check("Mouse look", g_mouse_look,
                              "Turn the view with the mouse. The cursor is held in the window while you play.");
         app::Row("Sensitivity");
