@@ -44,7 +44,7 @@ void Load() {
         // breakdown-recomp patch: a test run keeps the defaults (test_mode.cpp), but for the picture options its file
         // sets, to compare them
         for (const char* key : {"render_scale", "anisotropic_filtering", "anti_aliasing", "sharpening", "texture_detail",
-                                "aspect_ratio", "msaa"}) {
+                                "aspect_ratio", "msaa", "ai_textures"}) {
             std::string v = TestOption(key);
             if (v.empty()) continue;
             if (std::string(key) == "render_scale") t.insert(key, std::strtod(v.c_str(), nullptr));  // 1.5 too
@@ -88,6 +88,8 @@ void Load() {
     s.texture_detail = std::min(t["texture_detail"].value_or(s.texture_detail), 15u);
     s.msaa = t["msaa"].value_or(s.msaa);  // breakdown-recomp patch: 2, 4 or 8, else off
     if (s.msaa != 2 && s.msaa != 4 && s.msaa != 8) s.msaa = 0;
+    s.ai_textures = t["ai_textures"].value_or(s.ai_textures);  // breakdown-recomp patch: 2 or 4, else off
+    if (s.ai_textures != 2 && s.ai_textures != 4) s.ai_textures = 0;
     s.refresh_hz = std::min(t["refresh_rate"].value_or(s.refresh_hz), 1000u);
     s.aspect_ratio = t["aspect_ratio"].value_or(s.aspect_ratio);
     if (s.aspect_ratio > kAspectLast) s.aspect_ratio = kAspectFill;  // as before 21:9 and 32:9 came
@@ -122,6 +124,7 @@ toml::table Table() {
                   {"sharpening", int64_t(s.sharpen)},
                   {"texture_detail", int64_t(s.texture_detail)},
                   {"msaa", int64_t(s.msaa)},
+                  {"ai_textures", int64_t(s.ai_textures)},
                   {"refresh_rate", int64_t(s.refresh_hz)},
                   {"aspect_ratio", int64_t(s.aspect_ratio)}};
     for (const Option& o : kGame.options) {

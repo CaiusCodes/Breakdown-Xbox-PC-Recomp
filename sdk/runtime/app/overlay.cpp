@@ -575,6 +575,12 @@ void GraphicsPage(Settings& s) {
                             {{"Original", 0}, {"2x", 2}, {"4x", 4}, {"8x", 8}, {"16x", 16}},
                             "Anisotropic filtering: keeps floors and walls sharp at an angle."))
         Changed();
+    // breakdown-recomp patch (j, 2026-12-08): the game's textures upscaled by AI on this PC (gpu/ai_upscale.cpp)
+    if (RowChoice<uint32_t>("AI textures", s.ai_textures, {{"Off", 0}, {"2x", 2}, {"4x", 4}},
+                            "Experimental. Sharper textures, upscaled by AI from your own game files on this PC. Each "
+                            "texture is made the first time it shows up, then kept. A few signs keep their original "
+                            "look so their wording stays readable."))
+        Changed();
     if (RowSlider("Texture detail", s.texture_detail, 0, 15, s.texture_detail ? "+%d" : "Original",
                   "Sharper textures in the distance. High values can shimmer while moving; texture filtering helps."))
         Changed();
@@ -597,6 +603,7 @@ void ResetVideo(Settings& s) {
     s.diagnostics_log = d.diagnostics_log;
     s.anti_aliasing = d.anti_aliasing;
     s.msaa = d.msaa;
+    s.ai_textures = d.ai_textures;
     s.sharpen = d.sharpen;
     s.texture_detail = d.texture_detail;
     s.refresh_hz = d.refresh_hz;
