@@ -337,7 +337,8 @@ constexpr const char* kPadIcons[6][19] = {
     {"xbox_button_a", "xbox_button_b", "xbox_button_x", "xbox_button_y", "xbox_rb", "xbox_lb", "xbox_lt", "xbox_rt",
      "xbox_button_menu", "xbox_button_view", "xbox_ls", "xbox_rs", "xbox_dpad_up_outline", "xbox_dpad_down_outline",
      "xbox_dpad_left_outline", "xbox_dpad_right_outline", nullptr, "xbox_stick_l", "xbox_stick_r"},
-    {"playstation_button_cross", "playstation_button_circle", "playstation_button_square", "playstation_button_triangle",
+    {"playstation_button_cross_outline", "playstation_button_circle_outline", "playstation_button_square_outline",
+     "playstation_button_triangle_outline",
      "playstation_trigger_r1", "playstation_trigger_l1", "playstation_trigger_l2", "playstation_trigger_r2",
      "playstation5_button_options", "playstation5_button_create", "playstation_button_l3", "playstation_button_r3",
      "playstation_dpad_up_outline", "playstation_dpad_down_outline", "playstation_dpad_left_outline",
@@ -387,10 +388,12 @@ Rgba InkOf(const char* name) {
         {"xbox_button_b", Rgb(0xEF, 0x4E, 0x29)},
         {"xbox_button_x", Rgb(0x00, 0x9F, 0xEB)},
         {"xbox_button_y", Rgb(0xFE, 0xB5, 0x04)},
-        {"playstation_button_cross", Rgb(0x7C, 0x66, 0xE8)},
-        {"playstation_button_circle", Rgb(0xFF, 0x66, 0x66)},
-        {"playstation_button_square", Rgb(0xFF, 0x69, 0xF8)},
-        {"playstation_button_triangle", Rgb(0x40, 0xE2, 0xA0)},
+        // j, 2026-12-09 ("were there darker playstation icons"): the PlayStation's as Kenney's coloured outline icons,
+        // the ring and symbol in colour on a dark button, as on the controller
+        {"playstation_button_cross_outline", Rgb(0x7C, 0x66, 0xE8)},
+        {"playstation_button_circle_outline", Rgb(0xFF, 0x66, 0x66)},
+        {"playstation_button_square_outline", Rgb(0xFF, 0x69, 0xF8)},
+        {"playstation_button_triangle_outline", Rgb(0x40, 0xE2, 0xA0)},
     };
     for (const auto& c : kColours)
         if (std::strcmp(name, c.name) == 0) return c.ink;
