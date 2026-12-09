@@ -17,8 +17,9 @@
 // hero walks along minus it) and the position (+0x30).
 //
 // Zoom goes through the field of view's widening (widescreen.cpp), so the projection and every culling test follow
-// it. The HUD (the 2D display's draw 0x128FD0) is left out while photo mode is on. A picture is the window's frame
-// as shown, in the display's shape, without the overlay (app::RequestScreenPicture), into Pictures\Breakdown.
+// it. The HUD (the 2D display's draw 0x128FD0) is left out while photo mode is on, and the hero gets his head back
+// (ShowHead below). A picture is the window's frame as shown, in the display's shape, without the overlay
+// (app::RequestScreenPicture), into Pictures\Breakdown.
 #include "common/app_build.h"  // breakdown-recomp patch: BREAKDOWN_APP
 #include <algorithm>
 #include <atomic>
@@ -84,6 +85,7 @@ constexpr float kSpeed = 50.0f;      // units a second (a unit is about 10 cm: t
 constexpr float kRange = 150.0f;     // how far the camera may go across from where photo mode started
 constexpr float kAbove = 10.0f;      // and above it (office ceilings are about 13 over the eyes)
 constexpr float kOverFloor = 3.0f;   // and down to this far over the hero's feet (12 under the start without him)
+constexpr float kHeadClear = 6.0f;   // the hero's head is shown once the camera is this far from his eyes
 constexpr float kMouseDeg = 0.04f;   // degrees a mouse count, as mouse look at 100%
 constexpr float kStickDeg = 120.0f;  // degrees a second, a stick all the way over
 
@@ -209,6 +211,55 @@ bool CanStart() {
 
 float SettingFov() { return g_field_of_view > kGameFov + 0.5f ? std::min(float(g_field_of_view), 110.0f) : kGameFov; }
 
+// breakdown-recomp patch (j, 2026-12-09: "hero's body has no head! ... can we fix that for photo mode?"): the game has
+// two hero characters in its character table (0x248FE0, 0x34 bytes each, looked up by 0x64380): id 10, "me_fp" (the
+// first-person hero, no head) and id 9, "me_tp" ("with face"), both on the same model files. Each has three part
+// lists (entry +0x14..+0x1C), and each list three part groups (list +0x0C, +0x14, +0x18: two file ids, a count and
+// up to eight part numbers, 0x2C bytes) that the hero's draw reads every frame. The third-person groups add the head
+// (part 5), so while photo mode is on the first-person groups are given the third-person parts, and put back after.
+constexpr uint32_t kHeroFp = 0x248FE0, kHeroTp = 0x249014;  // character table entries, ids 10 and 9
+constexpr uint32_t kGroupWords = 11;
+struct HeadGroup {
+    uint32_t at = 0;
+    uint32_t saved[kGroupWords] = {};
+};
+HeadGroup g_head[9];
+bool g_head_on = false;
+
+void ShowHead(bool on) {
+    if (on == g_head_on) return;
+    if (!on) {
+        for (const HeadGroup& h : g_head)
+            if (h.at)
+                for (uint32_t i = 0; i < kGroupWords; i++) kernel::W32(h.at + i * 4, h.saved[i]);
+        g_head_on = false;
+        LOGR("photo mode: the hero's head hidden again");
+        return;
+    }
+    for (HeadGroup& h : g_head) h.at = 0;
+    if (kernel::R16(kHeroFp) != 10 || kernel::R16(kHeroTp) != 9) return;
+    int swapped = 0;
+    for (uint32_t list = 0; list < 3; list++) {
+        uint32_t fp = kernel::R32(kHeroFp + 0x14 + list * 4), tp = kernel::R32(kHeroTp + 0x14 + list * 4);
+        if (!fp || !tp) continue;
+        static const uint32_t kGroupAt[3] = {0x0C, 0x14, 0x18};
+        for (int g = 0; g < 3; g++) {
+            uint32_t from = kernel::R32(tp + kGroupAt[g]), to = kernel::R32(fp + kGroupAt[g]);
+            // the same model files and a sane part count, or this is not the table this was written for
+            if (!from || !to || kernel::R32(from) != kernel::R32(to) || kernel::R32(from + 4) != kernel::R32(to + 4) ||
+                kernel::R32(from + 8) > kGroupWords - 3)
+                continue;
+            HeadGroup& h = g_head[list * 3 + g];
+            h.at = to;
+            for (uint32_t i = 0; i < kGroupWords; i++) h.saved[i] = kernel::R32(to + i * 4);
+            for (uint32_t i = 0; i < kGroupWords; i++) kernel::W32(to + i * 4, kernel::R32(from + i * 4));
+            swapped++;
+        }
+    }
+    g_head_on = true;
+    LOGR("photo mode: the hero's head shown (%d part groups)", swapped);
+}
+
 void Start() {
     uint32_t n = kernel::R32(kSlotCount);
     g_slot = g_game_slot < n ? g_game_slot : 0;
@@ -242,6 +293,7 @@ void Stop() {
     g_on = false;
     g_fov_now = 0;
     kernel::G<uint8_t>(kPaused) = g_paused_before;
+    ShowHead(false);
     g_hold = true;
     LOGR("photo mode: off");
 }
@@ -447,6 +499,8 @@ void Frame(X86Context& ctx) {
     }
     to.y = std::clamp(to.y, c.floor, c.start.y + kAbove);
     c.pos = to;
+    // the head sits around the eyes, where the camera starts: shown once the camera is clear of it
+    ShowHead(Len(c.pos - c.start) > kHeadClear);
 
     // zoom: the wheel, + and -, the white and black buttons (LB and RB), the d-pad
     float fov_step = 0;
