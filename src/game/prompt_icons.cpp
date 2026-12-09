@@ -1124,11 +1124,15 @@ void PromptGroupsBegin(uint32_t display) {
         float sx = std::abs(F32(at + 0x20)), sy = std::abs(F32(at + 0x24));
         c.cx = F32(at) + F32(at + 0x18) * sx / 2;
         c.cy = F32(at + 4) + F32(at + 0x1C) * sy / 2 + 16;
-        if (base && arrows) c.cx = ax / float(arrows), c.cy = ay / float(arrows) + 16;
+        const float arrows_cx = arrows ? ax / float(arrows) : 0, arrows_cy = arrows ? ay / float(arrows) + 16 : 0;
+        if (base && arrows) c.cx = arrows_cx, c.cy = arrows_cy;
         // j, 2026-11-29 (mark 110236, the Shift prompt: "make sure it's centered on the green glow"): a stick's click
         // (no arrows) is the stick drawn whole, its top above its base; the cap sits in the middle of both (321,333.6
-        // there, the glow's centre 320.5,332.5) rather than on the base alone, 6 pixels low.
-        if (base && !arrows && top) {
+        // there, the glow's centre 320.5,332.5) rather than on the base alone, 6 pixels low. j, 2026-12-09 (the walk
+        // prompt: "make sure that the icons are centered ... in their green glow"): a pushed stick too, whose arrows'
+        // centre (321.5,321.5) is 12 pixels above its glow; its arrows move down with it (top 297..316 and base 306..339
+        // there: 334)
+        if (base && top) {
             float y0 = std::min(F32(base + 4), F32(top + 4));
             float y1 = std::max(F32(base + 4) + F32(base + 0x1C) * sy, F32(top + 4) + F32(top + 0x1C) * std::abs(F32(top + 0x24)));
             c.cy = (y0 + y1) / 2 + 16;
@@ -1155,10 +1159,11 @@ void PromptGroupsBegin(uint32_t display) {
                 }
                 continue;
             }
-            float qx = F32(q) + F32(q + 0x18) * std::abs(F32(q + 0x20)) / 2 - c.cx;
-            float qy = F32(q + 4) + F32(q + 0x1C) * std::abs(F32(q + 0x24)) / 2 + 16 - c.cy;
+            float qx = F32(q) + F32(q + 0x18) * std::abs(F32(q + 0x20)) / 2 - arrows_cx;
+            float qy = F32(q + 4) + F32(q + 0x1C) * std::abs(F32(q + 0x24)) / 2 + 16 - arrows_cy;
             float dx = std::abs(qx) > std::abs(qy) ? (qx > 0 ? 6.0f : -6.0f) : 0;
             float dy = dx == 0 ? (qy > 0 ? 6.0f : -6.0f) : 0;
+            dx += c.cx - arrows_cx, dy += c.cy - arrows_cy;  // round the cap where it sits
             for (auto [a, d] : {std::pair{q, dx}, std::pair{q + 4, dy}}) {
                 g_hidden.push_back({a, kernel::R32(a)});
                 kernel::W32(a, std::bit_cast<uint32_t>(F32(a) + d));
