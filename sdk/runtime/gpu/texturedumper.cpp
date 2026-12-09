@@ -20,6 +20,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <cctype>
@@ -630,7 +631,7 @@ bool KnownForAi(const TextureDesc& d, uint64_t bytes) {
 
 // the key a known texture's AI image goes by: its own key (palette and all) and the scale
 uint64_t AiKey(uint64_t key) {
-    uint32_t tag[] = {0x41495458u, g.set.ai};  // "AITX"
+    uint32_t tag[] = {0x41495432u, g.set.ai};  // "AIT2": grain added (older caches are not reused)
     uint64_t k = Hash(tag, sizeof(tag), key);
     return k ? k : 2;
 }
@@ -761,6 +762,77 @@ Level CompressRgba(const std::vector<uint8_t>& px, uint32_t w, uint32_t h, bool 
     return l;
 }
 
+// RGB of the console's image (sw x sh) at w x h, Catmull-Rom, edges clamped
+std::vector<float> ResizeRgbCubic(const uint8_t* src, uint32_t sw, uint32_t sh, uint32_t w, uint32_t h) {
+    auto taps = [](uint32_t n, uint32_t sn, std::vector<int>& idx, std::vector<float>& wt) {
+        idx.resize(size_t(n) * 4), wt.resize(size_t(n) * 4);
+        for (uint32_t i = 0; i < n; i++) {
+            float f = (i + 0.5f) * sn / n - 0.5f, b = std::floor(f), t = f - b;
+            float k[4] = {((-0.5f * t + 1.0f) * t - 0.5f) * t, (1.5f * t - 2.5f) * t * t + 1.0f,
+                          ((-1.5f * t + 2.0f) * t + 0.5f) * t, (0.5f * t - 0.5f) * t * t};
+            for (int j = 0; j < 4; j++) {
+                idx[i * 4 + j] = std::clamp(int(b) - 1 + j, 0, int(sn) - 1);
+                wt[i * 4 + j] = k[j];
+            }
+        }
+    };
+    std::vector<int> xi, yi;
+    std::vector<float> xw, yw;
+    taps(w, sw, xi, xw);
+    taps(h, sh, yi, yw);
+    std::vector<float> row(size_t(w) * sh * 3), out(size_t(w) * h * 3);
+    for (uint32_t y = 0; y < sh; y++)
+        for (uint32_t x = 0; x < w; x++)
+            for (uint32_t c = 0; c < 3; c++) {
+                float v = 0;
+                for (int j = 0; j < 4; j++) v += xw[x * 4 + j] * src[(size_t(y) * sw + xi[x * 4 + j]) * 4 + c];
+                row[(size_t(y) * w + x) * 3 + c] = v;
+            }
+    for (uint32_t y = 0; y < h; y++)
+        for (uint32_t x = 0; x < w; x++)
+            for (uint32_t c = 0; c < 3; c++) {
+                float v = 0;
+                for (int j = 0; j < 4; j++) v += yw[y * 4 + j] * row[(size_t(yi[y * 4 + j]) * w + x) * 3 + c];
+                out[(size_t(y) * w + x) * 3 + c] = v;
+            }
+    return out;
+}
+
+// the AI smooths away the console's fine grain: the original's fine detail (its cubic upscale less a blur of it)
+// is added back, softened where it is strong so hard edges and bold patterns do not get harsh
+void AddGrain(std::vector<uint8_t>& px, uint32_t w, uint32_t h, const uint8_t* src, uint32_t sw, uint32_t sh) {
+    std::vector<float> up = ResizeRgbCubic(src, sw, sh, w, h), tmp(up.size()), blur(up.size());
+    float sigma = float(w) / sw;  // 2 pixels at 2x, 4 at 4x
+    int r = int(std::ceil(sigma * 3));
+    std::vector<float> k(size_t(r) * 2 + 1);
+    float sum = 0;
+    for (int i = -r; i <= r; i++) sum += k[i + r] = std::exp(-0.5f * i * i / (sigma * sigma));
+    for (float& v : k) v /= sum;
+    for (uint32_t y = 0; y < h; y++)
+        for (uint32_t x = 0; x < w; x++)
+            for (uint32_t c = 0; c < 3; c++) {
+                float v = 0;
+                for (int i = -r; i <= r; i++)
+                    v += k[i + r] * up[(size_t(y) * w + std::clamp(int(x) + i, 0, int(w) - 1)) * 3 + c];
+                tmp[(size_t(y) * w + x) * 3 + c] = v;
+            }
+    for (uint32_t y = 0; y < h; y++)
+        for (uint32_t x = 0; x < w; x++)
+            for (uint32_t c = 0; c < 3; c++) {
+                float v = 0;
+                for (int i = -r; i <= r; i++)
+                    v += k[i + r] * tmp[(size_t(std::clamp(int(y) + i, 0, int(h) - 1)) * w + x) * 3 + c];
+                blur[(size_t(y) * w + x) * 3 + c] = v;
+            }
+    constexpr float kStrength = 0.7f, kSoft = 24.0f;
+    for (size_t i = 0, n = size_t(w) * h; i < n; i++)
+        for (uint32_t c = 0; c < 3; c++) {
+            float g = up[i * 3 + c] - blur[i * 3 + c];
+            g *= kStrength * kSoft / (kSoft + std::fabs(g));
+            px[i * 4 + c] = uint8_t(std::clamp(px[i * 4 + c] + g + 0.5f, 0.0f, 255.0f));
+        }
+}
+
 // on the AI thread: the console's image upscaled (scale 2 or 4), block compressed with its whole mip chain, saved to
 // path, then handed to Take
 void MakeAiImage(uint64_t key, Image src, uint32_t scale, fs::path path, uint32_t revision) {
@@ -771,6 +843,7 @@ void MakeAiImage(uint64_t key, Image src, uint32_t scale, fs::path path, uint32_
     if (ok) {
         uint32_t w = src.width * 4, h = src.height * 4;
         if (scale == 2) px = HalveRgba(px, w, h), w /= 2, h /= 2;
+        AddGrain(px, w, h, top.px.data(), src.width, src.height);
         bool alpha = false;
         for (size_t i = 3; i < px.size() && !alpha; i += 4) alpha = px[i] != 255;
         Image img;
