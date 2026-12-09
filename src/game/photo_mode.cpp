@@ -142,6 +142,8 @@ bool g_hold = false;            // after photo mode, the game gets no buttons un
 std::mutex g_msg_lock;
 std::string g_msg;              // "Saved ..." under the help
 int64_t g_msg_until = 0;
+std::atomic<int64_t> g_shot_at{0};  // when the last picture was taken: the camera button lights up
+std::atomic<int> g_shot_frames{0};  // and the frames it stays lit for at least, however slow they are
 
 int64_t NowMs() {
     using namespace std::chrono;
@@ -267,7 +269,10 @@ void ShowHead(bool on) {
 // state 0x22E80), so every pose is one of the game's own moves at a chosen frame, and the game's frame step is held at
 // 1/30 s meanwhile so the frames are the same at any frame rate. Before each pose, and when photo mode ends, the hero
 // (his whole character, 0x79A0 bytes from the pool 0x2A97A0, and his task past its links) is put back as photo mode
-// found him. The player has no lying-down move: knock-downs come only from hits.
+// found him. Lying down (the moves the game calls Huse: down from standing or a crouch, prone, crawling) is the
+// player's own, but only under something low: the hero's flag +0x5D78, set while 0x59F80 finds the hero in a low place
+// (0x5AD00 on), is what the scripts read (native 469) before they lie him down, and back in the open they get him up
+// again. The prone poses hold that flag, with the spot it was set at (+0x5D7C) where he is, so he stays down anywhere.
 constexpr uint32_t kTaskRoot = 0x298A40;   // the task tree the main loop runs (first task at +8, next at +0x18)
 constexpr uint32_t kCharUpdate = 0x3E710;  // a character task's update (the task's character index at +0x142)
 constexpr uint32_t kCharOf = 0x4FF20;      // (index) the character
@@ -278,19 +283,24 @@ constexpr uint32_t kFrameTimes[] = {0x29BD3C, 0x29BD38, 0x434F68};  // seconds, 
 
 enum PadBit : uint8_t { kBlack = 0x10, kLT = 0x40, kRT = 0x80 };  // analog buttons, as bits
 constexpr uint16_t kStickL = 0x40, kStickR = 0x80;
+constexpr uint32_t kLowPlace = 0x5D78, kLowSpot = 0x5D7C;  // the hero's "under something low" flag and its spot
 struct PoseStep {
     int frames;
-    uint16_t buttons;  // digital
-    uint8_t analog;    // PadBit
+    uint16_t buttons;      // digital
+    uint8_t analog;        // PadBit
+    bool forward = false;  // the left stick pushed forward
 };
 struct Pose {
     const char* name;
     PoseStep steps[6];
+    bool low = false;  // as if under something low: lying down and crawling (j: "i swear he can go prone")
 };
 // tried in bettou (2026-12-09): no kick came from any press, both triggers together, a direction, a hold or a chain
 const Pose kPoses[] = {
     {"Original", {}},
     {"Crouching", {{4, kStickR, 0}, {20, 0, 0}}},
+    {"Prone", {{4, kStickR, 0}, {20, 0, 0}}, true},
+    {"Crawling", {{4, kStickR, 0}, {20, 0, 0}, {12, 0, 0, true}}, true},
     {"Crouch punch", {{4, kStickR, 0}, {18, 0, 0}, {3, 0, kLT}, {3, 0, 0}}},
     {"Jumping", {{3, 0, kBlack}, {5, 0, 0}}},
     {"Jump tuck", {{3, 0, kBlack}, {13, 0, 0}}},
@@ -357,7 +367,12 @@ void SetPose(X86Context& ctx, int which) {
         pad.buttons = st.buttons;
         for (int b = 0; b < 8; b++)
             if (st.analog & (1 << b)) pad.analog[b] = 255;
+        if (st.forward) pad.ly = 32767;
         for (int i = 0; i < st.frames; i++, frames++) {
+            if (pose.low) {
+                kernel::W16(g_hero + kLowPlace, 1);
+                for (uint32_t k = 0; k < 12; k += 4) kernel::W32(g_hero + kLowSpot + k, kernel::R32(g_hero + k));
+            }
             input::Override(0, &pad);
             kernel::CallGuest(ctx, kPadPoll, {});
             kernel::CallGuest(ctx, kPadButtons, {});
@@ -446,6 +461,8 @@ std::filesystem::path PicturesDir() {
 }
 
 void TakePicture() {
+    g_shot_at = NowMs();
+    g_shot_frames = 3;
 #ifdef BREAKDOWN_APP
     std::filesystem::path dir = PicturesDir();
     std::error_code ec;
@@ -765,7 +782,8 @@ void DrawPhotoMode() {
         for (int i = 0; i < 6; i++) pts[i] = ImVec2(c.x + r * std::cos(i * kPi / 3), c.y + r * std::sin(i * kPi / 3));
         dl->AddConvexPolyFilled(pts, 6, col);
     };
-    bool pad = g_pad.connected && !app::Testing();
+    // the controller's lines while one is connected (a test run: "photo_pad 1")
+    bool pad = app::Testing() ? app::TestOption("photo_pad") == "1" : g_pad.connected;
     struct Line {
         const char* keys;
         const char* what;
@@ -804,6 +822,29 @@ void DrawPhotoMode() {
         }
     }
     if (!msg.empty()) dl->AddText(font, em, ImVec2(x, y + line_h * 0.2f), muted, msg.c_str());
+
+    // the camera button (j, 2026-12-09: "add a photo icon button to take the picture", then "remove the click
+    // text under the camera icon"), bottom right: a click or a tap on it takes the picture, as a left click anywhere,
+    // Enter or the controller's A do, and it lights up red as each picture is taken
+    if (g_help) {
+        float r = std::round(em * 2.0f);  // the hexagon's corners; it stands 1.73 r high
+        float cx = std::floor(left + pw - ph * 0.03f - em * 0.9f - r);
+        float cy = std::floor(bottom - ph * 0.03f - em * 0.9f - r * 0.866f);
+        bool lit = NowMs() - g_shot_at.load() < 250 || g_shot_frames > 0;
+        if (g_shot_frames > 0) g_shot_frames--;
+        float u = lit ? r * 0.92f : r;
+        ImVec2 pts[6];
+        for (int i = 0; i < 6; i++) pts[i] = ImVec2(cx + u * std::cos(i * kPi / 3), cy + u * std::sin(i * kPi / 3));
+        dl->AddConvexPolyFilled(pts, 6, lit ? red : bg);
+        dl->AddPolyline(pts, 6, red, ImDrawFlags_Closed, std::max(2.0f, std::round(em * 0.14f)));
+        // a camera: body, the bump on top, the lens as a ring and the flash
+        ImU32 ink = lit ? IM_COL32(13, 9, 10, 255) : text, hole = lit ? red : bg;
+        dl->AddRectFilled(ImVec2(cx - u * 0.2f, cy - u * 0.4f), ImVec2(cx + u * 0.2f, cy - u * 0.2f), ink, u * 0.06f);
+        dl->AddRectFilled(ImVec2(cx - u * 0.52f, cy - u * 0.27f), ImVec2(cx + u * 0.52f, cy + u * 0.36f), ink, u * 0.1f);
+        dl->AddCircleFilled(ImVec2(cx, cy + u * 0.05f), u * 0.24f, hole, 32);
+        dl->AddCircleFilled(ImVec2(cx, cy + u * 0.05f), u * 0.13f, ink, 32);
+        dl->AddCircleFilled(ImVec2(cx + u * 0.37f, cy - u * 0.15f), u * 0.05f, hole, 12);
+    }
 }
 #else
 void DrawPhotoMode() {}
