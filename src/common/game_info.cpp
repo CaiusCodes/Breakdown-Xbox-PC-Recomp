@@ -161,7 +161,7 @@ const app::GameInfo app::kGame = {
                 {"completion_100", &breakdown::g_completion_100, nullptr},  // Extras all open (src/game/unlocks.cpp)
                 {"skip_intro", &breakdown::g_skip_intro, nullptr},  // start at the title (src/game/intro_skip.cpp)
                 {"infinite_health", &breakdown::g_infinite_health, nullptr},  // cheat (src/game/cheats.cpp)
-                {"speedrun_timer", &breakdown::g_speedrun_timer, nullptr},  // F1 > Game > Speedrun (speedrun_timer.cpp)
+                {"speedrun_timer", &breakdown::g_speedrun_timer, nullptr},  // F1 > Speedrun (speedrun_timer.cpp)
                 {"speedrun_timing", nullptr, &breakdown::g_speedrun_timing},  // 0 without loads, 1 real time
                 {"speedrun_splits", &breakdown::g_speedrun_splits, nullptr},
                 {"language", nullptr, &breakdown::g_language}},  // text language, 0 English (src/game/language.cpp)
