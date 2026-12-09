@@ -1056,6 +1056,7 @@ void LoadMenuFont() {
     for (ExtraFont& e : ExtraFonts()) {
         e.ranges.clear();
         std::sort(e.codes.begin(), e.codes.end());
+        e.codes.erase(std::unique(e.codes.begin(), e.codes.end()), e.codes.end());
         for (uint32_t c : e.codes) {
             if (!c || c > 0xFFFF) continue;  // ImWchar is 16 bits here
             if (e.ranges.size() >= 2 && e.ranges.back() + 1 == c) e.ranges.back() = ImWchar(c);

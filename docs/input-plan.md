@@ -252,8 +252,10 @@ Original Xbox use Kenney's Input Prompts 1.5A (CC0, kenney.nl/assets/input-promp
 Mouse, Xbox Series, PlayStation Series, Nintendo Switch and Steam Deck sets, kept in res/prompts/kenney with their
 `name: U+XXXX` maps and built into the executable (CMakeLists.txt writes kenney_icons_data.cpp at configure time;
 src/game/kenney_icons.{h,cpp} look names up). Original Xbox keeps the console's art and the round caps. Each icon is
-white over a dark backing (the solid twin of an `_outline` icon, so a d-pad direction or a mouse button shows which
-one), drawn by canvas::Icon on the textures and by an ImGui font (app::AddOverlayFont, 160 px, only the code points
+white over a dark backing (the solid twin of an `_outline` icon, so a mouse button shows which one); Xbox A B X Y and
+the PlayStation symbols take Kenney's own colours (its `_color` icons: the button coloured, its letter dark on the
+backing) and a d-pad direction is red on a white cross, as Kenney's coloured d-pad (j, 2026-12-09: "in the kenney
+icons pack we had colored ones"); keys and the mouse stay white, drawn by canvas::Icon on the textures and by an ImGui font (app::AddOverlayFont, 160 px, only the code points
 used) over the picture and in F1 > Controls, where each binding shows its icon before its name. A key Kenney has no
 icon for (the keypad's, the right-hand modifiers, F13 to F24, layout characters) keeps its drawn cap, now a white
 key like Kenney's. In pad prompts the movement and look sticks get Kenney's stick icons. The Steam Deck style is

@@ -362,6 +362,37 @@ std::string SolidOf(const std::string& name) {
     return name.substr(0, name.size() - 8);
 }
 
+// the d-pad's outline-only cross under a direction's outline icon ("xbox_dpad_up_outline" -> "xbox_dpad_none"); empty
+// for any other icon
+std::string DpadNoneOf(const std::string& name) {
+    size_t d = name.find("_dpad_");
+    if (d == std::string::npos || SolidOf(name).empty()) return {};
+    return name.substr(0, d) + "_dpad_none";
+}
+
+// Kenney's colours (j, 2026-12-09: "in the kenney icons pack we had colored ones"): an Xbox or PlayStation face button
+// in its own colour, as Kenney's _color icons draw it (the letter or symbol cut out, so dark on the backing); white for
+// the rest, keys and the mouse included (plain silhouettes)
+Rgba InkOf(const char* name) {
+    static const struct {
+        const char* name;
+        Rgba ink;
+    } kColours[] = {
+        {"xbox_button_a", Rgb(0x7D, 0xB7, 0x00)},
+        {"xbox_button_b", Rgb(0xEF, 0x4E, 0x29)},
+        {"xbox_button_x", Rgb(0x00, 0x9F, 0xEB)},
+        {"xbox_button_y", Rgb(0xFE, 0xB5, 0x04)},
+        {"playstation_button_cross", Rgb(0x7C, 0x66, 0xE8)},
+        {"playstation_button_circle", Rgb(0xFF, 0x66, 0x66)},
+        {"playstation_button_square", Rgb(0xFF, 0x69, 0xF8)},
+        {"playstation_button_triangle", Rgb(0x40, 0xE2, 0xA0)},
+    };
+    for (const auto& c : kColours)
+        if (std::strcmp(name, c.name) == 0) return c.ink;
+    return kIconInk;
+}
+const Rgba kDpadInk = Rgb(0xE7, 0x32, 0x46);  // Kenney's red for the d-pad's direction
+
 // Kenney's icon centred on (x, y) in a cap of radius R; a: how opaque. false when there is none (then the caller draws
 // its own)
 bool DrawKenney(Painter& p, kenney::Set set, const char* name, float x, float y, float R, float a = 1) {
@@ -385,8 +416,16 @@ bool DrawKenney(Painter& p, kenney::Set set, const char* name, float x, float y,
     } else {
         back(0.12f, 0.12f, 0.88f, 0.88f);
     }
+    // a d-pad direction as Kenney's coloured d-pad draws it: the cross white, the direction red (its outline icon in
+    // red, the outline-only cross white over it to keep the rim)
+    if (uint32_t none = solid ? kenney::Code(set, DpadNoneOf(name).c_str()) : 0) {
+        p.Icon(set, solid, x, y, w, h, A(kIconInk));
+        p.Icon(set, code, x, y, w, h, A(kDpadInk));
+        p.Icon(set, none, x, y, w, h, A(kIconInk));
+        return true;
+    }
     if (solid) p.Icon(set, solid, x, y, w, h, A(kIconBack));
-    p.Icon(set, code, x, y, w, h, A(kIconInk));
+    p.Icon(set, code, x, y, w, h, A(InkOf(name)));
     return true;
 }
 
@@ -1268,6 +1307,7 @@ void LoadPromptIcons() {
     auto add = [&](kenney::Set set, const char* name) {
         if (uint32_t c = name ? kenney::Code(set, name) : 0) codes[set].push_back(c);
         if (uint32_t c = name ? kenney::Code(set, SolidOf(name).c_str()) : 0) codes[set].push_back(c);  // its backing
+        if (uint32_t c = name ? kenney::Code(set, DpadNoneOf(name).c_str()) : 0) codes[set].push_back(c);  // d-pad rim
     };
     for (const KeyIcon& k : kKeyIcons) add(kenney::kKeys, k.icon);
     for (const KeyIcon& k : kCharIcons) add(kenney::kKeys, k.icon);
