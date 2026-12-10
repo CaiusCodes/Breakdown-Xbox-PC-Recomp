@@ -51,6 +51,8 @@ void Load() {
             else t.insert(key, int64_t(std::strtoll(v.c_str(), nullptr, 10)));
         }
         if (TestOption("dump_textures") == "1") t.insert("dump_textures", true);  // to look at the game's own textures
+        // breakdown-recomp patch: "texture_pack NAME" (a folder in textures\replacement) to check a pack
+        if (std::string v = TestOption("texture_pack"); !v.empty()) t.insert("texture_pack", v);
         // breakdown-recomp patch (overnight audit): "vsync 0" to measure frame rates above the display's
         if (std::string v = TestOption("vsync"); !v.empty()) t.insert("vsync", v != "0");
         // and the title's own on/off settings a test file names (e.g. hide_black_bars 1)
@@ -73,6 +75,10 @@ void Load() {
     s.vsync = t["vsync"].value_or(s.vsync);
     s.aniso = t["anisotropic_filtering"].value_or(s.aniso);
     s.custom_textures = t["custom_textures"].value_or(s.custom_textures);
+    // breakdown-recomp patch: a folder's own name, never a path out of textures\replacement
+    s.texture_pack = t["texture_pack"].value_or(s.texture_pack);
+    if (s.texture_pack.find_first_of("/\\:") != std::string::npos || s.texture_pack == "." || s.texture_pack == "..")
+        s.texture_pack.clear();
     s.dump_textures = t["dump_textures"].value_or(s.dump_textures);
     s.texture_dump_format = std::min(t["texture_dump_format"].value_or(s.texture_dump_format), 1u);
     s.join_ip = t["join_ip"].value_or(s.join_ip);
@@ -112,6 +118,7 @@ toml::table Table() {
                   {"vsync", s.vsync},
                   {"anisotropic_filtering", int64_t(s.aniso)},
                   {"custom_textures", s.custom_textures},
+                  {"texture_pack", s.texture_pack},
                   {"dump_textures", s.dump_textures},
                   {"texture_dump_format", int64_t(s.texture_dump_format)},
                   {"join_ip", s.join_ip},

@@ -76,6 +76,7 @@ struct Latched {
     bool dumping = false;
     uint32_t format = 0;
     uint32_t ai = 0;  // breakdown-recomp patch: AI textures, 0 off, 2 or 4 times each way
+    std::string pack;  // breakdown-recomp patch: the texture pack's folder in textures\replacement, empty: all of it
     bool operator==(const Latched&) const = default;
 };
 
@@ -901,12 +902,34 @@ void ListAi(const fs::path& root) {
 // the settings into g.set; false when none changed
 bool LatchSettings() {
     const app::Settings& s = app::Get();
-    Latched now{s.custom_textures, s.dump_textures, s.texture_dump_format, s.ai_textures == 2 || s.ai_textures == 4 ? s.ai_textures : 0u};
+    Latched now{s.custom_textures, s.dump_textures, s.texture_dump_format,
+                s.ai_textures == 2 || s.ai_textures == 4 ? s.ai_textures : 0u, s.custom_textures ? s.texture_pack : ""};
     if (now == g.set) return false;
     bool ai_changed = now.ai != g.set.ai;
     g.set = now;
     fs::path root = app::Paths().textures;  // breakdown-recomp patch: Paths()
-    g.pack_dir = root / "replacement";
+    // breakdown-recomp patch (j, 2026-12-10): one pack's folder, or all of textures\replacement
+    fs::path pack_dir = root / "replacement";
+    if (!now.pack.empty()) pack_dir /= fs::path(std::u8string(now.pack.begin(), now.pack.end()));
+    if (pack_dir != g.pack_dir) {
+        g.pack_dir = pack_dir;
+        // the old folder's watch goes; the new one is watched (and listed) at the next Update, at once
+#ifdef _WIN32
+        if (g.watch != INVALID_HANDLE_VALUE) FindCloseChangeNotification(g.watch);
+        g.watch = INVALID_HANDLE_VALUE;
+#else
+        if (g.watch >= 0) close(g.watch);
+        g.watch = -1;
+#endif
+        g.watch_tries = 0;
+        g.changed.reset();
+        g.files.clear();  // nothing from the old pack, also while the new folder is missing
+        LOGR("texture pack: %s", now.pack.empty() ? "all of textures\\replacement" : now.pack.c_str());
+        std::lock_guard l(g.lock);
+        g.revision++;
+        g.asked.clear();
+        g.loaded.clear();
+    }
     if (ai_changed) {  // breakdown-recomp patch: AI textures
         ListAi(root);
         std::lock_guard l(g.lock);
@@ -921,7 +944,7 @@ bool LatchSettings() {
         g.dump_dir = root / "dumps";
         std::error_code ec;
         fs::create_directories(g.dump_dir, ec);
-        fs::create_directories(g.pack_dir, ec);  // ready for the edited images
+        fs::create_directories(root / "replacement", ec);  // ready for the edited images
         LOGR("texture dump: %s into %s", now.format == kDumpDds ? "DDS" : "PNG", Utf8(g.dump_dir).c_str());
     }
     // a texture dumped in the other format is dumped again

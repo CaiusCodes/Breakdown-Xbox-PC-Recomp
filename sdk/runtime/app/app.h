@@ -35,6 +35,9 @@ struct Settings {
     bool vsync = true;
     uint32_t aniso = 0;              // 0 as the game asks
     bool custom_textures = true;     // images in textures\replacement\ beside the exe replace the game's
+    // breakdown-recomp patch (j, 2026-12-10): the texture pack in use, a folder in textures\replacement\; empty: all
+    // of it (F1 > Textures)
+    std::string texture_pack;
     bool dump_textures = false;      // each texture once into textures\dumps\ beside the exe
     uint32_t texture_dump_format = 0;  // 0 PNG, 1 DDS
     std::string join_ip;                   // co-op: a host past the LAN the system link search also asks
@@ -61,7 +64,7 @@ inline constexpr float kMaxRenderScale = 4;
 bool MenuOpen();
 void OpenMenuPage(int page);  // breakdown-recomp patch: a test run's "menu" option: open on that page, -1 closes
 // breakdown-recomp patch: the settings menu's pages; GameInfo::menu adds its rows to each
-enum class MenuTab { Display, Graphics, Game, Controls };
+enum class MenuTab { Display, Graphics, Game, Controls, Textures };  // breakdown-recomp patch: Textures (j, 2026-12-10)
 // the menu's rows, for GameInfo::menu: each page is a table of a name and its control. Row starts a row and leaves the
 // next item at the control column's width (give it a hidden label, "##..."); Hint after the control is its
 // description, shown at the menu's foot while the row is under the mouse or selected with a pad or keys; Heading

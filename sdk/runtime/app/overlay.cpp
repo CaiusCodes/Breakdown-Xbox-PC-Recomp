@@ -9,6 +9,7 @@
 #include <windows.h>
 #ifdef _WIN32
 #include <psapi.h>
+#include <shellapi.h>  // breakdown-recomp patch: OpenFolder
 #else
 #include <sys/resource.h>
 #include <filesystem>
@@ -18,11 +19,13 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <cfloat>
 #include <cmath>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <string>
 #include <utility>
 #include <vector>
@@ -575,12 +578,6 @@ void GraphicsPage(Settings& s) {
                             {{"Original", 0}, {"2x", 2}, {"4x", 4}, {"8x", 8}, {"16x", 16}},
                             "Anisotropic filtering: keeps floors and walls sharp at an angle."))
         Changed();
-    // breakdown-recomp patch (j, 2026-12-08): the game's textures upscaled by AI on this PC (gpu/ai_upscale.cpp)
-    if (RowChoice<uint32_t>("AI textures", s.ai_textures, {{"Off", 0}, {"2x", 2}, {"4x", 4}},
-                            "Experimental. Sharper textures, upscaled by AI from your own game files on this PC. Each "
-                            "texture is made the first time it shows up, then kept. A few signs keep their original "
-                            "look so their wording stays readable."))
-        Changed();
     if (RowSlider("Texture detail", s.texture_detail, 0, 15, s.texture_detail ? "+%d" : "Original",
                   "Sharper textures in the distance. High values can shimmer while moving; texture filtering helps."))
         Changed();
@@ -603,7 +600,6 @@ void ResetVideo(Settings& s) {
     s.diagnostics_log = d.diagnostics_log;
     s.anti_aliasing = d.anti_aliasing;
     s.msaa = d.msaa;
-    s.ai_textures = d.ai_textures;
     s.sharpen = d.sharpen;
     s.texture_detail = d.texture_detail;
     s.refresh_hz = d.refresh_hz;
@@ -611,14 +607,124 @@ void ResetVideo(Settings& s) {
     Changed(true);
 }
 
-constexpr int kPages = 4;
-constexpr const char* kPageNames[kPages] = {"DISPLAY", "GRAPHICS", "GAME", "CONTROLS"};
+// breakdown-recomp patch (j, 2026-12-10: "a menu called Texture Packs"): TEXTURES, every texture option together: the
+// AI upscaling, the texture pack in use, and dumping the game's textures to make one
+std::string Utf8Name(const std::filesystem::path& p) {
+    std::u8string u = p.u8string();
+    return std::string(u.begin(), u.end());
+}
+
+// the folders in textures\replacement, each a pack, by name
+std::vector<std::string> TexturePacks() {
+    std::vector<std::string> out;
+    std::error_code ec;
+    for (std::filesystem::directory_iterator it(Paths().textures / "replacement", ec), end; !ec && it != end;
+         it.increment(ec)) {
+        std::string name = Utf8Name(it->path().filename());
+        if (it->is_directory(ec) && !name.empty() && name[0] != '.') out.push_back(name);
+    }
+    std::sort(out.begin(), out.end(), [](const std::string& a, const std::string& b) {
+        return std::lexicographical_compare(a.begin(), a.end(), b.begin(), b.end(), [](char x, char y) {
+            return std::tolower(static_cast<unsigned char>(x)) < std::tolower(static_cast<unsigned char>(y));
+        });
+    });
+    return out;
+}
+
+// a folder in the system's file manager, made first when missing
+void OpenFolder(const std::filesystem::path& dir) {
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    LOGR("settings menu: opening %s", Utf8Name(dir).c_str());
+#ifdef _WIN32
+    ShellExecuteW(nullptr, L"open", dir.wstring().c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+#else
+    std::string url = "file://";
+    for (unsigned char c : Utf8Name(dir)) {
+        if (std::isalnum(c) || c == '/' || c == '-' || c == '_' || c == '.' || c == '~') {
+            url += char(c);
+        } else {
+            char hex[4];
+            std::snprintf(hex, sizeof(hex), "%%%02X", c);
+            url += hex;
+        }
+    }
+    if (!SDL_OpenURL(url.c_str())) LOGR("settings menu: no file manager opened (%s)", SDL_GetError());
+#endif
+}
+
+// a button filling the control column
+bool RowButton(const char* label, const char* button, const char* hint) {
+    Row(label);
+    ImGui::PushID(label);
+    bool pressed = ImGui::Button(button, ImVec2(-FLT_MIN, 0));
+    ImGui::PopID();
+    Hint(hint);
+    return pressed;
+}
+
+void TexturesPage(Settings& s) {
+    const std::filesystem::path root = Paths().textures;
+    Heading("AI upscaling");
+    if (RowChoice<uint32_t>("Upscale the game's textures", s.ai_textures, {{"Off", 0}, {"AI 2x", 2}, {"AI 4x", 4}},
+                            "Experimental. Sharper textures, upscaled by AI on this PC from your own game files. A "
+                            "few signs stay original so their wording stays readable."))
+        Changed();
+
+    Heading("Texture packs");
+    static std::vector<std::string> packs;
+    static uint32_t frames = 0;
+    if (ImGui::IsWindowAppearing() || frames++ % 120 == 0) packs = TexturePacks();  // packs added while it is open
+    const std::string off = "\x01off";
+    std::vector<std::pair<std::string, std::string>> items{{"Off", off}, {"All", ""}};
+    for (const std::string& p : packs) items.push_back({p, p});
+    if (!s.texture_pack.empty() && std::find(packs.begin(), packs.end(), s.texture_pack) == packs.end())
+        items.push_back({s.texture_pack + " (missing)", s.texture_pack});
+    std::string pack = s.custom_textures ? s.texture_pack : off;
+    if (RowChoice<std::string>("Texture pack", pack, items,
+                               "Images that replace the game's textures. All uses the whole texture pack folder; a "
+                               "pack's name uses only its own folder.")) {
+        s.custom_textures = pack != off;
+        if (s.custom_textures) s.texture_pack = pack;
+        Changed();
+    }
+    std::filesystem::path pack_dir = root / "replacement";
+    if (s.custom_textures && !s.texture_pack.empty())
+        pack_dir /= std::filesystem::path(std::u8string(s.texture_pack.begin(), s.texture_pack.end()));
+    if (RowButton("Texture pack folder", "Open",
+                  "Opens the texture pack folder (the pack's own when one is picked). Put each pack in a folder of "
+                  "its own here."))
+        OpenFolder(pack_dir);
+
+    Heading("Make your own");
+    if (RowCheck("Dump textures", s.dump_textures,
+                 "Saves each texture the game shows, once. An edited copy with the same name in a texture pack "
+                 "replaces it. Slows the game while on."))
+        Changed();
+    if (RowChoice<uint32_t>("Dump format", s.texture_dump_format, {{"PNG", 0}, {"DDS", 1}},
+                            "PNG opens in any paint program. DDS keeps the console's own compression."))
+        Changed();
+    if (RowButton("Dumps folder", "Open", "Opens the folder the dumped textures go to."))
+        OpenFolder(root / "dumps");
+}
+
+// breakdown-recomp patch (j, 2026-12-10): the pages in the list's order, by MenuTab (TEXTURES after GRAPHICS)
+constexpr int kPages = 5;
+constexpr MenuTab kPageOrder[kPages] = {MenuTab::Display, MenuTab::Graphics, MenuTab::Textures, MenuTab::Game,
+                                        MenuTab::Controls};
+constexpr const char* kPageNames[kPages] = {"DISPLAY", "GRAPHICS", "GAME", "CONTROLS", "TEXTURES"};  // by MenuTab
+int PageAt(int tab) {  // the list position of a MenuTab
+    for (int i = 0; i < kPages; i++)
+        if (int(kPageOrder[i]) == tab) return i;
+    return 0;
+}
 
 void Page(Settings& s, int i) {
     Rows(true);
     MenuTab page = MenuTab(i);
     if (page == MenuTab::Display) DisplayPage(s);
     if (page == MenuTab::Graphics) GraphicsPage(s);
+    if (page == MenuTab::Textures) TexturesPage(s);
     if (kGame.menu && page != MenuTab::Display) kGame.menu(page);  // the game's rows (Display: inside)
     Rows(false);
 }
@@ -782,8 +888,9 @@ void Menu() {
         // LB and RB change the page
         if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) &&
             !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId)) {
-            if (ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false)) want_tab = (tab + kPages - 1) % kPages;
-            if (ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false)) want_tab = (tab + 1) % kPages;
+            if (ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false))
+                want_tab = int(kPageOrder[(PageAt(tab) + kPages - 1) % kPages]);
+            if (ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false)) want_tab = int(kPageOrder[(PageAt(tab) + 1) % kPages]);
             if (want_tab >= 0) LOGR("settings menu: LB or RB on a controller, page %d", want_tab);
         }
         const float hint_h = ImGui::GetTextLineHeight() * 3 + st.ItemSpacing.y;  // three lines of description
@@ -815,7 +922,8 @@ void Menu() {
             ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(0, 0, 0, 0));
             ImDrawList* nd = ImGui::GetWindowDrawList();
             const float item_h = 2.4f * em, hex_r = 0.55f * em, label = 0.95f * em;
-            for (int i = 0; i < kPages; i++) {
+            for (int at = 0; at < kPages; at++) {
+                const int i = int(kPageOrder[at]);  // breakdown-recomp patch: the MenuTab at this place in the list
                 if (want_tab == i) tab = i;
                 ImVec2 p = ImGui::GetCursorScreenPos();
                 char id[16];
