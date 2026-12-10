@@ -115,6 +115,7 @@ struct Pack {
     std::unordered_set<uint64_t> ai_files;  // the AI keys with a file in ai_dir; written by Update alone
     std::unordered_set<uint64_t> ai_keep;   // bytes keys left as the console's (kAiKeepOriginal, keep-original.txt)
     std::unordered_set<uint64_t> ai_keys;   // every AI key Key handed out since the setting was latched
+    std::unordered_map<uint64_t, uint64_t> ai_from;  // an AI key's console texture key, which Dump names it by
     std::unordered_map<uint64_t, Image> ai_src;  // the console's image (RGBA8) of an AI key with no file yet
     std::deque<std::function<void()>> ai_jobs;
     std::condition_variable ai_wake;
@@ -906,6 +907,9 @@ bool LatchSettings() {
                 s.ai_textures == 2 || s.ai_textures == 4 ? s.ai_textures : 0u, s.custom_textures ? s.texture_pack : ""};
     if (now == g.set) return false;
     bool ai_changed = now.ai != g.set.ai;
+    // breakdown-recomp patch: pack images already on the GPU go when packs are turned on or off or another is picked
+    // (the same texture has the same name in every pack)
+    if (now.replacing != g.set.replacing || now.pack != g.set.pack) g.builtin_changed = true;
     g.set = now;
     fs::path root = app::Paths().textures;  // breakdown-recomp patch: Paths()
     // breakdown-recomp patch (j, 2026-12-10): one pack's folder, or all of textures\replacement
@@ -934,6 +938,7 @@ bool LatchSettings() {
         ListAi(root);
         std::lock_guard l(g.lock);
         g.ai_keys.clear();
+        g.ai_from.clear();
         g.ai_src.clear();
         g.revision++;  // an image made for the old scale is dropped
         g.asked.clear();
@@ -1089,6 +1094,7 @@ uint64_t Key(const TextureDesc& d, const FormatInfo& fi, const uint8_t* guest, c
         if (g.ai_files.count(ai_key) || !src.levels.empty()) {
             std::lock_guard l(g.lock);
             g.ai_keys.insert(ai_key);
+            g.ai_from[ai_key] = key;
             if (!src.levels.empty()) g.ai_src[ai_key] = std::move(src);
             return ai_key;
         }
@@ -1108,10 +1114,13 @@ void ProvidePatch(uint64_t key, std::function<bool(const Image&, Image&)> make) 
 }
 
 void Dump(uint64_t key, const TextureDesc& d, const uint8_t* guest, const uint32_t* palette) {
-    if (!key || !g.set.dumping || g.files.count(key)) return;
+    if (!key || !g.set.dumping) return;
     {
         std::lock_guard l(g.lock);
-        if (g.ai_keys.count(key)) return;  // breakdown-recomp patch: an AI key is no console texture's name
+        // breakdown-recomp patch: a texture drawn AI upscaled is dumped as the console's, by its own name
+        if (auto it = g.ai_from.find(key); it != g.ai_from.end()) key = it->second;
+        else if (g.ai_keys.count(key)) return;
+        if (g.files.count(key)) return;
         if (!g.dumped.insert(key).second) return;
     }
     bool dds = g.set.format == kDumpDds;
