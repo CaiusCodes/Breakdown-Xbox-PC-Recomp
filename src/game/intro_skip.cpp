@@ -18,6 +18,8 @@
 
 namespace breakdown {
 
+void SpeedrunMovie(const char* name);  // speedrun_timer.cpp
+
 // settings.toml: skip_intro; off by default
 bool g_skip_intro = false;
 
@@ -55,5 +57,8 @@ X86_FUNC(sub_00011B30) {
     }
     __imp__sub_00011B30(ctx, base);
     // which movie played when, for logs and tests (park2's opening plays kyojin_miira over the running scene)
-    if ((ctx.eax & 0xFF) == 1) LOGR("breakdown: movie %s", name);
+    if ((ctx.eax & 0xFF) == 1) {
+        LOGR("breakdown: movie %s", name);
+        breakdown::SpeedrunMovie(name);  // speedrun_timer.cpp: New Game's credits start a run
+    }
 }

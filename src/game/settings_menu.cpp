@@ -41,6 +41,7 @@ extern bool g_matching_punches;  // src/common/keyboard_pad.cpp
 void BindingsMenu();            // src/common/keyboard_pad.cpp
 extern std::string g_start_area;  // src/game/level_select.cpp
 extern std::string g_start_spot;
+void SpeedrunPage();  // src/game/speedrun_timer.cpp: F1 > Speedrun
 
 #ifdef BREAKDOWN_APP
 namespace {
@@ -267,6 +268,10 @@ void GameMenu(app::MenuTab tab) {
         BindingsMenu();
         break;
     }
+    // breakdown-recomp patch (j, 2026-12-09: "a gui or tab for this"): the speedrun timer and its times
+    case app::MenuTab::Speedrun:
+        SpeedrunPage();
+        break;
     default:
         break;
     }

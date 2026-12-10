@@ -34,14 +34,21 @@ int64_t NowMs() {
 }  // namespace
 
 // game thread (menu_mouse.cpp): the title or the main menu ran this frame
-void TitleShown() { g_title_seen.store(NowMs(), std::memory_order_relaxed); }
+void SpeedrunTitle();  // speedrun_timer.cpp: a run still going at the title was given up
+void TitleShown() {
+    g_title_seen.store(NowMs(), std::memory_order_relaxed);
+    SpeedrunTitle();
+}
 
 #ifdef BREAKDOWN_APP
 // GameInfo::ui, each frame inside the ImGui frame
 void DrawPromptCaps();  // prompt_icons.cpp
 void DrawPhotoMode();   // photo_mode.cpp
 
+void DrawSpeedrunTimer();  // speedrun_timer.cpp
+
 void DrawBuildTag(double) {
+    DrawSpeedrunTimer();
     DrawPhotoMode();
     DrawPromptCaps();  // breakdown-recomp patch (GitHub issue #4): on Linux too, now the icons are drawn without GDI
     static bool shown = false;

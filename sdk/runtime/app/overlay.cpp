@@ -621,8 +621,8 @@ void ResetVideo(Settings& s) {
     Changed(true);
 }
 
-constexpr int kPages = 4;
-constexpr const char* kPageNames[kPages] = {"DISPLAY", "GRAPHICS", "GAME", "CONTROLS"};
+constexpr int kPages = 5;  // breakdown-recomp patch (j, 2026-12-09): SPEEDRUN, the timer and its times
+constexpr const char* kPageNames[kPages] = {"DISPLAY", "GRAPHICS", "GAME", "CONTROLS", "SPEEDRUN"};
 
 void Page(Settings& s, int i) {
     Rows(true);
