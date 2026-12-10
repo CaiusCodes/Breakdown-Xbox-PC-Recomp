@@ -29,6 +29,8 @@ Free and open-source.
 - **Image quality:** sharpening, anisotropic filtering and enhanced texture detail
 - **Display options:** fullscreen, borderless or windowed (Alt+Enter or F11), field of view, V-Sync and FPS counter
 - **Visual options:** glow, motion blur, the game's ghost image, gun smoke and black bars can be turned off and adjustable HUD
+- **Texture packs:** load replacement textures, import a pack from a .zip, or dump the game's textures to make your own
+- **AI texture upscaling (experimental):** 2x or 4x, done on your own PC from your own game files
 
 ### Controls & Quality of Life
 
@@ -47,6 +49,8 @@ Free and open-source.
 - **Six languages:** subtitles and menus in English (US), English (UK), Deutsch, Français, Español and Italiano
 - **Cheats:** infinite health, infinite energy, unlimited ammo, all items and weapons, and no clipping
 - **Level selection:** start a new game in any of the 22 areas
+- **Photo mode:** pause, fly the camera around Derrick, pose him and save pictures (P, or L3 + R3)
+- **Speedrun timer:** splits for every area, time without loads, personal bests and run history
 
 ## Screenshots
 
@@ -150,6 +154,8 @@ More detail is in the [docs](docs/) folder.
 - [LLVM](https://llvm.org) – Builds the game on your PC.
 - [vkd3d-proton](https://github.com/HansKristian-Work/vkd3d-proton) and [vkd3d](https://gitlab.winehq.org/wine/vkd3d) – DirectX 12 on Vulkan for the Linux version.
 - [Input Prompts](https://kenney.nl/assets/input-prompts) by Kenney (CC0) – Key, mouse and controller button icons.
+- [ncnn](https://github.com/Tencent/ncnn) by Tencent and [PBRify SPAN](https://github.com/Kim2091/PBRify_Remix) by Kim2091 (CC0) – AI texture upscaling.
+- [miniz](https://github.com/richgel999/miniz) – Reads texture pack zips.
 - [SDL3](https://www.libsdl.org), [Dear ImGui](https://github.com/ocornut/imgui), [toml++](https://github.com/marzer/tomlplusplus), [Zydis](https://github.com/zyantific/zydis) and [SMAA](https://github.com/iryoku/smaa).
 
 Third-party components keep their own licences; see the `licenses` folder in the release.
