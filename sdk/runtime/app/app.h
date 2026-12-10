@@ -35,6 +35,9 @@ struct Settings {
     bool vsync = true;
     uint32_t aniso = 0;              // 0 as the game asks
     bool custom_textures = true;     // images in textures\replacement\ beside the exe replace the game's
+    // breakdown-recomp patch (j, 2026-12-10): the texture pack in use, a folder in textures\replacement\; empty: all
+    // of it (F1 > Textures)
+    std::string texture_pack;
     bool dump_textures = false;      // each texture once into textures\dumps\ beside the exe
     uint32_t texture_dump_format = 0;  // 0 PNG, 1 DDS
     std::string join_ip;                   // co-op: a host past the LAN the system link search also asks
@@ -54,13 +57,14 @@ struct Settings {
     uint32_t sharpen = 0;            // RCAS on the finished frame, 0 off .. 20 the most
     uint32_t texture_detail = 0;     // mip LOD bias toward sharper levels, in tenths: 0 as the game .. 15
     uint32_t msaa = 0;               // breakdown-recomp patch: multisampling of the frame's draws: 0 off, 2, 4 or 8
+    uint32_t ai_textures = 0;        // breakdown-recomp patch: the game's textures AI upscaled: 0 off, 2 or 4 times
 };
 inline constexpr float kMaxRenderScale = 4;
 // breakdown-recomp patch: the PC settings menu (overlay.cpp) is open: the title gets no pad input
 bool MenuOpen();
 void OpenMenuPage(int page);  // breakdown-recomp patch: a test run's "menu" option: open on that page, -1 closes
 // breakdown-recomp patch: the settings menu's pages; GameInfo::menu adds its rows to each
-enum class MenuTab { Display, Graphics, Game, Controls, Speedrun };  // breakdown-recomp patch: Speedrun (j, 2026-12-09)
+enum class MenuTab { Display, Graphics, Game, Controls, Speedrun, Textures };  // breakdown-recomp patch: Speedrun (j, 2026-12-09), Textures (j, 2026-12-10)
 // the menu's rows, for GameInfo::menu: each page is a table of a name and its control. Row starts a row and leaves the
 // next item at the control column's width (give it a hidden label, "##..."); Hint after the control is its
 // description, shown at the menu's foot while the row is under the mouse or selected with a pad or keys; Heading

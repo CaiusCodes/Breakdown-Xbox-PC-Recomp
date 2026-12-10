@@ -44,13 +44,15 @@ void Load() {
         // breakdown-recomp patch: a test run keeps the defaults (test_mode.cpp), but for the picture options its file
         // sets, to compare them
         for (const char* key : {"render_scale", "anisotropic_filtering", "anti_aliasing", "sharpening", "texture_detail",
-                                "aspect_ratio", "msaa"}) {
+                                "aspect_ratio", "msaa", "ai_textures"}) {
             std::string v = TestOption(key);
             if (v.empty()) continue;
             if (std::string(key) == "render_scale") t.insert(key, std::strtod(v.c_str(), nullptr));  // 1.5 too
             else t.insert(key, int64_t(std::strtoll(v.c_str(), nullptr, 10)));
         }
         if (TestOption("dump_textures") == "1") t.insert("dump_textures", true);  // to look at the game's own textures
+        // breakdown-recomp patch: "texture_pack NAME" (a folder in textures\replacement) to check a pack
+        if (std::string v = TestOption("texture_pack"); !v.empty()) t.insert("texture_pack", v);
         // breakdown-recomp patch (overnight audit): "vsync 0" to measure frame rates above the display's
         if (std::string v = TestOption("vsync"); !v.empty()) t.insert("vsync", v != "0");
         // and the title's own on/off settings a test file names (e.g. hide_black_bars 1)
@@ -73,6 +75,10 @@ void Load() {
     s.vsync = t["vsync"].value_or(s.vsync);
     s.aniso = t["anisotropic_filtering"].value_or(s.aniso);
     s.custom_textures = t["custom_textures"].value_or(s.custom_textures);
+    // breakdown-recomp patch: a folder's own name, never a path out of textures\replacement
+    s.texture_pack = t["texture_pack"].value_or(s.texture_pack);
+    if (s.texture_pack.find_first_of("/\\:") != std::string::npos || s.texture_pack == "." || s.texture_pack == "..")
+        s.texture_pack.clear();
     s.dump_textures = t["dump_textures"].value_or(s.dump_textures);
     s.texture_dump_format = std::min(t["texture_dump_format"].value_or(s.texture_dump_format), 1u);
     s.join_ip = t["join_ip"].value_or(s.join_ip);
@@ -88,6 +94,8 @@ void Load() {
     s.texture_detail = std::min(t["texture_detail"].value_or(s.texture_detail), 15u);
     s.msaa = t["msaa"].value_or(s.msaa);  // breakdown-recomp patch: 2, 4 or 8, else off
     if (s.msaa != 2 && s.msaa != 4 && s.msaa != 8) s.msaa = 0;
+    s.ai_textures = t["ai_textures"].value_or(s.ai_textures);  // breakdown-recomp patch: 2 or 4, else off
+    if (s.ai_textures != 2 && s.ai_textures != 4) s.ai_textures = 0;
     s.refresh_hz = std::min(t["refresh_rate"].value_or(s.refresh_hz), 1000u);
     s.aspect_ratio = t["aspect_ratio"].value_or(s.aspect_ratio);
     if (s.aspect_ratio > kAspectLast) s.aspect_ratio = kAspectFill;  // as before 21:9 and 32:9 came
@@ -110,6 +118,7 @@ toml::table Table() {
                   {"vsync", s.vsync},
                   {"anisotropic_filtering", int64_t(s.aniso)},
                   {"custom_textures", s.custom_textures},
+                  {"texture_pack", s.texture_pack},
                   {"dump_textures", s.dump_textures},
                   {"texture_dump_format", int64_t(s.texture_dump_format)},
                   {"join_ip", s.join_ip},
@@ -122,6 +131,7 @@ toml::table Table() {
                   {"sharpening", int64_t(s.sharpen)},
                   {"texture_detail", int64_t(s.texture_detail)},
                   {"msaa", int64_t(s.msaa)},
+                  {"ai_textures", int64_t(s.ai_textures)},
                   {"refresh_rate", int64_t(s.refresh_hz)},
                   {"aspect_ratio", int64_t(s.aspect_ratio)}};
     for (const Option& o : kGame.options) {

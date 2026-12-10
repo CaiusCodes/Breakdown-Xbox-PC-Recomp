@@ -78,7 +78,7 @@ Options the runtime reads:
 | `render_scale`, `anisotropic_filtering`, `anti_aliasing`, `sharpening`, `texture_detail`, `aspect_ratio` | The picture options, as `settings.toml` names them, to compare them (`--test-set sharpening=12`); every other setting stays at its default. `aspect_ratio 2` (16:9) suits a 16:9 `window`; `1` takes the shape of the display, not the window. |
 | `window WxH` | The window's inside size (default 480x360), still in the corner and behind other windows. |
 | `screen F[,F...]` | A picture of the whole window at those frames (`pictures\screen_NNNNNN.png`): what the player sees, F1 menu included, at the window's size. |
-| `menu F:P[,F:P...]` | Opens the F1 menu on page P (0 Display, 1 Graphics, 2 Game, 3 Controls) at frame F; P -1 closes it. With `screen`, for pictures of the menu (the README's were taken so). |
+| `menu F:P[,F:P...]` | Opens the F1 menu on page P (0 Display, 1 Graphics, 2 Game, 3 Controls, 4 Speedrun, 5 Textures) at frame F; P -1 closes it. With `screen`, for pictures of the menu (the README's were taken so). |
 | `pad_hook 1` | The test file's pad goes through the game's own pad hook (`KeyboardPad`), as a real controller does: its buttons as bound in F1 > Controls, and its use noted for the prompts. Without it the file's presses reach the game untouched. |
 
 Options Breakdown reads (`src/common/game_info.cpp`):
