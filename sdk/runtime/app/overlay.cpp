@@ -35,6 +35,7 @@
 
 #include "app/app.h"
 #include "app/overlay.h"
+#include "app/pack_import.h"  // breakdown-recomp patch
 #include "app/update.h"
 #include "core/frame_stats.h"
 #include "core/input.h"
@@ -686,6 +687,26 @@ void TexturesPage(Settings& s) {
                                "pack's name uses only its own folder.")) {
         s.custom_textures = pack != off;
         if (s.custom_textures) s.texture_pack = pack;
+        Changed();
+    }
+    // breakdown-recomp patch (j, 2026-12-10): a pack from a .zip, picked once it is in
+    packimport::Status import = packimport::Get();
+    ImGui::BeginDisabled(import.busy);
+    if (RowButton("Import texture pack", import.busy ? "Importing..." : "Choose a .zip...",
+                  "Copies a texture pack's images from a .zip into a new folder named after it, then picks it. A pack "
+                  "that is a folder goes in with Open below."))
+        packimport::Start();
+    ImGui::EndDisabled();
+    if (!import.line.empty()) {
+        Row("");
+        ImGui::PushTextWrapPos(0);
+        ImGui::TextDisabled("%s", import.line.c_str());
+        ImGui::PopTextWrapPos();
+    }
+    if (std::string added = packimport::TakeImported(); !added.empty()) {
+        packs = TexturePacks();
+        s.custom_textures = true;
+        s.texture_pack = added;
         Changed();
     }
     std::filesystem::path pack_dir = root / "replacement";

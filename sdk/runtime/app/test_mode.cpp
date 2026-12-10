@@ -12,7 +12,9 @@
 //   gpu low-power      the integrated graphics, when the PC has them (default: the fast one, as the game uses)
 //   stuck S            give up when no frame came for S seconds (default 60)
 //   screen F[,F...]    a picture of the whole window at those frames (screen_NNNNNN.png): the F1 menu included
-//   menu F:P[,F:P...]  opens the F1 menu on page P (0 Display .. 3 Controls) at frame F; P -1 closes it
+//   menu F:P[,F:P...]  opens the F1 menu on page P (0 Display .. 3 Controls, 4 Textures) at frame F; P -1 closes it
+//   import_pack PATH   imports that .zip as F1 > Textures > Import texture pack does (the Textures page picks it)
+//   texture_pack NAME  uses that folder of textures\replacement as the texture pack
 //   window WxH         the window's inside size (default 480x360), still in the corner and never activated
 // Other options are the game's (TestOption). "--test-set key=value" on the command line sets an option over the file.
 #ifndef WIN32_LEAN_AND_MEAN
@@ -52,6 +54,7 @@
 #include "core/input.h"
 #include "core/log.h"
 #include "kernel/kernel.h"  // breakdown-recomp patch: mem_dump
+#include "app/pack_import.h"  // breakdown-recomp patch: import_pack
 #include "kernel/memory.h"
 
 namespace app {
@@ -340,6 +343,11 @@ void TestFrame(uint64_t frame) {
     }();
     for (auto& [f, page] : menu_at)
         if (f == frame) OpenMenuPage(page);
+    // breakdown-recomp patch: "import_pack PATH" imports that zip as F1 > Textures > Import texture pack does, at frame
+    // 1 (the Textures page, open, then picks it)
+    if (frame == 1) {
+        if (std::string zip = TestOption("import_pack"); !zip.empty()) packimport::StartFile(zip);
+    }
     static bool closing = false;
     if (!closing && frame >= Run().quit) {
         closing = true;

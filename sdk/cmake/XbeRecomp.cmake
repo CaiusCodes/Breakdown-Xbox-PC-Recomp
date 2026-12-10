@@ -58,6 +58,13 @@ endforeach()
 FetchContent_Declare(ncnn GIT_REPOSITORY https://github.com/Tencent/ncnn.git GIT_TAG 20261020 GIT_SHALLOW TRUE
                      GIT_SUBMODULES glslang)
 FetchContent_MakeAvailable(ncnn)
+# breakdown-recomp patch (j, 2026-12-10): miniz (MIT, sdk/third_party/miniz) reads texture pack zips for F1 > Textures >
+# Import texture pack (app/pack_import.cpp)
+set(XBE_MINIZ ${XBE_SDK_DIR}/third_party/miniz)
+add_library(xbe_miniz STATIC ${XBE_MINIZ}/miniz.c ${XBE_MINIZ}/miniz_tdef.c ${XBE_MINIZ}/miniz_tinfl.c
+                             ${XBE_MINIZ}/miniz_zip.c)
+target_include_directories(xbe_miniz PUBLIC ${XBE_MINIZ})
+target_compile_definitions(xbe_miniz PRIVATE _LARGEFILE64_SOURCE)
 
 # What the game needs to build its code on the player's PC (runtime/app/game_code.cpp), beside the executables: the
 # recompiler, clang and lld from the toolchain building this, the game's configs, the XDK layouts they include and the
@@ -172,7 +179,7 @@ function(add_xbe_image target xbe config partitions game_dir)
     # internal functions too; it does not change the code, and the .pdb is not shipped
     target_compile_options(${target} PRIVATE -fno-strict-aliasing -g)
     target_compile_definitions(${target} PRIVATE UNICODE _UNICODE _CRT_SECURE_NO_WARNINGS)
-    target_link_libraries(${target} PRIVATE tomlplusplus::tomlplusplus $<LINK_ONLY:SDL3::SDL3-static> ncnn d3d12 dxgi dxguid d3dcompiler xaudio2 ole32 windowscodecs dbghelp winmm dwmapi ws2_32)
+    target_link_libraries(${target} PRIVATE tomlplusplus::tomlplusplus $<LINK_ONLY:SDL3::SDL3-static> ncnn xbe_miniz d3d12 dxgi dxguid d3dcompiler xaudio2 ole32 windowscodecs dbghelp winmm dwmapi ws2_32)
     target_link_libraries(${target} PRIVATE ${GEN}/code.lib delayimp)
     target_link_options(${target} PRIVATE -fuse-ld=lld -g -Wl,/delayload:${target}.dll)
     # the debug info's name only, not the build machine's full path (it would carry the builder's user folder into
