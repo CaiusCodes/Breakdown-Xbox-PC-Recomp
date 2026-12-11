@@ -435,8 +435,15 @@ void SaveTestPicture(std::filesystem::path file, std::vector<uint8_t> bgra, uint
 void TestPad(int port, input::Pad& pad) {
     pad = input::Pad{};
     if (port != 0) return;
-    pad.connected = true;
     uint64_t t = g_frame.load();
+    // breakdown-recomp patch (j's v0.8.2 play test, photo mode with no controller): "pad_unplugged F", from frame F
+    // pad 1 is not plugged in (with "pad_hook 1" the keyboard stands in for it, as when j plays)
+    static const uint64_t unplugged = [] {
+        std::string s = TestOption("pad_unplugged");
+        return s.empty() ? UINT64_MAX : std::strtoull(s.c_str(), nullptr, 10);
+    }();
+    if (t >= unplugged) return;
+    pad.connected = true;
     for (const Press& p : Run().presses)
         if (t >= p.at && t <= p.at + p.len) Apply(p.buttons, pad);
 }

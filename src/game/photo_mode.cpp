@@ -760,6 +760,14 @@ bool PhotoPad(int port, input::Pad& pad) {
     if (g_on || (g_hold && held)) {
         input::Pad idle;
         idle.connected = pad.connected;
+#ifdef BREAKDOWN_APP
+        // breakdown-recomp patch (j's v0.8.2 play test: "Pressing P to get into photo mode also paused the game at the
+        // same time bringing up the pause menu"). This returns before keyboard_pad.cpp marks the keyboard's port
+        // connected, so with no controller plugged in the game saw its controller pulled out, paused with its
+        // "reconnect the controller" menu, and that menu ended photo mode an eighth of a second later (j's log). The
+        // keyboard stays plugged in here too.
+        idle.connected = true;
+#endif
         pad = idle;
         return true;
     }
