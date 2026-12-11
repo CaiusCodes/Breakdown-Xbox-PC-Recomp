@@ -1217,6 +1217,31 @@ void PromptGroupsBegin(uint32_t display) {
                      c.control, c.control < 0 ? "stick" : CapBinding(c.control).c_str(), c.cx, c.cy, c.r, c.alpha);
         }
     }
+    // breakdown-recomp patch (j's v0.8.2 play test: "some of the icons need just a little more space between when
+    // there is a +"). Caps side by side on one row (two keys pressed together with the console's "+" between them, 60
+    // frame pixels apart from centre to centre; a combo's steps 64 apart) step out from the row's middle, 4 pixels each
+    // side of every gap: the "+" and the glow stay where the game draws them, the row stays centred on its glow. A cap
+    // whose stick arrows were placed round it stays.
+    std::vector<size_t> order(caps.size());
+    for (size_t i = 0; i < order.size(); i++) order[i] = i;
+    std::sort(order.begin(), order.end(), [&](size_t a, size_t b) { return caps[a].cx < caps[b].cx; });
+    std::vector<bool> taken(caps.size(), false);
+    for (size_t i = 0; i < order.size(); i++) {
+        if (taken[order[i]]) continue;
+        std::vector<size_t> row{order[i]};
+        for (size_t j = i + 1; j < order.size(); j++) {
+            const Cap &last = caps[row.back()], &next = caps[order[j]];
+            if (!taken[order[j]] && std::abs(next.cy - last.cy) < 6 && next.cx - last.cx < 80 && next.cx - last.cx > 20)
+                row.push_back(order[j]);
+        }
+        if (row.size() < 2) continue;
+        bool fixed = false;
+        for (size_t k : row) fixed = fixed || caps[k].way >= 0;
+        for (size_t k = 0; k < row.size(); k++) {
+            taken[row[k]] = true;
+            if (!fixed) caps[row[k]].cx += (float(k) - float(row.size() - 1) / 2) * 8;
+        }
+    }
     std::lock_guard lock(g_caps_lock);
     if (!caps.empty() || CapsNowMs() - g_caps_ms > 100) g_caps = std::move(caps);
     if (!g_caps.empty()) g_caps_ms = CapsNowMs();
