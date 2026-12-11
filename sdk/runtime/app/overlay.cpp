@@ -445,7 +445,15 @@ void FpsCounter(bool detailed) {
                              ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
                              ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs;
     float em = ImGui::GetFontSize();
-    ImGui::SetNextWindowPos(ImVec2(0.6f * em, 0.6f * em), ImGuiCond_Always);
+    // breakdown-recomp patch (j's v0.8.2 play test: "my health bar looks weird ... like it has some overlap"): the
+    // counter sat in the window's top left corner, over the game's health display (top left of the picture, and at
+    // the window's edge in 21:9 with the black bars hidden); the top right has the speedrun timer. It sits in the
+    // picture's bottom right corner now, where the game draws nothing of its own.
+    ImGuiIO& io = ImGui::GetIO();
+    float w = io.DisplaySize.x, h = io.DisplaySize.y, aspect = PictureAspect();
+    float pw = aspect > 0 ? std::min(w, h * aspect) : w, ph = aspect > 0 ? pw / aspect : h;
+    ImVec2 corner((w + pw) / 2 - 0.6f * em, (h + ph) / 2 - 0.6f * em);
+    ImGui::SetNextWindowPos(corner, ImGuiCond_Always, ImVec2(1, 1));
     ImGui::SetNextWindowBgAlpha(0.45f);
     if (!ImGui::Begin("##fps", nullptr, flags)) {
         ImGui::End();
