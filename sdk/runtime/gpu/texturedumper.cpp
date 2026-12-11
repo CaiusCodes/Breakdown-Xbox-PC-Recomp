@@ -616,19 +616,31 @@ constexpr uint64_t kAiKnown[] = {
 #include "gpu/ai_textures.inc"
 };
 // j's review of every texture upscaled (2026-12-09): signs, labels and packets whose wording the upscaler smudged
-// stay as the console's. Players can add more to textures\ai\keep-original.txt, one key in hex a line.
+// stay as the console's. Players can add more to textures\ai\keep-original.txt, one key in hex a line. A key is the
+// texture's bytes key or, for a P8 texture, the key with its palette (its dump's name).
 constexpr uint64_t kAiKeepOriginal[] = {
     0x83200fc80ac0dc3aull, 0xbf5242ab823f80aeull, 0x7a943e68c570d18eull, 0x13faf0c2f354127dull, 0xd35641ac1306b5e8ull,
     0xe83aa7ce61109ce0ull, 0x6348e53e2ee42686ull, 0x0d72fb1cc9261fe0ull, 0x720bea8eda6e225full, 0x970046b8a50658d8ull,
     0xb89a8694447c1373ull, 0x19a05e5f1648a614ull, 0x9ce77c264a8ebaa9ull, 0xea9cd3ee599cd4f8ull, 0x74f6fa4faba8b540ull,
+    // j's v0.8.2 play test ("a vertical line in the green" glow behind a key cap; "my health bar looks weird ... like it
+    // has some overlap"): the HUD's glows, a 64x128 P8 of two half glows (a long one and a round one, the button
+    // prompts'), each drawn twice, mirrored about the half's cut edge. The upscaler darkens a picture's edges, so the
+    // two halves met at a dark seam: the line through the prompt's glow (from 2x render scale up, AI 4x). Named by its
+    // palette key, as its dump is.
+    0xb13831ad15650c4eull,
+    // the health bar itself: the HUD's 256x128 P8 sheet its fill is cut from, whose upscale greys the fill's left part
+    // (found by keeping groups of textures original until the bar came back, 2026-12-12), and the 256x64 P8 grid
+    // behind it, softened and dimmed by the upscaler
+    0x7b9d6d0bff9ceb89ull, 0x3fd078c4a8ec89c1ull,
 };
 constexpr uint32_t kAiMinSide = 32;
 
-bool KnownForAi(const TextureDesc& d, uint64_t bytes) {
+// key: with a P8 texture's palette (the name its dump has), which the list may give instead of the bytes key
+bool KnownForAi(const TextureDesc& d, uint64_t bytes, uint64_t key) {
     if (d.width < kAiMinSide || d.height < kAiMinSide) return false;
     if (!std::binary_search(std::begin(kAiKnown), std::end(kAiKnown), bytes)) return false;
     std::lock_guard l(g.lock);
-    return !g.ai_keep.count(bytes);
+    return !g.ai_keep.count(bytes) && !g.ai_keep.count(key);
 }
 
 // the key a known texture's AI image goes by: its own key (palette and all) and the scale
@@ -1092,7 +1104,7 @@ uint64_t Key(const TextureDesc& d, const FormatInfo& fi, const uint8_t* guest, c
     if (palette) key = Hash(palette, kPaletteBytes, key);
     key = key ? key : 1;
     // breakdown-recomp patch: AI textures, for the game's own textures a pack image does not replace
-    if (g.set.ai && !(g.set.replacing && g.files.count(key)) && KnownForAi(d, bytes)) {
+    if (g.set.ai && !(g.set.replacing && g.files.count(key)) && KnownForAi(d, bytes, key)) {
         uint64_t ai_key = AiKey(key);
         {
             std::lock_guard l(g.lock);
