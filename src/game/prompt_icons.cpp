@@ -757,7 +757,9 @@ constexpr uint64_t kFaceButtonIcons = 0x1be93e6ca461420bull;    // 64x128
 // With a controller (issue #4) only the cells of A, B, X, Y, Black and White change, to the button bound to each; the
 // sticks and triggers are told apart over the picture instead (DrawPromptCaps).
 constexpr uint64_t kPieceIcons = 0x7e39b494ab980b35ull;  // 64x128
-enum CellMode { kKeyCap, kBlankCap, kClear, kInkMouse, kInkMove };
+// kOverCap: a key cap over the console's texels round it (a button printed on a bar, as the gallery's and the music
+// player's "A SELECT B BACK"), the rest replace their cell whole
+enum CellMode { kKeyCap, kBlankCap, kClear, kInkMouse, kInkMove, kOverCap };
 struct Cell {
     int x0, y0, x1, y1;  // texels, inclusive
     int control;         // keyboard_pad.cpp's: 0 A, 1 B, 2 X, 3 Y, 4 Black, 5 White, 6 LT, 7 RT, 10 L3, 11 R3
@@ -778,6 +780,15 @@ constexpr Cell kFaceButtonCells[] = {{0, 0, 29, 29, 0},   {31, 0, 60, 29, 3},   
 // R R L at 289 and 353, j's capture 095615; RT then LT in 182912), not part of a stick: it was cleared, so combos
 // showed their key caps with nothing between them. It is left as the console draws it now (the "+" of keys pressed
 // together is on the face atlas and always stayed).
+// breakdown-recomp patch (j's v0.8.2 play test: "Down the bottom it has gamepad icons even though no gamepad is
+// connected"). Extras' GALLERY and MUSIC PLAYER print their "A SELECT B BACK" on their own textures (dump_textures in
+// the gallery and the music player): the gallery's title and bar, 256x64 DXT5, A at 33.5,40 and B at 151,40 (radius
+// about 8); the music player's whole panel, 512x512 DXT5, A at 279,264 and B at 369,264 (radius 7). Their A and B get
+// the menus' caps, over the bar.
+constexpr uint64_t kGalleryBar = 0x2ee1c3562940a668ull;   // 256x64
+constexpr uint64_t kMusicPlayer = 0x3997195ca5f46b5eull;  // 512x512
+constexpr Cell kGalleryBarCells[] = {{24, 30, 43, 49, 0, kOverCap}, {141, 30, 160, 49, 1, kOverCap}};
+constexpr Cell kMusicPlayerCells[] = {{270, 255, 287, 272, 0, kOverCap}, {360, 255, 377, 272, 1, kOverCap}};
 constexpr Cell kPieceCells[] = {{0, 0, 33, 18, 0, kClear},   {0, 19, 43, 51, 0, kBlankCap, 44.9f, 6.8f},
                                 {0, 52, 22, 77, 0, kBlankCap}, {0, 96, 30, 127, 5}, {32, 96, 63, 127, 4}};
 
@@ -794,23 +805,51 @@ std::string MoveKeys() {
 bool PatchAtlas(const gpu::texturedumper::Image& base, const Cell* cells, size_t n, bool pad, int style,
                 gpu::texturedumper::Image& out) {
     const uint32_t bw = base.width, bh = base.height;
-    if (base.levels.empty() || bw > 256 || bh > 256) return false;
+    if (base.levels.empty() || bw > 512 || bh > 512) return false;
+    // breakdown-recomp patch (j's v0.8.2 play test): the music player's 512x512 texture at 4 times its size (a 2048
+    // square, already finer than the screen shows it), not 8
+    const int kScale = bw > 256 || bh > 256 ? 4 : breakdown::kScale;
     const int cw = int(bw) * kScale, ch = int(bh) * kScale;
     Canvas c(cw, ch);
     std::vector<int> drawn;  // texel rectangles (x0, y0, x1, y1) the drawing replaces
+    const gpu::texturedumper::Level& src = base.levels[0];
+    auto texel = [&](int x, int y, int k) {
+        x = std::clamp(x, 0, int(bw) - 1), y = std::clamp(y, 0, int(bh) - 1);
+        return float(src.px[size_t(y) * src.pitch + size_t(x) * 4 + k]);
+    };
+    // the console's texels at (x, y) of the canvas, filtered as the game's linear sampling would show them (BGRA)
+    auto filtered = [&](int x, int y, float v[4]) {
+        float fx = (x + 0.5f) / kScale - 0.5f, fy = (y + 0.5f) / kScale - 0.5f;
+        int x0 = int(std::floor(fx)), y0 = int(std::floor(fy));
+        float tx = fx - float(x0), ty = fy - float(y0);
+        for (int k = 0; k < 4; k++)
+            v[k] = (texel(x0, y0, k) * (1 - tx) + texel(x0 + 1, y0, k) * tx) * (1 - ty) +
+                   (texel(x0, y0 + 1, k) * (1 - tx) + texel(x0 + 1, y0 + 1, k) * tx) * ty;
+    };
     for (size_t i = 0; i < n; i++) {
         const Cell& cell = cells[i];
+        if (cell.mode == kOverCap && (!pad || PadIconFor(cell.control, style) >= 0)) {
+            // the cell's console texels first (premultiplied, as the canvas keeps them), the cap over them
+            for (int y = cell.y0 * kScale; y < (cell.y1 + 1) * kScale; y++)
+                for (int x = cell.x0 * kScale; x < (cell.x1 + 1) * kScale; x++) {
+                    float v[4];
+                    filtered(x, y, v);
+                    float a = v[3] / 255, *q = &c.px[(size_t(y) * cw + x) * 4];
+                    q[0] = v[2] / 255 * a, q[1] = v[1] / 255 * a, q[2] = v[0] / 255 * a, q[3] = a;
+                }
+        }
         float cx = (cell.x0 + cell.x1 + 1) * kScale / 2.0f, cy = (cell.y0 + cell.y1 + 1) * kScale / 2.0f;
         float rad = std::min(cell.x1 - cell.x0 + 1, cell.y1 - cell.y0 + 1) * kScale / 2.0f - kScale / 2.0f;
         if (cell.cap_r > 0) cy = cell.cap_y * kScale, rad = cell.cap_r * kScale;
         if (pad) {
-            if (cell.mode != kKeyCap) continue;
+            if (cell.mode != kKeyCap && cell.mode != kOverCap) continue;
             int b = PadIconFor(cell.control, style);
             if (b < 0) continue;
             DrawGlyph(c, PadGlyph(b, style), cx, cy, rad);
         } else {
             switch (cell.mode) {
                 case kKeyCap:  // an unbound control shows a blank cap, not the console's button
+                case kOverCap:
                     DrawGlyph(c, GlyphFor(AtlasBinding(cell.control)), cx, cy, rad);
                     break;
                 case kBlankCap: DrawGlyph(c, Glyph{}, cx, cy, rad); break;
@@ -831,11 +870,6 @@ bool PatchAtlas(const gpu::texturedumper::Image& base, const Cell* cells, size_t
         drawn.insert(drawn.end(), {cell.x0, cell.y0, cell.x1 + 1, cell.y1 + 1});
     }
     if (drawn.empty()) return false;
-    const gpu::texturedumper::Level& src = base.levels[0];
-    auto texel = [&](int x, int y, int k) {
-        x = std::clamp(x, 0, int(bw) - 1), y = std::clamp(y, 0, int(bh) - 1);
-        return float(src.px[size_t(y) * src.pitch + size_t(x) * 4 + k]);
-    };
     gpu::texturedumper::Image img;
     Finish(c, uint32_t(cw), img);  // level 0 only; the console's texels go in below
     std::vector<uint8_t>& px = img.levels[0].px;
@@ -849,14 +883,9 @@ bool PatchAtlas(const gpu::texturedumper::Image& base, const Cell* cells, size_t
             if (cap) continue;
             // the console's texels, filtered as the game's linear sampling would show them
             uint8_t* p = &px[(size_t(y) * cw + x) * 4];
-            float fx = (x + 0.5f) / kScale - 0.5f, fy = (y + 0.5f) / kScale - 0.5f;
-            int x0 = int(std::floor(fx)), y0 = int(std::floor(fy));
-            float tx = fx - float(x0), ty = fy - float(y0);
-            for (int k = 0; k < 4; k++) {
-                float v = (texel(x0, y0, k) * (1 - tx) + texel(x0 + 1, y0, k) * tx) * (1 - ty) +
-                          (texel(x0, y0 + 1, k) * (1 - tx) + texel(x0 + 1, y0 + 1, k) * tx) * ty;
-                p[k] = uint8_t(std::clamp(v + 0.5f, 0.0f, 255.0f));
-            }
+            float v[4];
+            filtered(x, y, v);
+            for (int k = 0; k < 4; k++) p[k] = uint8_t(std::clamp(v[k] + 0.5f, 0.0f, 255.0f));
         }
     // mip levels down to the console texture's own size
     out = std::move(img);
@@ -890,10 +919,13 @@ void ProvideInPlay(bool pad, int style) {
     };
     const Atlas atlases[] = {{kStickTriggerIcons, kStickTriggerCells, std::size(kStickTriggerCells)},
                              {kFaceButtonIcons, kFaceButtonCells, std::size(kFaceButtonCells)},
-                             {kPieceIcons, kPieceCells, std::size(kPieceCells)}};
+                             {kPieceIcons, kPieceCells, std::size(kPieceCells)},
+                             {kGalleryBar, kGalleryBarCells, std::size(kGalleryBarCells)},
+                             {kMusicPlayer, kMusicPlayerCells, std::size(kMusicPlayerCells)}};
     for (const Atlas& a : atlases) {
         bool any = !pad;
-        for (size_t i = 0; i < a.n && !any; i++) any = a.cells[i].mode == kKeyCap && PadIconFor(a.cells[i].control, style) >= 0;
+        for (size_t i = 0; i < a.n && !any; i++)
+            any = (a.cells[i].mode == kKeyCap || a.cells[i].mode == kOverCap) && PadIconFor(a.cells[i].control, style) >= 0;
         if (!any) {
             gpu::texturedumper::Withdraw(a.key);
             continue;
@@ -905,7 +937,7 @@ void ProvideInPlay(bool pad, int style) {
 }
 
 void WithdrawAll() {
-    for (uint64_t k : {kFrontEndIcons, kPauseIcons, kStickTriggerIcons, kFaceButtonIcons, kPieceIcons})
+    for (uint64_t k : {kFrontEndIcons, kPauseIcons, kStickTriggerIcons, kFaceButtonIcons, kPieceIcons, kGalleryBar, kMusicPlayer})
         gpu::texturedumper::Withdraw(k);
 }
 

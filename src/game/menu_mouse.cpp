@@ -67,7 +67,7 @@ constexpr InputBlock kFrontEnd{0x3EA574, 0x3EA57C}, kPause{0x3EA6F4, 0x3EA6FC};
 struct Screen {
     const char* name;
     int rows;
-    int16_t y[8];
+    int16_t y[10];
     int16_t half;        // half a row's height
     int16_t x0, x1;      // the rows' extent
     uint8_t values;      // bit per row
@@ -75,6 +75,15 @@ struct Screen {
     // breakdown-recomp patch: items side by side (the front end's LOAD GAME slots): y holds their centres across, half
     // their half width, x0 and x1 the band they share down; LEFT and RIGHT step between them
     bool across = false;
+    // breakdown-recomp patch (j's v0.8.2 play test: no mouse in Extras' GALLERY and MUSIC PLAYER). A grid: cols items to
+    // a row, y the rows' centres, cx the columns' with half_x their half width; item = row * cols + column, UP and DOWN
+    // step a row, LEFT and RIGHT a column
+    uint8_t cols = 0;
+    int16_t cx[8] = {};
+    int16_t half_x = 0;
+    // steps go in the pressed word (lists that read it), not the repeat word; a click is A in both (the music player's
+    // previous and next read A there); the pointer alone moves nothing and a click only picks the item (no A)
+    bool steps_pressed = false, a_both = false, click_picks = false;
 };
 
 constexpr Screen kMain{"main menu", 4, {179, 216, 253, 290}, 18, 0, 600, 0, 0, 0};
@@ -151,6 +160,13 @@ struct Drive {
 Drive g_drive;
 
 int RowAt(const Screen& s, float x, float y) {
+    if (s.cols) {
+        for (int r = 0; r < s.rows; r++)
+            if (y >= s.y[r] - s.half && y < s.y[r] + s.half)
+                for (int c = 0; c < s.cols; c++)
+                    if (x >= s.cx[c] - s.half_x && x < s.cx[c] + s.half_x) return r * s.cols + c;
+        return -1;
+    }
     if (s.across) std::swap(x, y);
     if (x < s.x0 || x > s.x1) return -1;
     for (int r = 0; r < s.rows; r++)
@@ -215,7 +231,7 @@ void Steer(const Screen& s, int cur, const InputBlock& in, const Zone* zones = n
     if (row >= 0 && (d.skip >> row & 1)) row = -1;  // a greyed item under the pointer: nothing to do
     if (moves != d.moves) {
         d.moves = moves;
-        if (row >= 0 && row != d.target && !d.click) d.target = row, d.dir = 0, d.start = cur;
+        if (row >= 0 && row != d.target && !d.click && !s.click_picks) d.target = row, d.dir = 0, d.start = cur;
     }
     // one step at a time: after a step the game gets a few frames to move its highlight before the next, so the
     // highlight never runs past the pointer and back
@@ -234,7 +250,7 @@ void Steer(const Screen& s, int cur, const InputBlock& in, const Zone* zones = n
         }
     if (left && row >= 0) {
         bool value = (s.values >> row & 1) && x >= s.value_x0;
-        d.click = value ? (x < s.value_mid ? kLeft : kRight) : kA;
+        d.click = value ? (x < s.value_mid ? kLeft : kRight) : s.click_picks ? 0 : kA;
         d.target = row, d.dir = 0, d.start = cur;
     }
     if (d.target >= 0 && !waiting) {
@@ -242,17 +258,22 @@ void Steer(const Screen& s, int cur, const InputBlock& in, const Zone* zones = n
             d.target = -1;
             if (d.click == kA) add_pressed |= kA;
             else add_repeat |= d.click;
+            if (d.click == kA && s.a_both) add_repeat |= kA;
             d.click = 0;
         } else {
             uint32_t dir = d.target > cur ? (s.across ? kRight : kDown) : (s.across ? kLeft : kUp);
-            if (d.dir && dir != d.dir) {
+            if (s.cols) {  // a grid: the row first, then the column
+                int tr = d.target / s.cols, cr = cur / s.cols;
+                dir = tr != cr ? (tr > cr ? kDown : kUp) : (d.target > cur ? kRight : kLeft);
+            }
+            if (d.dir && dir != d.dir && !s.cols) {
                 // went past it: the game skips that item (greyed out); it is left alone from now on
                 // the highlight goes back to where it was, so it never rests on an item the pointer is not on
                 d.skip |= 1u << d.target;
                 d.target = d.start >= 0 && d.start != cur && !(d.skip >> d.start & 1) ? d.start : -1;
                 d.dir = 0, d.click = 0, d.start = -1;
             } else {
-                add_repeat |= dir;
+                (s.steps_pressed ? add_pressed : add_repeat) |= dir;
                 d.dir = dir;
                 d.sent_from = cur, d.waited = 0;
             }
@@ -399,7 +420,9 @@ X86_EXTERN_FUNC(__imp__sub_00113610);
 X86_FUNC(sub_00113610) {
     uint32_t block = kernel::R32(ctx.esp + 4);
     __imp__sub_00113610(ctx, base);
-    if (block != 0x3EA530 && block != 0x3EA6B0) return;
+    // breakdown-recomp patch (j's v0.8.2 play test): Extras' MUSIC PLAYER (0x3EB948) and GALLERY (0x3EB9B0) too
+    const uint32_t bit = block == 0x3EA530 ? 1u : block == 0x3EA6B0 ? 2u : block == 0x3EB948 ? 4u : block == 0x3EB9B0 ? 8u : 0u;
+    if (!bit) return;
     Stamp();
 
     int left, right;
@@ -413,16 +436,15 @@ X86_FUNC(sub_00113610) {
     // the pause menu and the options were lost that way)
     if (left) g_frame_left = left, g_frame_left_ms = NowMs();
     // B goes into each block once, whichever menu is reading
-    static uint32_t b_pending = 0;  // bit 0 front end, bit 1 pause
+    static uint32_t b_pending = 0;  // bit 0 front end, bit 1 pause, bit 2 music player, bit 3 gallery
     static int64_t b_until = 0;
     if (right) {
-        b_pending = 3, b_until = NowMs() + 100;
+        b_pending = 15, b_until = NowMs() + 100;
         g_drive.target = -1, g_drive.click = 0;
         g_frame_left = 0;
         if (TestLog())
             LOGR("menu mouse: frame %llu back (B)", (unsigned long long)TestFrameNow());
     }
-    uint32_t bit = block == 0x3EA530 ? 1u : 2u;
     if ((b_pending & bit) && NowMs() < b_until) {
         kernel::W32(block + 0x44, kernel::R32(block + 0x44) | kB);
         b_pending &= ~bit;
@@ -578,3 +600,80 @@ X86_FUNC(sub_00112A80) {
     GameOverInput(block);
 }
 
+// breakdown-recomp patch (j's v0.8.2 play test: "In the gallery I can't use my mouse to select items ... I want to be
+// able to select gallery items by hovering my mouse over them and clicking"). Extras' GALLERY and MUSIC PLAYER are
+// objects of their own, each with its own input block filled by the menus' reader (0x113610): the gallery's 0x3EB9B0
+// (filled from 0x134C70), the music player's 0x3EB948 (from 0x133B60).
+// GALLERY 0x1352E0 (object): the picture in +0x78, 0..19 in rows of five; the repeat word's UP and DOWN step a row
+// (five), LEFT and RIGHT one, with wrapping; A or START opens it (a locked one buzzes), B goes back. Its 20 frames on
+// the 640x480 screen, 100 apart from x 121 and 80 apart from y 120 (Windows pictures, 2026-12-11). The open picture's
+// own idle (0x1351A0) takes B as well: a right click closes it.
+// MUSIC PLAYER 0x134240 (object): which control has the focus in +0x88, 0 the volume knob, 1 stop, 2 play, 3 previous,
+// 4 next (its jump table 0x134460); LEFT and RIGHT (repeat word) step it, wrapping; A (pressed) stops or plays, A
+// (repeat) steps to the previous or next track. The track in +0xBC (0..28; 0x134010 / 0x134070 step it, playing it
+// when music plays), stepped by UP and DOWN in the pressed word while the focus is not on the knob; nine of the tracks
+// show, 18 lines apart from y 111, the list scrolling to keep the track in view. The knob's volume (+0xA4, 0..10)
+// follows UP and DOWN held (0x3EB988, read by 0x1337B0) while it has the focus; its arrows are at 130,309 and 130,412.
+namespace {
+constexpr InputBlock kGalleryIn{0x3EB9F4, 0x3EB9FC}, kMusicIn{0x3EB98C, 0x3EB994};
+constexpr uint32_t kMusicHeld = 0x3EB988;
+constexpr Screen kGallery{"gallery", 4, {120, 200, 280, 360}, 40, 0, 0, 0, 0, 0, false, 5, {121, 221, 321, 421, 521}, 50};
+// the knob, stop, play, previous and next across, from y 335 to 395
+constexpr Screen kMusicControls{"music player", 5, {130, 213, 291, 369, 425}, 28, 335, 395, 0, 0, 0, true, 0, {}, 0, false, true};
+constexpr Screen kMusicTracks{"music player tracks", 9, {111, 129, 147, 165, 183, 201, 219, 237, 255}, 9, 175, 490, 0, 0, 0,
+                              false, 0, {}, 0, true, false, true};
+constexpr Zone kVolumeZones[] = {{116, 298, 144, 321, kUp}, {116, 400, 144, 426, kDown}};
+}  // namespace
+X86_EXTERN_FUNC(__imp__sub_001352E0);
+X86_FUNC(sub_001352E0) {
+    uint32_t obj = kernel::R32(ctx.esp + 4);
+    Steer(kGallery, int(kernel::R32(obj + 0x78)), kGalleryIn);
+    __imp__sub_001352E0(ctx, base);
+}
+X86_EXTERN_FUNC(__imp__sub_00134240);
+X86_FUNC(sub_00134240) {
+    uint32_t obj = kernel::R32(ctx.esp + 4);
+    int focus = int(kernel::R32(obj + 0x88)), track = int(kernel::R32(obj + 0xBC));
+    static uint32_t last_obj = 0;
+    static int top = 0;      // the first track showing, followed from the first, 0
+    static int volume = 0;   // a click on the knob's arrows waiting for the knob's focus: 1 up, -1 down
+    if (obj != last_obj) top = 0, volume = 0;
+    last_obj = obj;
+    if (track < top) top = track;
+    if (track > top + kMusicTracks.rows - 1) top = track - (kMusicTracks.rows - 1);
+    float x, y;
+    {
+        std::lock_guard l(g_lock);
+        x = g_x, y = g_y;
+    }
+    // a click on the volume arrows: the knob takes the focus, then one step of the volume
+    bool left_now = g_frame_left && NowMs() - g_frame_left_ms < 250;
+    for (const Zone& z : kVolumeZones)
+        if (left_now && x >= z.x0 && x < z.x1 && y >= z.y0 && y < z.y1) {
+            volume = z.button == kUp ? 1 : -1;
+            g_frame_left = 0;
+            g_drive = Drive{};
+            g_drive.screen = &kMusicControls;
+            {
+                std::lock_guard l(g_lock);
+                g_drive.moves = g_moves;
+            }
+            if (focus != 0) g_drive.target = 0, g_drive.start = focus;
+        }
+    if (volume && focus == 0 && g_drive.target < 0) {
+        kernel::W32(kMusicHeld, kernel::R32(kMusicHeld) | (volume > 0 ? kUp : kDown));
+        if (TestLog()) LOGR("menu mouse: frame %llu music player volume %s", (unsigned long long)TestFrameNow(), volume > 0 ? "up" : "down");
+        volume = 0;
+    }
+    // the track list answers clicks (the tracks are stepped with the focus off the knob: it moves to stop first)
+    bool on_tracks = x >= kMusicTracks.x0 && x <= kMusicTracks.x1 && y >= kMusicTracks.y[0] - kMusicTracks.half &&
+                     y < kMusicTracks.y[kMusicTracks.rows - 1] + kMusicTracks.half;
+    if (on_tracks && !volume) {
+        if (focus == 0 && left_now) kernel::W32(kMusicIn.repeat, kernel::R32(kMusicIn.repeat) | kRight);
+        if (focus != 0) Steer(kMusicTracks, track - top, kMusicIn);
+        else Stamp();
+    } else {
+        Steer(kMusicControls, focus, kMusicIn);
+    }
+    __imp__sub_00134240(ctx, base);
+}

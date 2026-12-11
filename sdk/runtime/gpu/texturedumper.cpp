@@ -1063,6 +1063,14 @@ uint64_t Key(const TextureDesc& d, const FormatInfo& fi, const uint8_t* guest, c
         }
         if (make) {
             Image made, base = Decode(d, guest, palette);
+            // breakdown-recomp patch (j's v0.8.2 play test, the gallery's and the music player's A and B): a block
+            // compressed texture is patched from its decoded texels, BGRA8 like the rest
+            if (base.format != DXGI_FORMAT_B8G8R8A8_UNORM) {
+                base = DecodeRgba(d, guest, palette);
+                for (Level& l : base.levels)
+                    for (size_t i = 0; i + 3 < l.px.size(); i += 4) std::swap(l.px[i], l.px[i + 2]);
+                if (!base.levels.empty()) base.format = DXGI_FORMAT_B8G8R8A8_UNORM;
+            }
             uint64_t k = key ? key : 1;
             if (base.format == DXGI_FORMAT_B8G8R8A8_UNORM && make(base, made)) {
                 if (g.set.dumping) {  // to look at: the patched image beside the dumps
