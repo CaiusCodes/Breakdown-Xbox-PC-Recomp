@@ -706,15 +706,9 @@ bool RowButton(const char* label, const char* button, const char* hint) {
 void TexturesPage(Settings& s) {
     const std::filesystem::path root = Paths().textures;
     Heading("AI upscaling");
-    // breakdown-recomp patch (j, 2026-12-12: "did we not add AI textures x8?")
-    if (RowChoice<uint32_t>("Upscale the game's textures", s.ai_textures,
-                            {{"Off", 0}, {"AI 2x", 2}, {"AI 4x", 4}, {"AI 8x", 8}},
-                            s.ai_textures == 8
-                                ? "Experimental. AI 8x is much slower the first time you meet each texture, and uses "
-                                  "much more disk space and video memory than 4x. A few signs stay original so their "
-                                  "wording stays readable."
-                                : "Experimental. Sharper textures, upscaled by AI on this PC from your own game files. A "
-                                  "few signs stay original so their wording stays readable."))
+    if (RowChoice<uint32_t>("Upscale the game's textures", s.ai_textures, {{"Off", 0}, {"AI 2x", 2}, {"AI 4x", 4}},
+                            "Experimental. Sharper textures, upscaled by AI on this PC from your own game files. A "
+                            "few signs stay original so their wording stays readable."))
         Changed();
 
     Heading("Texture packs");

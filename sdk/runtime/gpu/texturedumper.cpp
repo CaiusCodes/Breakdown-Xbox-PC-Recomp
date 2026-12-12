@@ -110,7 +110,7 @@ struct Pack {
     std::unordered_map<uint64_t, std::function<bool(const Image&, Image&)>> patches;
     std::atomic<size_t> patch_count{0};
     // breakdown-recomp patch: AI textures (F1 > Graphics). A known texture's key (KnownForAi) becomes the AI key
-    // (AiKey), drawn from textures\ai\<2x|4x|8x>\<key>.dds once that is made (on the AI thread) or loaded
+    // (AiKey), drawn from textures\ai\<2x|4x>\<key>.dds once that is made (on the AI thread) or loaded
     fs::path ai_dir;
     std::unordered_set<uint64_t> ai_files;  // the AI keys with a file in ai_dir; written by Update alone
     std::unordered_set<uint64_t> ai_keep;   // bytes keys left as the console's (kAiKeepOriginal, keep-original.txt)
@@ -816,7 +816,7 @@ std::vector<float> ResizeRgbCubic(const uint8_t* src, uint32_t sw, uint32_t sh, 
 // is added back, softened where it is strong so hard edges and bold patterns do not get harsh
 void AddGrain(std::vector<uint8_t>& px, uint32_t w, uint32_t h, const uint8_t* src, uint32_t sw, uint32_t sh) {
     std::vector<float> up = ResizeRgbCubic(src, sw, sh, w, h), tmp(up.size()), blur(up.size());
-    float sigma = float(w) / sw;  // 2 pixels at 2x, 4 at 4x, 8 at 8x
+    float sigma = float(w) / sw;  // 2 pixels at 2x, 4 at 4x
     int r = int(std::ceil(sigma * 3));
     std::vector<float> k(size_t(r) * 2 + 1);
     float sum = 0;
@@ -847,52 +847,15 @@ void AddGrain(std::vector<uint8_t>& px, uint32_t w, uint32_t h, const uint8_t* s
         }
 }
 
-// breakdown-recomp patch (j, 2026-12-12: AI 8x): the model's 4x of a big image a tile at a time, each read with a
-// margin of its neighbours so the seams match, so the GPU never holds the whole picture's working set at once
-bool Upscale4xTiled(const std::vector<uint8_t>& px, uint32_t w, uint32_t h, std::vector<uint8_t>& out) {
-    constexpr uint32_t kTile = 256, kPad = 8;
-    if (w <= kTile && h <= kTile) return ai::Upscale4x(px.data(), w, h, out);
-    const uint32_t W = w * 4;
-    out.assign(size_t(W) * h * 4 * 4, 255);
-    std::vector<uint8_t> tile, up;
-    for (uint32_t ty = 0; ty < h; ty += kTile)
-        for (uint32_t tx = 0; tx < w; tx += kTile) {
-            uint32_t x0 = tx > kPad ? tx - kPad : 0, y0 = ty > kPad ? ty - kPad : 0;
-            uint32_t x1 = std::min(w, tx + kTile + kPad), y1 = std::min(h, ty + kTile + kPad);
-            uint32_t tw = x1 - x0, th = y1 - y0;
-            tile.resize(size_t(tw) * th * 4);
-            for (uint32_t y = 0; y < th; y++)
-                std::memcpy(&tile[size_t(y) * tw * 4], &px[(size_t(y0 + y) * w + x0) * 4], size_t(tw) * 4);
-            if (!ai::Upscale4x(tile.data(), tw, th, up)) return false;
-            uint32_t cw = std::min(kTile, w - tx) * 4, ch = std::min(kTile, h - ty) * 4;
-            for (uint32_t y = 0; y < ch; y++)
-                std::memcpy(&out[(size_t(ty * 4 + y) * W + tx * 4) * 4],
-                            &up[(size_t((ty - y0) * 4 + y) * tw * 4 + (tx - x0) * 4) * 4], size_t(cw) * 4);
-        }
-    return true;
-}
-constexpr uint32_t kAiMaxSide = 4096;  // no AI image larger (the originals are 512 at most)
-
-// on the AI thread: the console's image upscaled (scale 2, 4 or 8), block compressed with its whole mip chain, saved
-// to path, then handed to Take
+// on the AI thread: the console's image upscaled (scale 2 or 4), block compressed with its whole mip chain, saved to
+// path, then handed to Take
 void MakeAiImage(uint64_t key, Image src, uint32_t scale, fs::path path, uint32_t revision) {
-    auto started = std::chrono::steady_clock::now();
     const Level& top = src.levels[0];
     std::vector<uint8_t> px;
     bool ok = ai::Upscale4x(top.px.data(), src.width, src.height, px);
     std::optional<Image> made;
-    uint32_t w = src.width * 4, h = src.height * 4;
-    // breakdown-recomp patch (j, 2026-12-12: "did we not add AI textures x8?"): the model only makes 4x. 8x is its
-    // 4x brought down to 2x and given to the model again: the second pass sharpens what the first drew rather than
-    // stretching it (the model on its own 4x would make 16x, four times the work, only to be halved)
-    if (ok && scale == 8) {
-        std::vector<uint8_t> half = HalveRgba(px, w, h);
-        uint32_t hw = std::max(w / 2, 1u), hh = std::max(h / 2, 1u);
-        ok = Upscale4xTiled(half, hw, hh, px);
-        w = hw * 4, h = hh * 4;
-        while (ok && (w > kAiMaxSide || h > kAiMaxSide)) px = HalveRgba(px, w, h), w = std::max(w / 2, 1u), h = std::max(h / 2, 1u);
-    }
     if (ok) {
+        uint32_t w = src.width * 4, h = src.height * 4;
         if (scale == 2) px = HalveRgba(px, w, h), w /= 2, h /= 2;
         AddGrain(px, w, h, top.px.data(), src.width, src.height);
         bool alpha = false;
@@ -914,8 +877,6 @@ void MakeAiImage(uint64_t key, Image src, uint32_t scale, fs::path path, uint32_
         fs::remove(part, ec);
         WriteDds(part, img);
         fs::rename(part, path, ec);
-        LOGR("ai textures: made %ux%u from %ux%u in %lld ms", img.width, img.height, src.width, src.height,
-             (long long)std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - started).count());
         made = std::move(img);
     }
     std::lock_guard l(g.lock);
@@ -932,7 +893,7 @@ void ListAi(const fs::path& root) {
     g.ai_files.clear();
     std::error_code ec;
     if (!g.set.ai) return;
-    g.ai_dir = root / "ai" / (g.set.ai == 8 ? "8x" : g.set.ai == 4 ? "4x" : "2x");
+    g.ai_dir = root / "ai" / (g.set.ai == 4 ? "4x" : "2x");
     fs::create_directories(g.ai_dir, ec);
     for (fs::directory_iterator it(g.ai_dir, ec); !ec && it != fs::directory_iterator(); it.increment(ec)) {
         const fs::path& p = it->path();
@@ -955,7 +916,7 @@ void ListAi(const fs::path& root) {
 bool LatchSettings() {
     const app::Settings& s = app::Get();
     Latched now{s.custom_textures, s.dump_textures, s.texture_dump_format,
-                s.ai_textures == 2 || s.ai_textures == 4 || s.ai_textures == 8 ? s.ai_textures : 0u, s.custom_textures ? s.texture_pack : ""};
+                s.ai_textures == 2 || s.ai_textures == 4 ? s.ai_textures : 0u, s.custom_textures ? s.texture_pack : ""};
     if (now == g.set) return false;
     bool ai_changed = now.ai != g.set.ai;
     // breakdown-recomp patch: pack images already on the GPU go when packs are turned on or off or another is picked
