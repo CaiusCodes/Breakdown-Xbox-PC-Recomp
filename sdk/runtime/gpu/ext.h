@@ -43,6 +43,10 @@ struct Target {
     uint32_t ms_view = 0;
     bool ms_ahead = false;   // draws went to ms since res was last resolved from it
     bool ms_behind = false;  // res was written outside a draw since ms was last filled from it
+    // breakdown-recomp patch (issue #6, slowdown in blurs): the draw whose texture binding last filled this copy
+    // (SubCopy's copies, fb for Feedback), so the other stages of that draw reuse it instead of copying again
+    uint64_t copied_bind = 0;
+    const Target* copied_from = nullptr;
 };
 
 // what the renderer lends an extension, on the render thread

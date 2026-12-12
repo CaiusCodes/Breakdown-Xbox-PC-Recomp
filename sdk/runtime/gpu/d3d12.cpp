@@ -1032,6 +1032,8 @@ private:
     uint32_t smp_used_ = 0;
     std::unordered_map<uint64_t, Target> targets_;
     std::unordered_map<uint64_t, Target> subs_;  // breakdown-recomp patch: SubCopy's copies, by texture
+    uint64_t bind_serial_ = 0;  // breakdown-recomp patch (issue #6): counts each draw's texture binding (Target::copied_bind)
+    uint32_t bind_stages_ = 0xF;  // breakdown-recomp patch (issue #6): stages the draw's pixel shader can read
     std::unordered_map<uint32_t, Target> cubes_;  // breakdown-recomp patch: CubeFromTargets' cubes, by texture data
     // breakdown-recomp patch (perf pass): the face targets each cube was last copied from, to skip copies of faces
     // nothing has written since
@@ -2048,6 +2050,7 @@ ComPtr<ID3D12Resource> D3D12Backend::CreatePixelTexture(const std::vector<uint8_
 
 // CPU pixels of a color surface into its host target, scaled
 void D3D12Backend::UploadTarget(Target& t, const Surface& s) {
+    bind_serial_++;  // breakdown-recomp patch (issue #6): copies taken of t before this are out of date
     g_perf.rtups++;
     TextureDesc d;
     if (!Describe(s.header, d) || Format(d.format).depth) return;
@@ -2488,6 +2491,11 @@ void D3D12Backend::Pass(const char* hlsl, const char* entry, DXGI_FORMAT rtv, D3
 // a copy of the target to read while drawing to it
 ID3D12Resource* D3D12Backend::Feedback(Target& t) {
     Settle(t);  // breakdown-recomp patch (MSAA)
+    // breakdown-recomp patch (issue #6): another stage of this draw already copied it
+    if (t.fb && t.copied_bind == bind_serial_ && t.copied_from == &t) {
+        Transition(t.fb.Get(), t.fb_state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        return t.fb.Get();
+    }
     if (!t.fb) {
         D3D12_HEAP_PROPERTIES hp{D3D12_HEAP_TYPE_DEFAULT};
         D3D12_RESOURCE_DESC td = t.res->GetDesc();
@@ -2502,6 +2510,8 @@ ID3D12Resource* D3D12Backend::Feedback(Target& t) {
     Transition(t.fb.Get(), t.fb_state, D3D12_RESOURCE_STATE_COPY_DEST);
     cl_->CopyResource(t.fb.Get(), t.res.Get());
     Transition(t.fb.Get(), t.fb_state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    t.copied_bind = bind_serial_;
+    t.copied_from = &t;
     return t.fb.Get();
 }
 
@@ -3324,6 +3334,7 @@ ID3D12Resource* D3D12Backend::BindTexture(const State& s, int stage, DrawTexture
     stages.k[stage] = 1;
     stages.wide[stage] = 0;
     stages.box[stage] = 0;
+    if (!((bind_stages_ >> stage) & 1)) return nullptr;  // breakdown-recomp patch (issue #6): never read
     sv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
     sv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
     sv.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
@@ -3515,7 +3526,16 @@ Target* D3D12Backend::SubCopy(Target& p, const TextureDesc& d, uint32_t x0, uint
         c.range = p.range;
         c.data = d.data;
         c.epoch = ~0ull;  // never taken from guest memory: the GPU target is the truth
+    } else if (c.copied_bind == bind_serial_ && c.copied_from == &p) {
+        // breakdown-recomp patch (issue #6, j, 2026-12-12: "Heavy slowdown with motion blur" on an Intel UHD 620 at
+        // 2x): Breakdown's screen blur (0x17FC60, glow manager +0x54) draws the frame's 640x448 middle into itself
+        // through all four texture stages at once, so every stage of every pass made its own copy of the picture
+        // (about 50 copies a frame at strength 10, at the render scale's size). Nothing writes the parent while one
+        // draw binds its textures, so the other stages of the same draw read the copy the first one made.
+        return &c;
     }
+    c.copied_bind = bind_serial_;
+    c.copied_from = &p;
     Transition(p.res.Get(), p.state, D3D12_RESOURCE_STATE_COPY_SOURCE);
     Transition(c.res.Get(), c.state, D3D12_RESOURCE_STATE_COPY_DEST);
     D3D12_TEXTURE_COPY_LOCATION dst{}, src{};
@@ -3814,8 +3834,19 @@ void D3D12Backend::EnsureVertexShader(const State& s, const Assembled& a, DrawSh
 }
 
 bool D3D12Backend::BindStageTexturesAndTargets(const State& s, DrawTextures& stages) {
+    bind_serial_++;
     draw_rt_ = bound_rt_;
     draw_ds_ = bound_ds_;
+    // breakdown-recomp patch (issue #6, j, 2026-12-12: "Heavy slowdown with motion blur", an Intel UHD 620 at 2x):
+    // only the stages the pixel shader can read get their texture. A stage the shader never reads keeps whatever the
+    // title last set: after Breakdown's screen blur (0x17FC60) stage 1 still holds the frame's 640x448 middle, so every
+    // HUD sprite after it (13 a frame on foot) copied the whole picture for a texture it never samples. The stages
+    // are worked out as if every one had a texture (SampledStages is generous), so no stage read is ever left out.
+    {
+        TexInfo all[4];
+        for (TexInfo& t : all) t.kind = kTex2D;
+        bind_stages_ = SampledStages(MakePixelKey(s, all));
+    }
     {
         PerfScope perf_bind{g_perf.bind};
         for (int i = 0; i < 4; i++) stages.res[i] = BindTexture(s, i, stages);
