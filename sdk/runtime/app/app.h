@@ -57,7 +57,7 @@ struct Settings {
     uint32_t sharpen = 0;            // RCAS on the finished frame, 0 off .. 20 the most
     uint32_t texture_detail = 0;     // mip LOD bias toward sharper levels, in tenths: 0 as the game .. 15
     uint32_t msaa = 0;               // breakdown-recomp patch: multisampling of the frame's draws: 0 off, 2, 4 or 8
-    uint32_t ai_textures = 0;        // breakdown-recomp patch: the game's textures AI upscaled: 0 off, 2 or 4 times
+    uint32_t ai_textures = 0;        // breakdown-recomp patch: the game's textures AI upscaled: 0 off, 2, 4 or 8 times
 };
 inline constexpr float kMaxRenderScale = 4;
 // breakdown-recomp patch: the PC settings menu (overlay.cpp) is open: the title gets no pad input

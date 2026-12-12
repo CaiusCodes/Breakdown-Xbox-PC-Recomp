@@ -94,8 +94,8 @@ void Load() {
     s.texture_detail = std::min(t["texture_detail"].value_or(s.texture_detail), 15u);
     s.msaa = t["msaa"].value_or(s.msaa);  // breakdown-recomp patch: 2, 4 or 8, else off
     if (s.msaa != 2 && s.msaa != 4 && s.msaa != 8) s.msaa = 0;
-    s.ai_textures = t["ai_textures"].value_or(s.ai_textures);  // breakdown-recomp patch: 2 or 4, else off
-    if (s.ai_textures != 2 && s.ai_textures != 4) s.ai_textures = 0;
+    s.ai_textures = t["ai_textures"].value_or(s.ai_textures);  // breakdown-recomp patch: 2, 4 or 8, else off
+    if (s.ai_textures != 2 && s.ai_textures != 4 && s.ai_textures != 8) s.ai_textures = 0;
     s.refresh_hz = std::min(t["refresh_rate"].value_or(s.refresh_hz), 1000u);
     s.aspect_ratio = t["aspect_ratio"].value_or(s.aspect_ratio);
     if (s.aspect_ratio > kAspectLast) s.aspect_ratio = kAspectFill;  // as before 21:9 and 32:9 came
