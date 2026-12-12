@@ -1103,6 +1103,13 @@ uint64_t Key(const TextureDesc& d, const FormatInfo& fi, const uint8_t* guest, c
     uint64_t bytes = key;
     if (palette) key = Hash(palette, kPaletteBytes, key);
     key = key ? key : 1;
+    // breakdown-recomp patch (j, 2026-12-12: the Extras bar's A SELECT / B BACK with the keyboard and mouse in use):
+    // an image the build draws itself (the key caps on the menus' prompt bar) wins over AI as it does over packs; it
+    // is found by the console's name, which AI would have swapped for its own
+    if (g.builtin_count > 0) {
+        std::lock_guard l(g.lock);
+        if (g.builtin.count(key)) return key;
+    }
     // breakdown-recomp patch: AI textures, for the game's own textures a pack image does not replace
     if (g.set.ai && !(g.set.replacing && g.files.count(key)) && KnownForAi(d, bytes, key)) {
         uint64_t ai_key = AiKey(key);
