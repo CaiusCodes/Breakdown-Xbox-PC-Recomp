@@ -36,7 +36,7 @@ Free and open-source.
 
 - **Remappable controls:** keys, mouse buttons and controller buttons, with conflicts sorted out for you
 - **Precise mouse aiming:** adjustable sensitivity and invert Y
-- **Mouse menu navigation:** in the pause menu, inventory and options
+- **Mouse menu navigation:** in the title menus, pause menu, inventory, options, gallery and music player
 - **Dynamic input prompts:** on-screen prompts show your own bindings and switch between keyboard and controller as you play, with Xbox, PlayStation, Nintendo or Steam Deck buttons
 - **Controller support:** any XInput or SDL controller, with the original console layout
 - **Built-in update checker**
@@ -109,6 +109,7 @@ Press **F1** at any time to open the PC settings, or on a controller hold **View
 | Mouse Wheel / Arrow Keys | D-pad (menus, change weapon) |
 | Backspace | Cancel |
 | Esc | Pause |
+| P | Photo mode |
 | Tab | Back |
 | F1 | Settings |
 | F2 | FPS counter |
