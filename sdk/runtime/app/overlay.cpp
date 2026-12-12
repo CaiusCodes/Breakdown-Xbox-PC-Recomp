@@ -439,26 +439,40 @@ bool RowSlider(const char* label, uint32_t& value, int lo, int hi, const char* f
     return changed;
 }
 
+namespace {
+float g_top_right_x = 0, g_top_right_bottom = 0;
+int g_top_right_frame = -10;
+}  // namespace
+
 void FpsCounter(bool detailed) {
     framestats::Summary s = framestats::Title().Summarize(120);
     ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
                              ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
                              ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoInputs;
     float em = ImGui::GetFontSize();
-    // breakdown-recomp patch (j's v0.8.2 play test: "my health bar looks weird ... like it has some overlap"): the
-    // counter sat in the window's top left corner, over the game's health display (top left of the picture, and at
-    // the window's edge in 21:9 with the black bars hidden); the top right has the speedrun timer. It sits in the
-    // picture's bottom right corner now, where the game draws nothing of its own.
+    // breakdown-recomp patch (j's v0.8.2 play test: "my health bar looks weird ... like it has some overlap", then
+    // "Fps counter can just be a little smaller, can be top right maybe too"): the counter sat in the window's top
+    // left corner, over the game's health display (top left of the picture, and at the window's edge in 21:9 with the
+    // black bars hidden). It sits in the picture's top right corner now, a little smaller (0.78), and under the
+    // speedrun timer's panel when that is shown (photo mode's camera button is in the bottom right).
+    constexpr float kSize = 0.78f;
     ImGuiIO& io = ImGui::GetIO();
     float w = io.DisplaySize.x, h = io.DisplaySize.y, aspect = PictureAspect();
     float pw = aspect > 0 ? std::min(w, h * aspect) : w, ph = aspect > 0 ? pw / aspect : h;
-    ImVec2 corner((w + pw) / 2 - 0.6f * em, (h + ph) / 2 - 0.6f * em);
-    ImGui::SetNextWindowPos(corner, ImGuiCond_Always, ImVec2(1, 1));
+    float gap = 0.5f * em;
+    ImVec2 corner((w + pw) / 2 - gap, (h - ph) / 2 + gap);
+    if (ImGui::GetFrameCount() - g_top_right_frame <= 1) corner = ImVec2(g_top_right_x, g_top_right_bottom + 0.35f * em);
+    ImGui::SetNextWindowPos(corner, ImGuiCond_Always, ImVec2(1, 0));
     ImGui::SetNextWindowBgAlpha(0.45f);
-    if (!ImGui::Begin("##fps", nullptr, flags)) {
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.4f * em, 0.25f * em));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowMinSize, ImVec2(1, 1));
+    bool open = ImGui::Begin("##fps", nullptr, flags);
+    ImGui::PopStyleVar(2);
+    if (!open) {
         ImGui::End();
         return;
     }
+    ImGui::SetWindowFontScale(kSize);
     // breakdown-recomp patch (j, 2026-12-07): the frame time only in the detailed counter
     if (detailed) ImGui::Text("%.0f FPS  %.1f ms", s.avg_fps, s.avg_ms);
     else ImGui::Text("%.0f FPS", s.avg_fps);
@@ -1039,6 +1053,10 @@ void Menu() {
 }
 
 }  // namespace
+
+void ReserveTopRight(float right, float bottom) {
+    g_top_right_x = right, g_top_right_bottom = bottom, g_top_right_frame = ImGui::GetFrameCount();
+}
 
 void Rows(bool on) {
     if (on == g_rows) return;

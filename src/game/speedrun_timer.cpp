@@ -557,6 +557,7 @@ void DrawSpeedrunTimer() {
                    std::round(8 * u) + small + pad;
     ImVec2 lo(std::floor(right - margin - width), std::floor(top + margin)), hi(lo.x + width, lo.y + height);
 
+    app::ReserveTopRight(hi.x, hi.y);
     // the panel: black, the F1 menu's red edge on the left
     d->AddRectFilled(lo, hi, IM_COL32(13, 9, 10, 205), 6 * u);
     d->AddRectFilled(lo, ImVec2(lo.x + std::round(3 * u), hi.y), kRed, 6 * u, ImDrawFlags_RoundCornersLeft);

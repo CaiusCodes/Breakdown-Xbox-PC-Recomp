@@ -105,6 +105,9 @@ float RenderScale(uint32_t guest_height);
 bool Widescreen();
 // breakdown-recomp patch: the shape the frame is shown in, width over height; 0 fills the window
 float PictureAspect();
+// breakdown-recomp patch (j's v0.8.2 play test): a panel in the picture's top right corner this frame (the speedrun
+// timer), its right edge and its bottom in display pixels: the FPS counter goes under it
+void ReserveTopRight(float right, float bottom);
 // breakdown-recomp patch: true widescreen for a title that only draws 4:3 (aspect_ratio kAspectWide): how many times
 // wider than 4:3 the display is, 1 when off. The title's camera is widened by that much (its hooks), the frame is
 // shown in the display's shape and flat draws (HUD, menus) are squeezed back to 4:3 (gpu/widescreen.h).
