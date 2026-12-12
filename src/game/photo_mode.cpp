@@ -304,7 +304,7 @@ struct Pose {
 };
 // tried in bettou (2026-12-09): no kick came from any press, both triggers together, a direction, a hold or a chain
 const Pose kPoses[] = {
-    {"Original", {}},
+    {"Original", {{1, 0, 0}}},  // one frame standing still: the shadow gets his head too
     {"Crouching", {{4, kStickR, 0}, {20, 0, 0}}},
     {"Prone", {{4, kStickR, 0}, {20, 0, 0}}, true},
     {"Crawling", {{4, kStickR, 0}, {20, 0, 0}, {12, 0, 0, true}}, true},
@@ -350,6 +350,92 @@ void PutHeroBack() {
     for (uint32_t o = kTaskKeep, i = 0; o < kTaskSize; o += 4, i++) kernel::W32(g_hero_task + o, g_task_was[i]);
 }
 
+// breakdown-recomp patch (j, 2026-12-12: "the shadows when changing poses doesn't react or anything so it looks
+// weird"). The shadow maps are drawn each frame (0x2FE59, from the render), from the shadow manager's caster list
+// (0x2A8E70: count +0x38, 8 byte entries from +0x184: model id, the lights the caster is in as a bit mask at +3, a
+// skinned flag at +4, a scene object at +6). A character's update adds its parts there, each with a new scene object
+// (0x2A8D10: in use +0x3C of +0x38, 64 bytes each from [+0x50]) holding the part's matrix, and the game's frame
+// update, which the pause stops, empties both lists and works out which lights each caster is in. So in photo mode
+// the shadow stayed the hero's from before it, and every pose frame added more casters, no lights, and more scene
+// objects (90 a frame here, toward the 2048 there are). Now each pose frame starts both lists where photo mode found
+// them, and after the last one the posed parts take over the light masks of the hero's parts from before, which are
+// left out (their mask cleared). The hero is run with his head (ShowHead) so the shadow has it.
+constexpr uint32_t kShadows = 0x2A8E70, kSceneObjects = 0x2A8D10;
+constexpr uint32_t kCasterCount = 0x38, kCasters = 0x184, kObjectsUsed = 0x3C, kObjectsMax = 0x38;
+struct ShadowKeep {
+    uint32_t mgr = 0, objs = 0, count = 0, used = 0;
+    std::vector<uint32_t> entries;
+};
+ShadowKeep g_shadow;
+
+void KeepShadow() {
+    g_shadow = ShadowKeep{};
+    uint32_t mgr = kernel::R32(kShadows), objs = kernel::R32(kSceneObjects);
+    if (!mgr || !objs) return;
+    uint32_t count = kernel::R32(mgr + kCasterCount), used = kernel::R32(objs + kObjectsUsed);
+    if (count > 256 || used > kernel::R32(objs + kObjectsMax)) return;  // not the lists this was written for
+    g_shadow.mgr = mgr, g_shadow.objs = objs, g_shadow.count = count, g_shadow.used = used;
+    for (uint32_t i = 0; i < count * 2; i++) g_shadow.entries.push_back(kernel::R32(mgr + kCasters + i * 4));
+}
+
+// both lists as photo mode found them
+void PutShadowBack() {
+    const ShadowKeep& k = g_shadow;
+    if (!k.mgr) return;
+    for (uint32_t i = 0; i < k.count * 2; i++) kernel::W32(k.mgr + kCasters + i * 4, k.entries[i]);
+    kernel::W32(k.mgr + kCasterCount, k.count);
+    kernel::W32(k.objs + kObjectsUsed, k.used);
+}
+
+// before each frame the hero is run: his parts go after the casters and scene objects there were
+void ShadowFrame() {
+    const ShadowKeep& k = g_shadow;
+    if (!k.mgr) return;
+    kernel::W32(k.mgr + kCasterCount, k.count);
+    kernel::W32(k.objs + kObjectsUsed, k.used);
+}
+
+// after the last frame: the casters added (the posed hero) take the lights of the ones they match from before
+int ShadowPosed() {
+    const ShadowKeep& k = g_shadow;
+    if (!k.mgr) return 0;
+    uint32_t now = kernel::R32(k.mgr + kCasterCount);
+    if (now <= k.count || now > 256) return 0;
+    std::vector<bool> taken(k.count);
+    uint8_t mask = 0;
+    int moved = 0;
+    for (uint32_t n = k.count; n < now; n++) {
+        uint32_t e = k.mgr + kCasters + n * 8;
+        for (uint32_t o = 0; o < k.count; o++) {
+            uint32_t old = k.mgr + kCasters + o * 8;
+            if (taken[o] || kernel::R16(old) != kernel::R16(e) || kernel::G<uint8_t>(old + 4) != kernel::G<uint8_t>(e + 4)) continue;
+            taken[o] = true;
+            if (!mask) mask = kernel::G<uint8_t>(old + 3);
+            uint8_t lights = kernel::G<uint8_t>(old + 3);
+            kernel::W32(old, kernel::R32(e));
+            kernel::W32(old + 4, kernel::R32(e + 4));
+            kernel::G<uint8_t>(old + 3) = lights;
+            kernel::W32(e, 0xFFFFFFFF);  // taken: dropped below
+            moved++;
+            break;
+        }
+    }
+    // the parts placed in the old ones' slots go; any the hero had no caster for before stay, with the first's lights
+    uint32_t keep = k.count;
+    for (uint32_t n = k.count; n < now; n++) {
+        uint32_t e = k.mgr + kCasters + n * 8;
+        if (kernel::R32(e) == 0xFFFFFFFF) continue;
+        uint32_t to = k.mgr + kCasters + keep * 8;
+        kernel::W32(to, kernel::R32(e));
+        kernel::W32(to + 4, kernel::R32(e + 4));
+        if (!kernel::G<uint8_t>(to + 3)) kernel::G<uint8_t>(to + 3) = mask;
+        keep++;
+    }
+    kernel::W32(k.mgr + kCasterCount, keep);
+    kernel::G<uint8_t>(k.mgr + 0x0A) |= 1;  // as the frame's update leaves it: the shadow maps are drawn again
+    return moved;
+}
+
 void SetPose(X86Context& ctx, int which) {
     which = (which % kPoseCount + kPoseCount) % kPoseCount;
     if (!g_hero_task) {
@@ -357,8 +443,11 @@ void SetPose(X86Context& ctx, int which) {
         return;
     }
     PutHeroBack();
+    PutShadowBack();
     g_pose = which;
     const Pose& pose = kPoses[which];
+    bool head = g_head_on;
+    ShowHead(true);
     uint32_t times[std::size(kFrameTimes)];
     for (size_t i = 0; i < std::size(kFrameTimes); i++) {
         times[i] = kernel::R32(kFrameTimes[i]);
@@ -380,6 +469,7 @@ void SetPose(X86Context& ctx, int which) {
                 kernel::W16(g_hero + kLowPlace, 1);
                 for (uint32_t k = 0; k < 12; k += 4) kernel::W32(g_hero + kLowSpot + k, kernel::R32(g_hero + k));
             }
+            ShadowFrame();
             input::Override(0, &pad);
             kernel::CallGuest(ctx, kPadPoll, {});
             kernel::CallGuest(ctx, kPadButtons, {});
@@ -389,7 +479,10 @@ void SetPose(X86Context& ctx, int which) {
     }
     input::Override(0, nullptr);
     for (size_t i = 0; i < std::size(kFrameTimes); i++) kernel::W32(kFrameTimes[i], times[i]);
-    LOGR("photo mode: pose %s (%d frames, the hero's move %d)", pose.name, frames, int16_t(kernel::R16(g_hero + 0x17C)));
+    int shadow = frames ? ShadowPosed() : 0;
+    ShowHead(head);
+    LOGR("photo mode: pose %s (%d frames, the hero's move %d, %d shadow parts)", pose.name, frames,
+         int16_t(kernel::R16(g_hero + 0x17C)), shadow);
 }
 
 void Start(X86Context& ctx) {
@@ -415,6 +508,8 @@ void Start(X86Context& ctx) {
     g_paused_before = kernel::G<uint8_t>(kPaused);
     kernel::G<uint8_t>(kPaused) = 1;
     KeepHero(ctx);
+    KeepShadow();
+    SetPose(ctx, 0);
     g_fov_now = c.fov;
     g_on = true;
     LOGR("photo mode: on (slot %u of %u, camera at %.1f %.1f %.1f, floor %.1f, yaw %.1f pitch %.1f, rows r %.2f %.2f %.2f b %.2f %.2f %.2f)",
@@ -426,6 +521,7 @@ void Stop() {
     g_on = false;
     g_fov_now = 0;
     PutHeroBack();
+    PutShadowBack();
     g_posed = false;
     g_pose = 0;
     kernel::G<uint8_t>(kPaused) = g_paused_before;
