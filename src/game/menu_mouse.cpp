@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <cstdio>
@@ -156,23 +157,32 @@ struct Drive {
     int sent_from = -1;  // the item a step was sent from; the next waits until the game has moved off it
     int waited = 0;      // frames waited for that
     int start = -1;      // the item highlighted when the target was set
+    // breakdown-recomp patch (j, 2026-12-12: "I can have my mouse on the hexagon below music and it'll just flicker
+    // highlighted options gallery and music constantly without me even moving my mouse"): steps sent toward the
+    // target, and where the pointer was when it last chose one (it chooses again only once moved kMoveSlop from there)
+    int steps = 0;
+    int prev = -1;  // the item the last step was sent from
+    float ax = -1, ay = -1;
 };
 Drive g_drive;
 
-int RowAt(const Screen& s, float x, float y) {
+// inset: the item's area less that much on every side (hovering wants the pointer well inside an item, so one resting on
+// the line between two never swaps them; a click takes the whole area)
+int RowAt(const Screen& s, float x, float y, float inset = 0) {
     if (s.cols) {
         for (int r = 0; r < s.rows; r++)
-            if (y >= s.y[r] - s.half && y < s.y[r] + s.half)
+            if (y >= s.y[r] - s.half + inset && y < s.y[r] + s.half - inset)
                 for (int c = 0; c < s.cols; c++)
-                    if (x >= s.cx[c] - s.half_x && x < s.cx[c] + s.half_x) return r * s.cols + c;
+                    if (x >= s.cx[c] - s.half_x + inset && x < s.cx[c] + s.half_x - inset) return r * s.cols + c;
         return -1;
     }
     if (s.across) std::swap(x, y);
     if (x < s.x0 || x > s.x1) return -1;
     for (int r = 0; r < s.rows; r++)
-        if (y >= s.y[r] - s.half && y < s.y[r] + s.half) return r;
+        if (y >= s.y[r] - s.half + inset && y < s.y[r] + s.half - inset) return r;
     return -1;
 }
+constexpr float kMoveSlop = 3, kHoverInset = 3;  // the game's 640x480 pixels
 
 void TestPointer();
 // a menu runs: the pointer counts; a test run feeds its pointer here (its pad bypasses the keyboard's, which calls it
@@ -216,6 +226,7 @@ void Steer(const Screen& s, int cur, const InputBlock& in, const Zone* zones = n
         d.screen = &s;
         std::lock_guard l(g_lock);
         d.moves = g_moves;
+        d.ax = g_x, d.ay = g_y;
     }
     float x, y;
     uint32_t moves;
@@ -231,7 +242,15 @@ void Steer(const Screen& s, int cur, const InputBlock& in, const Zone* zones = n
     if (row >= 0 && (d.skip >> row & 1)) row = -1;  // a greyed item under the pointer: nothing to do
     if (moves != d.moves) {
         d.moves = moves;
-        if (row >= 0 && row != d.target && !d.click && !s.click_picks) d.target = row, d.dir = 0, d.start = cur;
+        // only a real movement chooses (a few pixels from where it last did), and only with the pointer well inside
+        // an item: the space between items and the lines between them change nothing
+        if (std::fabs(x - d.ax) >= kMoveSlop || std::fabs(y - d.ay) >= kMoveSlop || (x < 0) != (d.ax < 0)) {
+            d.ax = x, d.ay = y;
+            int inside = x >= 0 ? RowAt(s, x, y, kHoverInset) : -1;
+            if (inside >= 0 && (d.skip >> inside & 1)) inside = -1;
+            if (inside >= 0 && inside != cur && inside != d.target && !d.click && !s.click_picks)
+                d.target = inside, d.dir = 0, d.start = cur, d.steps = 0;
+        }
     }
     // one step at a time: after a step the game gets a few frames to move its highlight before the next, so the
     // highlight never runs past the pointer and back
@@ -251,7 +270,7 @@ void Steer(const Screen& s, int cur, const InputBlock& in, const Zone* zones = n
     if (left && row >= 0) {
         bool value = (s.values >> row & 1) && x >= s.value_x0;
         d.click = value ? (x < s.value_mid ? kLeft : kRight) : s.click_picks ? 0 : kA;
-        d.target = row, d.dir = 0, d.start = cur;
+        d.target = row, d.dir = 0, d.start = cur, d.steps = 0;
     }
     if (d.target >= 0 && !waiting) {
         if (cur == d.target) {
@@ -266,16 +285,21 @@ void Steer(const Screen& s, int cur, const InputBlock& in, const Zone* zones = n
                 int tr = d.target / s.cols, cr = cur / s.cols;
                 dir = tr != cr ? (tr > cr ? kDown : kUp) : (d.target > cur ? kRight : kLeft);
             }
-            if (d.dir && dir != d.dir && !s.cols) {
+            // the last step went the other way round (the highlight wrapped past the end: the target is an item the
+            // game steps over, as Extras' empty third slot), or more steps than the menu has items: never reached
+            bool wrapped = d.dir && d.sent_from < 0 && cur != d.prev &&
+                           ((d.dir == kDown || d.dir == kRight) ? cur < d.prev : cur > d.prev);
+            int most = s.cols ? s.rows * s.cols : std::max(s.rows, 1);
+            if ((d.dir && dir != d.dir && !s.cols) || wrapped || d.steps >= most + 1) {
                 // went past it: the game skips that item (greyed out); it is left alone from now on
                 // the highlight goes back to where it was, so it never rests on an item the pointer is not on
                 d.skip |= 1u << d.target;
                 d.target = d.start >= 0 && d.start != cur && !(d.skip >> d.start & 1) ? d.start : -1;
-                d.dir = 0, d.click = 0, d.start = -1;
+                d.dir = 0, d.click = 0, d.start = -1, d.steps = 0;
             } else {
                 (s.steps_pressed ? add_pressed : add_repeat) |= dir;
                 d.dir = dir;
-                d.sent_from = cur, d.waited = 0;
+                d.sent_from = cur, d.waited = 0, d.prev = cur, d.steps++;
             }
         }
     }
