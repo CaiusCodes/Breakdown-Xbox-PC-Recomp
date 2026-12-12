@@ -668,7 +668,7 @@ void Choose(const fs::path& source) {
     g->chosen = source;
     g->source = Source::Checking;
     g->step = Step::Checking;
-    LOGR("Setup: checking %s", source.string().c_str());
+    LOGR("Setup: checking %s", Utf8(source.wstring()).c_str());
     HWND hwnd = g->hwnd;
     g->worker = std::thread([hwnd, source] {
         g->check = gameimport::Inspect(source, *g->profile);
@@ -681,7 +681,7 @@ void OnInspected() {
     Join();
     g->step = Step::Idle;
     const gameimport::Check& c = g->check;
-    LOGR("Setup: %s, %s, title %08X '%s', sha1 %s, code %s, %u files, %llu bytes: %s", g->chosen.string().c_str(),
+    LOGR("Setup: %s, %s, title %08X '%s', sha1 %s, code %s, %u files, %llu bytes: %s", Utf8(g->chosen.wstring()).c_str(),
          gameimport::KindName(c.kind), c.title_id, c.title_name.c_str(), c.xbe_sha1.c_str(), c.xbe_code_sha1.c_str(), c.files,
          (unsigned long long)c.bytes, c.ok ? "ok" : c.problem.c_str());
     g->source = c.ok ? Source::Ok : Source::Bad;
@@ -707,7 +707,7 @@ bool MakeShortcut() {
     bool ok = SUCCEEDED(sl->QueryInterface(IID_PPV_ARGS(&pf))) && SUCCEEDED(pf->Save(link.c_str(), TRUE));
     if (pf) pf->Release();
     sl->Release();
-    LOGR("Setup: desktop shortcut %s: %s", link.string().c_str(), ok ? "made" : "failed");
+    LOGR("Setup: desktop shortcut %s: %s", Utf8(link.wstring()).c_str(), ok ? "made" : "failed");
     return ok;
 }
 
@@ -953,7 +953,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         case kImported:
             Join();
             if (wp) {
-                LOGR("Setup: imported into %s", Paths().game.string().c_str());
+                LOGR("Setup: imported into %s", Utf8(Paths().game.wstring()).c_str());
                 g->imported = true;
                 StartBuild();
             } else {
@@ -1055,7 +1055,12 @@ bool RunSetup(const gameimport::Profile& profile, GameFiles& game, bool have_gam
     SetForegroundWindow(hwnd);
 
     if (!state.imported) {
-        std::vector<fs::path> found = gameimport::Candidates(ExeDir(), profile);
+        std::vector<fs::path> found;
+        try {  // only a head start for the player: nothing it trips on may take the setup screen down
+            found = gameimport::Candidates(ExeDir(), profile);
+        } catch (const std::exception& e) {
+            LOGR("Setup: looking beside the executable for the game failed: %s", e.what());
+        }
         LOGR("Setup: game not imported yet, %zu candidate(s) beside the executable", found.size());
         if (!found.empty()) Choose(found[0]);  // checked at once; the player can still pick another
     } else if (state.step == Step::Ready) {

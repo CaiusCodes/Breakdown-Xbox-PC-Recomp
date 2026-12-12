@@ -24,13 +24,26 @@ constexpr char kManifest[] = "import.toml";
 constexpr size_t kChunk = 4 << 20;
 constexpr uint64_t kFullDiscGamePartition = 0x18300000;  // a whole disc dump's game partition, past the video one
 
+// a path as UTF-8, and back. path::string() converts to the ANSI code page and throws when a name has a character
+// that page lacks (an emoji, or Cyrillic on an English Windows), which crashed the setup screen while it looked
+// through the folders beside the game for a copy of it
+std::string U8(const fs::path& p) {
+    std::u8string u = p.u8string();
+    return std::string(u.begin(), u.end());
+}
+std::string U8Generic(const fs::path& p) {
+    std::u8string u = p.generic_u8string();
+    return std::string(u.begin(), u.end());
+}
+fs::path FromU8(const std::string& s) { return fs::path(std::u8string(s.begin(), s.end())); }
+
 std::string Lower(std::string s) {
     for (char& c : s) c = char(std::tolower(uint8_t(c)));
     return s;
 }
 
 bool IsImageName(const fs::path& p) {
-    std::string ext = Lower(p.extension().string());
+    std::string ext = Lower(U8(p.extension()));
     return ext == ".iso" || ext == ".xiso";
 }
 
@@ -51,14 +64,15 @@ fs::path FindCaseless(const fs::path& root, const std::string& rel) {
         std::string part = rel.substr(s, e - s);
         s = e + 1;
         if (part.empty()) continue;
-        if (fs::exists(at / part, ec)) {
-            at /= part;
+        if (fs::exists(at / FromU8(part), ec)) {
+            at /= FromU8(part);
             continue;
         }
         bool found = false;
-        for (auto& d : fs::directory_iterator(at, ec)) {
-            if (Lower(d.path().filename().string()) == Lower(part)) {
-                at = d.path();
+        // increment(ec), not ++: a folder that cannot be read to the end gives up quietly instead of throwing
+        for (auto it = fs::directory_iterator(at, ec); !ec && it != fs::directory_iterator(); it.increment(ec)) {
+            if (Lower(U8(it->path().filename())) == Lower(part)) {
+                at = it->path();
                 found = true;
                 break;
             }
@@ -95,13 +109,13 @@ struct FolderSource : Source {
         for (auto it = fs::recursive_directory_iterator(root, ec); !ec && it != fs::recursive_directory_iterator();
              it.increment(ec)) {
             if (!it->is_regular_file(ec)) continue;
-            std::string rel = fs::relative(it->path(), root, ec).generic_string();
+            std::string rel = U8Generic(fs::relative(it->path(), root, ec));
             if (rel == kManifest) continue;
             f(rel, it->file_size(ec));
         }
     }
     bool Copy(const std::string& rel, std::ofstream& out, Progress& p) const override {
-        std::ifstream in(root / fs::path(rel), std::ios::binary);
+        std::ifstream in(root / FromU8(rel), std::ios::binary);
         if (!in) return false;
         std::vector<char> buf(kChunk);
         while (in && !p.cancel) {
@@ -378,7 +392,7 @@ bool Import(const fs::path& source, const fs::path& dest, const Profile& profile
     fs::remove_all(tmp, ec);  // a previous interrupted import's leftovers, never the player's files
     fs::create_directories(tmp, ec);
     if (ec) {
-        error = "Cannot create " + tmp.string() + ": " + ec.message();
+        error = "Cannot create " + U8(tmp) + ": " + ec.message();
         return false;
     }
     auto space = fs::space(tmp.parent_path(), ec);
@@ -424,7 +438,7 @@ bool Import(const fs::path& source, const fs::path& dest, const Profile& profile
         char when[32];
         std::strftime(when, sizeof(when), "%Y-%m-%dT%H:%M:%SZ", std::gmtime(&now));
         m << "# written by the setup screen once the game files were copied and checked\n";
-        m << "source = \"" << source.filename().generic_string() << "\"\n";
+        m << "source = \"" << U8Generic(source.filename()) << "\"\n";
         m << "kind = \"" << KindName(kind) << "\"\n";
         m << "xbe_sha1 = \"" << c.xbe_sha1 << "\"\n";
         char id[16];
@@ -452,13 +466,20 @@ bool Imported(const fs::path& dest, const Profile& profile) {
 
 std::vector<fs::path> Candidates(const fs::path& dir, const Profile& profile) {
     std::vector<fs::path> found;
-    std::error_code ec;
+    // only a convenience before the player picks a copy: a folder that cannot be read is skipped, never fatal
     auto look = [&](const fs::path& d, int depth, auto& self) -> void {
-        for (auto& e : fs::directory_iterator(d, fs::directory_options::skip_permission_denied, ec)) {
-            if (e.is_regular_file(ec) && IsImageName(e.path())) found.push_back(e.path());
-            else if (e.is_directory(ec) && e.path().filename() != "resources") {
-                if (!FindCaseless(e.path(), kXbe).empty()) found.push_back(e.path());
-                else if (depth > 0) self(e.path(), depth - 1, self);
+        std::error_code ec;
+        for (auto it = fs::directory_iterator(d, fs::directory_options::skip_permission_denied, ec);
+             !ec && it != fs::directory_iterator(); it.increment(ec)) {
+            try {
+                const fs::directory_entry& e = *it;
+                std::error_code ec2;
+                if (e.is_regular_file(ec2) && IsImageName(e.path())) found.push_back(e.path());
+                else if (e.is_directory(ec2) && e.path().filename() != "resources") {
+                    if (!FindCaseless(e.path(), kXbe).empty()) found.push_back(e.path());
+                    else if (depth > 0) self(e.path(), depth - 1, self);
+                }
+            } catch (const std::exception&) {
             }
         }
     };
