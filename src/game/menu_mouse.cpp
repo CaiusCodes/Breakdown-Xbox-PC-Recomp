@@ -318,8 +318,24 @@ std::atomic<int64_t> g_title_ms{-1000000};  // the title's idle function last ra
 void Title() {
     Stamp();
     TitleShown();
+    // breakdown-recomp patch (j, 2026-12-12: "the title screen sometimes skips straight into the game title menu a
+    // bit fast before press any key or press start comes up ... Like it preregisters mouse clicks"). The front end's
+    // input reader runs from the title's fade-in, before the title waits for START, and a click it took there was
+    // kept until the title's first frame, which played it as START. A click counts only once the title waits: the
+    // ones from before are dropped, and a click is START only while fresh.
+    bool first = NowMs() - g_title_ms.load() > 500;
+#if defined(MENU_MOUSE_TEST) || defined(BREAKDOWN_APP)
+    if (first && TestLog())
+        LOGR("menu mouse: frame %llu the title waits for START%s", (unsigned long long)TestFrameNow(),
+             g_frame_left ? " (a click from before dropped)" : "");
+#endif
+    if (first) {
+        std::lock_guard l(g_lock);
+        g_left = 0;
+        g_frame_left = 0;
+    }
     g_title_ms = NowMs();
-    if (g_frame_left) g_start_until = NowMs() + 150;
+    if (g_frame_left && NowMs() - g_frame_left_ms < 250) g_start_until = NowMs() + 150;
     g_frame_left = 0;
 }
 
@@ -486,6 +502,12 @@ X86_FUNC(sub_00113610) {
 X86_EXTERN_FUNC(__imp__sub_0011C4C0);
 X86_FUNC(sub_0011C4C0) {
     TitleShown();
+#if defined(MENU_MOUSE_TEST) || defined(BREAKDOWN_APP)
+    static int64_t main_ms = -1000000;
+    if (NowMs() - main_ms > 500 && TestLog())
+        LOGR("menu mouse: frame %llu the main menu is up", (unsigned long long)TestFrameNow());
+    main_ms = NowMs();
+#endif
     Steer(kMain, int(int8_t(Byte(0x3EA594))), kFrontEnd);
     __imp__sub_0011C4C0(ctx, base);
 }
