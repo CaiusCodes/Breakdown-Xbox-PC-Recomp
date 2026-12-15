@@ -63,6 +63,7 @@ void OnWheel(int delta);  // src/common/keyboard_pad.cpp: the wheel as d-pad pre
 bool MenuPointer();       // src/game/menu_mouse.cpp: the mouse points in the game's menus
 bool MenuPointerMessage(void* hwnd, uint32_t msg, intptr_t lp);
 bool PhotoMode();         // src/game/photo_mode.cpp: photo mode is on
+bool ModernCombatMouse(int32_t dx, int32_t dy);  // src/game/modern_combat.cpp: true takes the counts
 
 // settings.toml: mouse_look, mouse_sensitivity (percent; 100 = 0.04 degrees per count), mouse_invert_y
 bool g_mouse_look = true;
@@ -457,6 +458,8 @@ void Apply(uint32_t obj) {
         }
     }
 #endif
+    // breakdown-recomp patch (Modern Combat): while locked on the mouse moves the lock (modern_combat.cpp)
+    if (ModernCombatMouse(dx, dy)) return;
 #ifdef MOUSE_TEST_AID
     // harness test aid: MOUSE_TEST=dx,dy,from,to feeds those counts each frame from frame from to before frame to
     // (no window or mouse in the harness) and logs the view's yaw and pitch from frame from

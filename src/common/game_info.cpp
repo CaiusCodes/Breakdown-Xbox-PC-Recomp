@@ -51,6 +51,10 @@ extern uint32_t g_camera_shake;
 extern uint32_t g_lock_on_turn;
 extern bool g_centre_dot;
 extern bool g_matching_punches;
+extern bool g_modern_combat;  // src/game/modern_combat.cpp
+extern uint32_t g_aim_assist;
+extern bool g_lock_hold;
+extern bool g_crosshair;
 extern uint32_t g_button_prompts;    // src/common/keyboard_pad.cpp
 extern uint32_t g_controller_icons;
 float FrameCrop();
@@ -60,6 +64,7 @@ extern std::string g_start_area;
 extern std::string g_start_spot;
 std::vector<std::string> BugState();  // src/game/bug_state.cpp
 void LoadPromptIcons();               // src/game/prompt_icons.cpp: Kenney's icon fonts for the overlay
+void ModernCombatTestInit();          // src/game/modern_combat.cpp
 }
 
 namespace {
@@ -93,6 +98,7 @@ void TestInit() {
     gpu::wide::g_motion_blur = app::TestOption("motion_blur") != "0";
     breakdown::g_ghost_image = app::TestOption("ghost_image") != "0";  // breakdown-recomp patch
     breakdown::g_gun_smoke = app::TestOption("gun_smoke") != "0";      // breakdown-recomp patch
+    breakdown::ModernCombatTestInit();                                 // breakdown-recomp patch
     diag::g_detailed = app::TestOption("detailed_captures") == "1";
     // breakdown-recomp patch (overnight audit): the new picture settings, to compare them in test runs
     if (std::string v = app::TestOption("field_of_view"); !v.empty()) breakdown::g_field_of_view = uint32_t(std::atoi(v.c_str()));
@@ -178,6 +184,11 @@ const app::GameInfo app::kGame = {
                 {"hud_edges", &breakdown::g_hud_edges, nullptr},
                 {"hide_black_bars", &breakdown::g_hide_black_bars, nullptr},  // F1 > Display > Black bars
                 {"matching_punches", &breakdown::g_matching_punches, nullptr},  // F1 > Controls (keyboard_pad.cpp)
+                // F1 > Controls > Combat: Modern (free aim, crosshair, centre-first lock-on; modern_combat.cpp)
+                {"modern_combat", &breakdown::g_modern_combat, nullptr},
+                {"aim_assist", nullptr, &breakdown::g_aim_assist},  // percent, Modern only
+                {"lock_on_hold", &breakdown::g_lock_hold, nullptr},  // Modern: locked while the button is held
+                {"crosshair", &breakdown::g_crosshair, nullptr},  // Modern: the crosshair with a gun in hand
                 // F1 > Controls > Button prompts: 0 the device last used, 1 keyboard and mouse, 2 controller
                 {"button_prompts", nullptr, &breakdown::g_button_prompts},
                 // F1 > Controls > Controller icons: 0 the controller's kind, 1 original Xbox, 2 Xbox, 3 PlayStation, 4 Nintendo

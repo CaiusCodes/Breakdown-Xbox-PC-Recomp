@@ -148,6 +148,33 @@ bed, the soldiers' attack and Alex's scene follow by themselves until about fram
 seconds between bites for Access: a run whose X at 2180 lands early (frame timing varies a little from run to run)
 shows that pause at any setting, so compare eating times only between runs without it.
 
+## Modern Combat tests
+
+F1 > Controls > Combat (`src/game/modern_combat.cpp`, progress entry 152) has the test options `modern_combat 1`,
+`aim_assist N` (percent), `lock_on_hold 1` and `crosshair 0` or `1` (the crosshair is drawn by the overlay, so it shows
+only in `screen` pictures, not `shots`). `combat_log 1` logs, every 30 frames (`combat_log_every from,to`: each frame in
+those frames), the hero (spot, move id, weapon slot, locked, target, the view's forward), his body's facing and each
+hostile character (spot, distance, degrees off the screen's centre, health, move id); and as they happen, each shot
+(`SHOT modern`: slot, kind, speed, life, the point aimed at and whether it is on an enemy or the aim assist's, the
+angles before and after, the spread drawn; `SHOT original` in Original), each first-target choice (every candidate with
+its distance, angle and the line of sight result), the lock button's check of each candidate, `switch left` or `right`,
+`lock let go (why)` and `lock 0 -> 1`. Test aids: `combat_pin F x,z x,z ...[|F2 x,z ...]` holds the hostile characters (in
+the game's order) at those spots from frame F; `combat_probe F` logs how far the first wall is every 15 degrees around
+the camera at frame F; `no_clip_spot x,y,z` (cheats.cpp, with `no_clip_from F`) puts the hero at a spot and holds him
+there. Hits knock the view, so give the hero `infinite_health 1` (hits are then left out) or pin enemies out of reach.
+
+Fights used (j's saves copied into the run's `hdd`; title presses `270 START`, `770 START`, `RIGHT` once per slot
+past the first from frame 1000 every 60 frames, `1350 A`, `1550 UP`, `1650 A`): GAME 05
+(hon_under_F): `no_clip_from 1700`, `no_clip_spot 468,240,-1470`; the game's first hostile character there is Alex
+(health 400, never accepted by the lock button), the second the soldier (health 19, hurt by every gun). GAME 06 (bettou
+7F save station): `1900 LS 50` walks into the room, `no_clip_from 1990`, `no_clip_spot -1462,240,-2106`; two T'lan clones
+(health 56, hurt only by the anti-T'lan laser), both lockable once pinned in front within the lock's reach of 35 units,
+for example `combat_pin 2000 -1460.2,-2131.9 -1445.2,-2130.9` (one 8 degrees left, one 22 right). With
+`give_weapons 1` (All items and weapons) Y once takes the handgun, twice the sub-machine gun, three times the rocket
+launcher and four times the anti-T'lan laser; the first Y after a save loads must come at frame 1780 or later. The laser
+fires on the second trigger pull (`RT 40` twice). Higher frame rates: `frame_rate N` with the frame numbers up to the
+save's load doubled and later ones times the rate over 30, plus 600 frames of slack for the load.
+
 ## The look-around test
 
 `tests\look_around.txt` presses through the title (Start, then A through New Game and the difficulty), takes a picture

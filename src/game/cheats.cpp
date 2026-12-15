@@ -261,8 +261,8 @@ X86_FUNC(sub_0005B190) {
     static const uint64_t test_until = app::Testing() ? std::strtoull(app::TestOption("no_clip_until").c_str(), nullptr, 10) : 0;
     // and "no_clip_from F" switches it on only from frame F (the opening's start spot holds without it)
     static const uint64_t test_from = app::Testing() ? std::strtoull(app::TestOption("no_clip_from").c_str(), nullptr, 10) : 0;
-    bool on = g_no_clip || (test_on && !(test_until && app::TestFrames() >= test_until)) ||
-              (test_from && app::TestFrames() >= test_from);
+    bool on = g_no_clip || ((test_on || (test_from && app::TestFrames() >= test_from)) &&
+                            !(test_until && app::TestFrames() >= test_until));
     uint32_t pl = PlayerObject();
     if (!ch || ch != pl) return;
     // breakdown-recomp patch: a test run's "give_items a-b[,list]": once the player walks, those item ids go into the
@@ -431,6 +431,13 @@ X86_FUNC(sub_0005B190) {
     }
     if (!active) {
         for (int i = 0; i < 3; i++) pos[i] = rf(pl + uint32_t(i) * 4);
+        // breakdown-recomp patch (modern combat tests): a test run's "no_clip_spot x,y,z" puts the hero there when
+        // no-clip comes on (with no_clip_from and no_clip_until: a fight set up at a chosen spot)
+        static bool spot_used = false;
+        if (!spot_used && app::Testing() && !app::TestOption("no_clip_spot").empty()) {
+            spot_used = true;
+            std::sscanf(app::TestOption("no_clip_spot").c_str(), "%f,%f,%f", &pos[0], &pos[1], &pos[2]);
+        }
         active = true;
         LOGR("breakdown: no-clip on at %.1f, %.1f, %.1f", pos[0], pos[1], pos[2]);
     }
@@ -485,7 +492,14 @@ X86_FUNC(sub_0005B190) {
     bool up = pad.analog[4] > 0x40, down = (pad.buttons & 0x80) != 0;
     // breakdown-recomp patch: y grows upward (a fall makes it smaller, faster each frame); Space and C were the
     // wrong way round, so Space drove the hero down through the floor
-    if (up) pos[1] += speed;   // Space: up
+    // a test's no_clip_spot keeps the hero at the spot's height (the room behind a wall has no floor for them: its
+    // collision belongs to a room they never walked into)
+    static const bool spot_hold = app::Testing() && !app::TestOption("no_clip_spot").empty();
+    static float spot_y = 0;
+    static bool spot_y_set = false;
+    if (spot_hold && !spot_y_set) spot_y = pos[1], spot_y_set = true;
+    if (spot_hold) pos[1] = spot_y;
+    else if (up) pos[1] += speed;   // Space: up
     else if (down) pos[1] -= speed;  // C: down
     // the game's height where it does not drop (a floor or stairs going up); never down by itself: off a floor the game
     // lowers the hero a little each frame before it calls it a fall, and the hero sank (C goes down)
@@ -499,9 +513,13 @@ X86_FUNC(sub_0005B190) {
         kernel::W32(pl + 0x5FB8, 0);
         for (uint32_t o : {0x314u, 0x320u, 0x5B48u, 0x5D94u, 0x5D98u, 0x5DA4u, 0x5DA8u, 0x5DACu, 0x5DB0u}) wf(pl + o, 0);
     }
+    // a test's no_clip_spot also moves the position the game's collision starts from (+0x20), or the hero is put back
+    // on the far side of the wall the spot is behind once no-clip goes off
+    static const bool spot_test = app::Testing() && !app::TestOption("no_clip_spot").empty();
     for (int i = 0; i < 3; i++) {
         wf(pl + uint32_t(i) * 4, pos[i]);
         wf(pl + 0xA0 + uint32_t(i) * 4, pos[i]);
+        if (spot_test) wf(pl + 0x20 + uint32_t(i) * 4, pos[i]);
     }
 }
 #endif

@@ -45,6 +45,10 @@ extern uint32_t g_mouse_sensitivity;
 extern bool g_mouse_invert_y;
 extern bool g_crouch_keeps_view;
 extern bool g_matching_punches;  // src/common/keyboard_pad.cpp
+extern bool g_modern_combat;     // src/game/modern_combat.cpp
+extern uint32_t g_aim_assist;
+extern bool g_lock_hold;
+extern bool g_crosshair;
 void BindingsMenu();            // src/common/keyboard_pad.cpp
 extern std::string g_start_area;  // src/game/level_select.cpp
 extern std::string g_start_spot;
@@ -309,6 +313,35 @@ void GameMenu(app::MenuTab tab) {
         changed |= Check("Punch with the matching hand", g_matching_punches,
                          "With no weapon in hand, Attack 1 and Attack 2 trade places, so left click throws the left "
                          "fist and right click the right. Weapons keep their own buttons.");
+        // breakdown-recomp patch (j, 2026-12-15: "an optional Modern Combat mode while retaining the original
+        // combat experience"): src/game/modern_combat.cpp
+        {
+            static const char* const modes[] = {"Original", "Modern"};
+            uint32_t mode = g_modern_combat ? 1 : 0;
+            if (Combo("Combat", mode, modes, 2,
+                      "Modern: guns fire at the crosshair without locking on, lock-on takes the enemy nearest the "
+                      "centre of the screen, and while locked a flick of the mouse or right stick moves to the next "
+                      "enemy. Original: as on the Xbox.")) {
+                g_modern_combat = mode == 1;
+                changed = true;
+            }
+            if (g_modern_combat) {
+                app::Row("Aim assist");
+                changed |= app::Slider("##assist", g_aim_assist, 0, 100, "%d%%");
+                app::Hint("How close to an enemy a shot must be aimed to go to that enemy. 0: shots go exactly where "
+                          "the crosshair is.");
+                static const char* const lock_modes[] = {"Toggle", "Hold"};
+                uint32_t lock = g_lock_hold ? 1 : 0;
+                if (Combo("Lock-on", lock, lock_modes, 2,
+                          "Toggle: press to lock on, press again to let go. Hold: locked while the button is held.")) {
+                    g_lock_hold = lock == 1;
+                    changed = true;
+                }
+                changed |= Check("Crosshair", g_crosshair,
+                                 "Shown with a gun in hand. Its gap is the gun's spread, and it turns red over an "
+                                 "enemy. It takes the place of the centre dot while shown.");
+            }
+        }
         if (changed) app::Save();
         BindingsMenu();
         break;

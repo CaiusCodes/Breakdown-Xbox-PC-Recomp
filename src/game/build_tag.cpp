@@ -47,9 +47,10 @@ void DrawPhotoMode();   // photo_mode.cpp
 
 void DrawSpeedrunTimer();  // speedrun_timer.cpp
 void DrawCentreDot();      // camera_comfort.cpp: F1 > Display > Centre dot
+bool DrawModernCombat();   // modern_combat.cpp: the crosshair, true when drawn (then it stands in for the centre dot)
 
 void DrawBuildTag(double) {
-    DrawCentreDot();
+    if (!DrawModernCombat()) DrawCentreDot();
     DrawSpeedrunTimer();
     DrawPhotoMode();
     DrawPromptCaps();  // breakdown-recomp patch (GitHub issue #4): on Linux too, now the icons are drawn without GDI
