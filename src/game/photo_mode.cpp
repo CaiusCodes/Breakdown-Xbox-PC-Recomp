@@ -1,4 +1,4 @@
-// breakdown-recomp patch (j, 2026-12-08: "Photomode sounds fun"): photo mode. P on the keyboard, or both stick clicks
+// breakdown-recomp patch (j, 2026-12-08: "Photomode sounds fun"): photo mode. P on the keyboard, or View (Back) + X
 // together on a controller, stops the game where it is and frees the camera: fly it anywhere near, turn it, zoom,
 // hide the help and save the picture. P (or Esc, or B) again carries on from the same moment.
 //
@@ -145,6 +145,12 @@ bool g_calling = false;         // photo mode's own call of 0x21D80 is under way
 input::Pad g_pad;               // the controller as it was before the game was kept from it (KeyboardPad)
 std::mutex g_pad_lock;
 bool g_hold = false;            // after photo mode, the game gets no buttons until they are all let go
+bool g_combo_latch = false;     // View + X pressed: both kept from the game until both are let go
+
+// the controller's photo mode switch: View (Back) held and X pressed, on the controller's own buttons (before F1 >
+// Controls' remapping)
+constexpr uint16_t kBackBit = 0x20;
+bool PadCombo(const input::Pad& pad) { return (pad.buttons & kBackBit) && pad.analog[2] > 0x40; }
 
 std::mutex g_msg_lock;
 std::string g_msg;              // "Saved ..." under the help
@@ -666,15 +672,18 @@ void Frame(X86Context& ctx) {
     }
 #endif
     auto button = [&](int i) { return pad.analog[i] > 0x40; };
-    constexpr uint16_t kL3 = 0x40, kR3 = 0x80, kUp = 1, kDown = 2;
-    bool sticks = (pad.buttons & (kL3 | kR3)) == (kL3 | kR3);
+    constexpr uint16_t kL3 = 0x40, kUp = 1, kDown = 2;
+    // breakdown-recomp patch (j, 2026-12-14: "You need the two thumb stick buttons to use one of the best powers in
+    // the game and photo mode is already mapped to the thumbsticks and it keeps going into photomode"): the
+    // controller's switch is View (Back) held with X, as View + Menu opens the F1 menu; L3 + R3 is the game's again
+    bool combo = PadCombo(pad);
 
-    // the switch: P, both stick clicks; Esc and B also leave
-    static bool p_was = false, sticks_was = false, esc_was = false, b_was = false;
+    // the switch: P, View + X; Esc and B also leave
+    static bool p_was = false, combo_was = false, esc_was = false, b_was = false;
     bool p_key = Key('P'), esc = Key(VK_ESCAPE), b = button(1);
-    bool toggle = (p_key && !p_was) || (sticks && !sticks_was);
+    bool toggle = (p_key && !p_was) || (combo && !combo_was);
     bool leave = g_on && ((esc && !esc_was) || (b && !b_was));
-    p_was = p_key, sticks_was = sticks, esc_was = esc, b_was = b;
+    p_was = p_key, combo_was = combo, esc_was = esc, b_was = b;
 #ifdef BREAKDOWN_APP
     for (uint64_t at : Plan().toggles)
         if (at > test_from && at <= test_to) toggle = true;
@@ -845,6 +854,14 @@ bool PhotoPad(int port, input::Pad& pad) {
     {
         std::lock_guard l(g_pad_lock);
         g_pad = pad;
+    }
+    // View + X belongs to photo mode: the game sees neither while they are held together, nor after until both are let
+    // go (X is the game's Access; View alone still reaches it, as for View + Menu)
+    if (PadCombo(pad)) g_combo_latch = true;
+    else if (!(pad.buttons & kBackBit) && pad.analog[2] <= 0x20) g_combo_latch = false;
+    if (g_combo_latch) {
+        pad.buttons &= uint16_t(~kBackBit);
+        pad.analog[2] = 0;
     }
     bool held = (pad.buttons & 0xF0) ||
                 std::any_of(std::begin(pad.analog), std::end(pad.analog), [](uint8_t a) { return a > 0x20; });

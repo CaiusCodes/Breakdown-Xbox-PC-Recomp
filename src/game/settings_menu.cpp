@@ -247,8 +247,8 @@ void GameMenu(app::MenuTab tab) {
         // to open it
         app::Row("Photo mode");
         ImGui::AlignTextToFramePadding();
-        ImGui::TextDisabled("P, or L3 + R3");
-        app::Hint("In play: stops the game, hides the HUD and frees the camera. F and G (d-pad left and right) pose "
+        ImGui::TextDisabled("P, or View + X");
+        app::Hint("In play (on a controller: hold View and press X): stops the game, hides the HUD and frees the camera. F and G (d-pad left and right) pose "
                   "Derrick (prone and crawling too), Enter, a click, A or the camera button saves a picture to "
                   "Pictures\\Breakdown, and Esc or B goes back "
                   "to the game, with Derrick as he was.");

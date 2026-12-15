@@ -49,7 +49,7 @@ Free and open-source.
 - **Six languages:** subtitles and menus in English (US), English (UK), Deutsch, Français, Español and Italiano
 - **Cheats:** infinite health, infinite energy, unlimited ammo, all items and weapons, and no clipping
 - **Level selection:** start a new game in any of the 22 areas
-- **Photo mode:** pause, fly the camera around Derrick, pose him and save pictures (P, or L3 + R3)
+- **Photo mode:** pause, fly the camera around Derrick, pose him and save pictures (P, or View + X)
 - **Speedrun timer:** splits for every area, time without loads, personal bests and run history
 
 ## Screenshots
