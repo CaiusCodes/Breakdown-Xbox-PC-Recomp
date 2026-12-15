@@ -717,6 +717,23 @@ uint32_t PlayerObject() { return g_dp.cam && g_dp.frames - g_dp.seen <= 2 ? g_dp
 uint32_t g_hero_cam = 0, g_hero_seen = 0;
 uint32_t HeroObject() { return g_hero_cam && g_dp.frames - g_hero_seen <= 2 ? g_hero_cam - 0x3A0 : 0; }
 
+// breakdown-recomp patch (j, 2026-12-14, a player's video: eating a snack bar and picking up the phone look broken at a
+// wide field of view): the hero's view controller's mode (+0x0C), -1 while there is no hero. Mode 2 is an animation's
+// own view, looking from the head bone (0x5CE87): climbing off a ladder, eating, drinking, the phone. Those scenes are
+// framed for the game's 65 degrees, so the field of view setting leaves them alone (widescreen.cpp FovFactor).
+int HeroViewMode() {
+    if (!HeroObject()) return -1;
+    int mode = int16_t(kernel::R16(g_hero_cam + 0xC));
+    static int last = -100;
+    static int logged = 0;
+    if (mode != last && logged < 64) {
+        logged++;
+        LOGR("view: the hero's view mode %d -> %d", last, mode);
+    }
+    last = mode;
+    return mode;
+}
+
 // bug_state.cpp: the player's position (player + 0), and the view's yaw and pitch (pitch > 0 down), while walking
 bool PlayerPose(float pos[3], float& yaw, float& pitch) {
     if (!g_dp.cam || g_dp.frames - g_dp.seen > 2) return false;

@@ -38,6 +38,7 @@ namespace breakdown {
 // the wider edges is left out. settings.toml: field_of_view (0 or 65: the game's).
 uint32_t g_field_of_view = 0;
 float PhotoFov();  // photo_mode.cpp: its field of view while on, 0 off
+int HeroViewMode();  // mouse_look.cpp: the hero's view mode, 2 an animation's own view (eating, the phone, ladders)
 bool PhotoHidesHud();
 
 namespace {
@@ -52,7 +53,11 @@ float FovFactor() {
     float want = 1;
     if (float photo = PhotoFov(); photo > 0) {
         want = std::tan(photo * 0.5f * kDeg) / std::tan(kGameFov * 0.5f * kDeg);  // photo mode's zoom (photo_mode.cpp)
-    } else if (g_field_of_view > kGameFov + 0.5f) {
+    } else if (g_field_of_view > kGameFov + 0.5f && HeroViewMode() != 2) {
+        // breakdown-recomp patch (j, 2026-12-14): not in the hero's own close-up animations (view mode 2: eating and
+        // drinking, picking up the phone, climbing off a ladder). They look from his head bone with his hands a few
+        // inches away, framed for 65 degrees: wider, the open ends of the first-person arms and the hands' cut
+        // insides came into view (a player's video, a wide field of view).
         float fov = std::min(float(g_field_of_view), 110.0f);
         want = std::tan(fov * 0.5f * kDeg) / std::tan(kGameFov * 0.5f * kDeg);
     }
