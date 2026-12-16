@@ -17,6 +17,11 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <cstdio>
+#include <string>
+#include <utility>
+#include <array>
+#include <vector>
 
 #include "app/app.h"
 #include "core/input.h"
@@ -169,6 +174,79 @@ bool Chamber(uint32_t ammo) {
     kernel::W16(ammo + 2, uint16_t(mag - take));
     return true;
 }
+
+// breakdown-recomp patch (issue #7, "I can't pickup the Rocket Launcher to destroy the tank in the tunnels ... He just
+// takes the ammo clips"): the weapons and their slots as the story gives them. The hero's start script registers one
+// weapon per slot through the give native (script native 0x8D040, 0x9B5F0 -> 0x520F0): slot 1 the handgun 0x68, 2 the
+// sub-machine gun 0x5E, 3 the rocket launcher 0x191 (the area files' obj_arms_ATM), 4 the anti-T'lan laser 0x1BD
+// (obj_arms_AToranW); each weapon's own pickup script gives it at that slot and then sets the slot's magazine
+// (0x8D2B0 -> 0x9B240: size +0, rounds +2) and chamber (0x8D3D0 -> 0x9B270: size +4, rounds +6): handgun 12 and 1,
+// sub-machine gun 30 and 1, launcher 3 and 1, laser 10 and none. The spare's size (+8) is the slot's own.
+struct Weapon {
+    int slot, id, magazine, chamber;
+};
+constexpr Weapon kWeapons[] = {{1, 0x68, 12, 1}, {2, 0x5E, 30, 1}, {3, 0x191, 3, 1}, {4, 0x1BD, 10, 0}};
+
+uint32_t WeaponRecord(uint32_t ch, int slot) { return ch + 0x5650 + 0x14 * uint32_t(slot); }
+
+// a slot's ammunition block, or 0
+uint32_t WeaponAmmo(uint32_t ch, int slot) {
+    uint32_t ammo = kernel::R32(WeaponRecord(ch, slot) + 0x10);
+    return ammo >= ch && ammo < ch + 0x8000 ? ammo : 0;
+}
+
+// gives a weapon at its own slot as its pickup script does, through 0x520F0(inventory, slot, id, player+0x168), with
+// the pickup's magazine and chamber, all full, and the spares full; false if the slot was taken
+bool GiveWeapon(X86Context& ctx, uint32_t ch, const Weapon& w) {
+    kernel::CallGuest(ctx, 0x520F0, {ch + 0x5550, uint32_t(w.slot), uint32_t(w.id), kernel::R32(ch + 0x168)});
+    uint32_t rec = WeaponRecord(ch, w.slot), ammo = WeaponAmmo(ch, w.slot);
+    if (int16_t(kernel::R16(rec)) != w.id || int16_t(kernel::R16(rec + 2)) <= 0) return false;
+    if (ammo) {
+        kernel::W16(ammo, uint16_t(w.magazine)), kernel::W16(ammo + 2, uint16_t(w.magazine));
+        kernel::W16(ammo + 4, uint16_t(w.chamber)), kernel::W16(ammo + 6, uint16_t(w.chamber));
+        if (int16_t(kernel::R16(ammo + 8)) > 0) kernel::W16(ammo + 0xA, kernel::R16(ammo + 8));
+    }
+    return true;
+}
+
+// breakdown-recomp patch (issue #7): All items and weapons gave the launcher at slot 6 (v0.8.2; v0.8 had the
+// launcher at 4 and the laser at 6). The launcher's pickup script asks first whether the hero has it (0x8D090 ->
+// 0x9B660: the slot holding id 0x191 in the weapon list, 0x519C0); with the cheat's launcher at slot 6 it answered 6,
+// so the script took its "already have it" branch, which only adds the clip's rockets to slot 3's spares (0x8D2E0 ->
+// 0x9B3F0 -> 0x50C00); the launcher stayed at slot 6, where the change-weapon script (Y) shows the laser, and the
+// armoured car in shaft could not be destroyed. A slot can also never take a second weapon (0x51820 refuses a slot
+// that holds another id), so a story give could not fix it either. Any of the four found at another slot than its
+// own is moved to its own slot here: taken out as the scripts' remove native does (0x8D070 -> 0x9B620 -> 0x52120(inventory,
+// slot), once per count), then given at its own slot, full. Never while it is the weapon in hand (+0x5638, a place in
+// the order +0x563A); checked whether the cheat is on or not, so a save made with the old cheat comes right before the
+// pickup. The story never puts these ids elsewhere.
+int RepairWeaponSlots(X86Context& ctx, uint32_t ch) {
+    int room = (std::min)(int(int16_t(kernel::R16(ch + 0x5636))), 16), order = int16_t(kernel::R16(ch + 0x5634));
+    int cursor = int16_t(kernel::R16(ch + 0x5638));
+    int in_hand = cursor >= 0 && cursor < order ? int16_t(kernel::R16(ch + 0x563A + 2 * uint32_t(cursor))) : -1;
+    std::vector<const Weapon*> moved;
+    for (int s = 0; s < room; s++) {
+        uint32_t rec = WeaponRecord(ch, s);
+        int id = int16_t(kernel::R16(rec));
+        for (const Weapon& w : kWeapons) {
+            if (w.id != id || w.slot == s || int16_t(kernel::R16(rec + 2)) <= 0 || s == in_hand) continue;
+            for (int n = 0; n < 8 && int16_t(kernel::R16(rec + 2)) > 0 && int16_t(kernel::R16(rec)) == id; n++)
+                kernel::CallGuest(ctx, 0x52120, {ch + 0x5550, uint32_t(s)});
+            LOGR("breakdown: weapon %X was at slot %d, its own is %d: taken out (slot now %X x%d)", id, s, w.slot,
+                 kernel::R16(rec), int16_t(kernel::R16(rec + 2)));
+            moved.push_back(&w);
+        }
+    }
+    int done = 0;
+    for (const Weapon* w : moved) {
+        uint32_t rec = WeaponRecord(ch, w->slot);
+        bool held = int16_t(kernel::R16(rec)) == w->id && int16_t(kernel::R16(rec + 2)) > 0;
+        if (!held) held = GiveWeapon(ctx, ch, *w);
+        LOGR("breakdown: weapon %X %s at its slot %d", w->id, held ? "now" : "could not be put", w->slot);
+        done += held;
+    }
+    return done;
+}
 }  // namespace
 
 X86_EXTERN_FUNC(__imp__sub_0005B190);
@@ -206,19 +284,57 @@ X86_FUNC(sub_0005B190) {
         }
         LOGR("breakdown: gave items %s into +%X: the list holds %d", spec.c_str(), list, int(int16_t(kernel::R16(ch + list))));
     }
-    // breakdown-recomp patch: a test run's "give_weapons 1": every weapon at its own slot, through the scripts'
-    // give-weapon route 0x520F0(inventory, slot, id, player+0x168) (native 0x9B5F0), logged with its ammunition block
+    // breakdown-recomp patch: a test run's "give_weapons 1": every weapon at its own slot as its pickup gives it
+    // (GiveWeapon), logged with its ammunition block
     static bool weapons_given = false;
     if (!weapons_given && app::Testing() && app::TestOption("give_weapons") == "1") {
         weapons_given = true;
-        static const int kWeapons[][2] = {{1, 0x68}, {2, 0x5E}, {4, 0x1BD}, {6, 0x191}};
-        for (auto& w : kWeapons) {
-            kernel::CallGuest(ctx, 0x520F0, {ch + 0x5550, uint32_t(w[0]), uint32_t(w[1]), kernel::R32(ch + 0x168)});
-            uint32_t rec = ch + 0x5650 + 0x14 * uint32_t(w[0]), ammo = kernel::R32(rec + 0x10);
-            LOGR("breakdown: weapon %X at slot %d: record %04X %04X, ammo at +%X: %d/%d spare %d/%d", w[1], w[0],
-                 kernel::R16(rec), kernel::R16(rec + 2), ammo - ch, int16_t(kernel::R16(ammo + 2)),
-                 int16_t(kernel::R16(ammo)), int16_t(kernel::R16(ammo + 0xA)), int16_t(kernel::R16(ammo + 8)));
+        for (const Weapon& w : kWeapons) {
+            bool ok = GiveWeapon(ctx, ch, w);
+            uint32_t rec = WeaponRecord(ch, w.slot), ammo = WeaponAmmo(ch, w.slot);
+            LOGR("breakdown: weapon %X at slot %d%s: record %04X %04X, ammo at +%X: %d/%d chamber %d/%d spare %d/%d", w.id,
+                 w.slot, ok ? "" : " (refused)", kernel::R16(rec), kernel::R16(rec + 2), ammo - ch,
+                 int16_t(kernel::R16(ammo + 2)), int16_t(kernel::R16(ammo)), int16_t(kernel::R16(ammo + 6)),
+                 int16_t(kernel::R16(ammo + 4)), int16_t(kernel::R16(ammo + 0xA)), int16_t(kernel::R16(ammo + 8)));
         }
+    }
+    // breakdown-recomp patch: a test run's "old_cheat_weapons 1": the weapons as v0.8.2's All items and weapons gave
+    // them (launcher at slot 6, laser at 4), once, to stand in for a save made with it (issue #7)
+    static bool old_given = false;
+    if (!old_given && app::Testing() && app::TestOption("old_cheat_weapons") == "1") {
+        old_given = true;
+        for (auto [slot, id] : {std::pair{1, 0x68}, std::pair{2, 0x5E}, std::pair{4, 0x1BD}, std::pair{6, 0x191}}) {
+            kernel::CallGuest(ctx, 0x520F0, {ch + 0x5550, uint32_t(slot), uint32_t(id), kernel::R32(ch + 0x168)});
+            if (uint32_t ammo = WeaponAmmo(ch, slot)) Chamber(ammo);
+        }
+        LOGR("breakdown: old cheat weapons given (slots 1, 2, 4 and 6)");
+    }
+    // breakdown-recomp patch: a test run's "weapon_log 1": the weapon list each time it changes: its order (+0x5634
+    // count, +0x5636 room, +0x5638 the weapon in hand's place in the order, +0x563A the slots in order) and each
+    // slot's record (id +0, count +2) with its ammunition (magazine, chamber, spare, each rounds/size)
+    static const bool weapon_log = app::Testing() && app::TestOption("weapon_log") == "1";
+    if (weapon_log) {
+        static std::string last;
+        char buf[96];
+        int n = int16_t(kernel::R16(ch + 0x5634)), room = int16_t(kernel::R16(ch + 0x5636));
+        std::snprintf(buf, sizeof buf, "order %d of %d, in hand %d:", n, room, int16_t(kernel::R16(ch + 0x5638)));
+        std::string s = buf;
+        for (int i = 0; i < n && i < 16; i++) s += " " + std::to_string(int16_t(kernel::R16(ch + 0x563A + 2 * uint32_t(i))));
+        s += " |";
+        for (int i = 0; i < room && i < 16; i++) {
+            uint32_t rec = ch + 0x5650 + 0x14 * uint32_t(i), ammo = kernel::R32(rec + 0x10);
+            if (int16_t(kernel::R16(rec)) < 0 && int16_t(kernel::R16(rec + 2)) <= 0) continue;
+            std::snprintf(buf, sizeof buf, " %d:%X x%d", i, kernel::R16(rec), int16_t(kernel::R16(rec + 2)));
+            s += buf;
+            if (ammo >= ch && ammo < ch + 0x8000) {
+                std::snprintf(buf, sizeof buf, " (%d/%d+%d/%d, %d/%d)", int16_t(kernel::R16(ammo + 2)), int16_t(kernel::R16(ammo)),
+                              int16_t(kernel::R16(ammo + 6)), int16_t(kernel::R16(ammo + 4)), int16_t(kernel::R16(ammo + 0xA)),
+                              int16_t(kernel::R16(ammo + 8)));
+                s += buf;
+            }
+        }
+        if (s != last) LOGR("breakdown: weapons frame %llu: %s", (unsigned long long)app::TestFrames(), s.c_str());
+        last = s;
     }
     // breakdown-recomp patch (j: "a cheat where you have all weapons/items"): F1 > Cheats > All key items. The pause
     // menu's INVENTORY page knows seven key items, the list at 0x218AF8 it draws them from (Visitor Keycard 0x2A7,
@@ -226,9 +342,13 @@ X86_FUNC(sub_0005B190) {
     // item list +0x5550 (room for 10) and the sub-machine gun 0x5E into the weapon list +0x5634, each through the
     // game's own 0x51E30(list, id, player+0x168), which leaves an item the list already holds alone. Checked a few
     // times a second while on; a test run's "all_key_items 1" turns it on.
+    static uint32_t repair_tick = 0;
+    if (repair_tick++ % 15 == 0) RepairWeaponSlots(ctx, ch);
     static const bool test_items = app::Testing() && app::TestOption("all_key_items") == "1";
+    // and "all_key_items_until F" turns it off again at test frame F
+    static const uint64_t items_until = app::Testing() ? std::strtoull(app::TestOption("all_key_items_until").c_str(), nullptr, 10) : 0;
     static uint32_t item_tick = 0;
-    if ((g_all_key_items || test_items) && item_tick++ % 15 == 0) {
+    if ((g_all_key_items || (test_items && !(items_until && app::TestFrames() >= items_until))) && item_tick++ % 15 == 0) {
         auto has = [&](uint32_t list, int id) {
             for (int i = 0; i < int16_t(kernel::R16(ch + list)); i++) {
                 int slot = int16_t(kernel::R16(ch + list + 6 + 2 * uint32_t(i)));
@@ -239,40 +359,24 @@ X86_FUNC(sub_0005B190) {
         int added = 0;
         for (int id : {0x2A7, 0x86, 0x229, 0x1A9, 0x1D4, 0x252, 0x149})
             if (!has(0x5550, id)) kernel::CallGuest(ctx, 0x51E30, {ch + 0x5550, uint32_t(id), kernel::R32(ch + 0x168)}), added++;
-        // every weapon at its own slot through the scripts' give-weapon route 0x520F0(inventory, slot, id,
-        // player+0x168) (native 0x9B5F0); each slot has its own ammunition (handgun 12 and 48, sub-machine gun 30 and
-        // 120, rocket launcher 10 and 10, anti-T'lan laser a chamber of 10); a weapon given here starts full.
-        // breakdown-recomp patch (j, 2026-11-24: "I only had 3 weapons"): the hero's change-weapon script (Y) steps to
-        // the next slot, then selects the weapon it expects there by id (natives 0x9B720, then 0x9B6A0): 0x1BD for slot
-        // 4 (the rocket launcher), so with 0x191 at slot 4 it jumped to slot 6 and the weapon in 4 never came up. 0x1BD
-        // now goes to slot 4 and 0x191 (the anti-T'lan laser) to slot 6, where the script expects them.
+        // every weapon at its own slot as its pickup gives it (kWeapons, GiveWeapon); a weapon given here starts full.
         // breakdown-recomp patch (j, 2026-11-24: "I couldn't fire them"): a weapon fires from its chamber, the ammunition
-        // block's +6 (the shot 0x50C30 takes from it and tops it up from the magazine +2, up to +4 rounds, 1 for the
-        // guns, 10 for the laser, none for the launcher); the give route leaves it empty and the game chambers a round
-        // only through 0x52570 (the weapon in hand), so the given guns never fired (a story-given gun had +6 = 1). Each
-        // given weapon is chambered as 0x52570 does it, then filled; checked every time, so guns given by an older
-        // build or kept in a save fire too.
-        static const int kWeapons[][2] = {{1, 0x68}, {2, 0x5E}, {4, 0x1BD}, {6, 0x191}};
-        for (auto& w : kWeapons) {
-            uint32_t rec = ch + 0x5650 + 0x14 * uint32_t(w[0]);
-            bool held = int16_t(kernel::R16(rec)) == w[1] && int16_t(kernel::R16(rec + 2)) > 0;
-            if (!held) kernel::CallGuest(ctx, 0x520F0, {ch + 0x5550, uint32_t(w[0]), uint32_t(w[1]), kernel::R32(ch + 0x168)});
-            uint32_t ammo = kernel::R32(rec + 0x10);
-            if (ammo >= ch && ammo < ch + 0x8000) {
-                if (!held) {
-                    if (int16_t(kernel::R16(ammo)) > 0) kernel::W16(ammo + 2, kernel::R16(ammo));
-                    if (int16_t(kernel::R16(ammo + 8)) > 0) kernel::W16(ammo + 0xA, kernel::R16(ammo + 8));
-                }
-                // after chambering, a new weapon's magazine is topped up from its spares as the reload 0x52520 does
-                // (and the spares filled again): full is a full magazine and a full chamber, as after a reload
-                if (Chamber(ammo) && !held) {
-                    int16_t size = int16_t(kernel::R16(ammo)), mag = int16_t(kernel::R16(ammo + 2));
-                    int16_t spare = int16_t(kernel::R16(ammo + 0xA)), take = int16_t((std::max)(0, (std::min)(int(size - mag), int(spare))));
-                    kernel::W16(ammo + 2, uint16_t(mag + take));
-                    if (int16_t(kernel::R16(ammo + 8)) > 0) kernel::W16(ammo + 0xA, kernel::R16(ammo + 8));
-                }
+        // block's +6 (the shot 0x50C30 takes from it and tops it up from the magazine +2, up to +4 rounds); the give
+        // route leaves it empty, and the game chambers a round only through 0x52570 (the weapon in hand), so the given
+        // guns never fired (a story-given gun had +6 = 1). GiveWeapon fills the chamber as the pickups do; a weapon
+        // held from an older build or kept in a save is chambered as 0x52570 does it, checked every time.
+        // breakdown-recomp patch (issue #7): the slots are the story's (kWeapons). 109 and 131 took the HUD's table
+        // at 0x3ECF7 (a style index, not a slot) for the slots and put the launcher 0x191 at 4, then at 6; 0x1BD is the
+        // laser, slot 4 its own, and the launcher's is 3. RepairWeaponSlots moves weapons given by the older cheats to
+        // their own slots before this gives anything.
+        for (const Weapon& w : kWeapons) {
+            uint32_t rec = WeaponRecord(ch, w.slot);
+            bool held = int16_t(kernel::R16(rec)) == w.id && int16_t(kernel::R16(rec + 2)) > 0;
+            if (held) {
+                if (uint32_t ammo = WeaponAmmo(ch, w.slot)) Chamber(ammo);
+            } else if (GiveWeapon(ctx, ch, w)) {
+                added++;
             }
-            if (!held) added++;
         }
         // breakdown-recomp patch (j, 2026-11-24: "all guns and ammo doesn't include max health bars and any kind of
         // energy arm, or acceleration ... I was unable to energy jump high ... when selecting later levels"): the
@@ -344,6 +448,38 @@ X86_FUNC(sub_0005B190) {
     (void)pa;
     pos[0] += (fx * fwd + rx * side) * speed;
     pos[2] += (fz * fwd + rz * side) * speed;
+    // breakdown-recomp patch: a test run's "no_clip_goto x,y,z[;x,y,z...]": with no-clip on, the hero flies straight
+    // to each point in turn (24 a game frame), for places a teleport cannot reach (the game sweeps a teleport from the
+    // old place and stops it at the first wall)
+    static std::vector<std::array<float, 3>> go = [] {
+        std::vector<std::array<float, 3>> v;
+        std::string t = app::Testing() ? app::TestOption("no_clip_goto") : std::string();
+        for (size_t at = 0; at < t.size();) {
+            size_t end = t.find(';', at);
+            std::array<float, 3> g{};
+            if (std::sscanf(t.substr(at, end - at).c_str(), "%f,%f,%f", &g[0], &g[1], &g[2]) == 3) v.push_back(g);
+            at = end == std::string::npos ? t.size() : end + 1;
+        }
+        return v;
+    }();
+    static size_t go_at = 0;
+    if (!go.empty()) {
+        const auto& g = go[(std::min)(go_at, go.size() - 1)];
+        float d[3] = {g[0] - pos[0], g[1] - pos[1], g[2] - pos[2]};
+        float len = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]), step = (std::min)(len, 24.0f);
+        if (len > 0.01f)
+            for (int i = 0; i < 3; i++) pos[i] += d[i] / len * step;
+        else if (go_at + 1 < go.size()) go_at++;
+        if (kernel::R32(pl + 0x5FB8) == 5) {
+            kernel::W32(pl + 0x5FB8, 0);
+            for (uint32_t o : {0x314u, 0x320u, 0x5B48u, 0x5D94u, 0x5D98u, 0x5DA4u, 0x5DA8u, 0x5DACu, 0x5DB0u}) wf(pl + o, 0);
+        }
+        for (int i = 0; i < 3; i++) {
+            wf(pl + uint32_t(i) * 4, pos[i]);
+            wf(pl + 0xA0 + uint32_t(i) * 4, pos[i]);
+        }
+        return;
+    }
     // height: the game's own (gravity puts the hero on the floor of whatever room they are in) unless Space or C
     // moves them; held up in the air the game counts a fall and ends it ("You died!" in a hon_under test)
     bool up = pad.analog[4] > 0x40, down = (pad.buttons & 0x80) != 0;

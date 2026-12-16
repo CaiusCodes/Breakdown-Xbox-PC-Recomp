@@ -1,0 +1,40 @@
+# GitHub issue #7: All items and weapons on in shaft, off at frame 1900, then the hero flies (no-clip) to the
+# rocket launchers (obj_arms_ATM, 0x191, about 550,-276,-730, in block D loaded by the trigger at 421,-305,-1),
+# picks them up and cycles the weapons with Y: the launcher must be at slot 3 and drawn (weapon_log, pictures)
+area shaft
+skip_intro 1
+infinite_health 1
+weapon_log 1
+pose_log 1500
+no_clip 1
+no_clip_until 2150
+no_clip_goto 421,-330,-10;533,-272,-731
+teleport 2140:533,-272,-731,90
+270 START 6
+770 START 6
+870 START 6
+1070 A 6
+1220 A 6
+1370 A 6
+1520 A 6
+1650 A 6
+shots 1900 50 3450
+2200 X 6
+2300 X 6
+2400 LS 2
+2500 X 6
+2600 X 6
+2700 LS 2
+2800 X 6
+2900 X 6
+3000 Y 6
+3100 Y 6
+3200 Y 6
+3300 Y 6
+quit 3700
+all_key_items 1
+all_key_items_until 1900
+native_log 2380,2560
+3400 Y 6
+3500 Y 6
+3600 Y 6
