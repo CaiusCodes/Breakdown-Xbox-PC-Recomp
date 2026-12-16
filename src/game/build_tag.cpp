@@ -46,8 +46,10 @@ void DrawPromptCaps();  // prompt_icons.cpp
 void DrawPhotoMode();   // photo_mode.cpp
 
 void DrawSpeedrunTimer();  // speedrun_timer.cpp
+void DrawCentreDot();      // camera_comfort.cpp: F1 > Display > Centre dot
 
 void DrawBuildTag(double) {
+    DrawCentreDot();
     DrawSpeedrunTimer();
     DrawPhotoMode();
     DrawPromptCaps();  // breakdown-recomp patch (GitHub issue #4): on Linux too, now the icons are drawn without GDI
