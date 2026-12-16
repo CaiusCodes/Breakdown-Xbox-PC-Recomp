@@ -191,6 +191,12 @@ void Apply(const std::string& s, input::Pad& p) {
         if (e == std::string::npos) e = s.size();
         std::string b = s.substr(at, e - at);
         at = e + 1;
+        // breakdown-recomp patch (camera comfort tests): a stick part tilts it this percent of the way, "LS:40"
+        int16_t full = 32767;
+        if (size_t c = b.find(':'); c != std::string::npos) {
+            full = int16_t(std::clamp(std::atoi(b.c_str() + c + 1), 0, 100) * 32767 / 100);
+            b.resize(c);
+        }
         if (b == "UP") p.buttons |= 1;
         else if (b == "DOWN") p.buttons |= 2;
         else if (b == "LEFT") p.buttons |= 4;
@@ -207,14 +213,14 @@ void Apply(const std::string& s, input::Pad& p) {
         else if (b == "WHITE") p.analog[5] = 255;
         else if (b == "LT") p.analog[6] = 255;
         else if (b == "RT") p.analog[7] = 255;
-        else if (b == "LS") p.ly = 32767;
-        else if (b == "LSD") p.ly = -32767;
-        else if (b == "LSL") p.lx = -32767;
-        else if (b == "LSR") p.lx = 32767;
-        else if (b == "RS") p.ry = 32767;
-        else if (b == "RSD") p.ry = -32767;
-        else if (b == "RSL") p.rx = -32767;
-        else if (b == "RSR") p.rx = 32767;
+        else if (b == "LS") p.ly = full;
+        else if (b == "LSD") p.ly = int16_t(-full);
+        else if (b == "LSL") p.lx = int16_t(-full);
+        else if (b == "LSR") p.lx = full;
+        else if (b == "RS") p.ry = full;
+        else if (b == "RSD") p.ry = int16_t(-full);
+        else if (b == "RSL") p.rx = int16_t(-full);
+        else if (b == "RSR") p.rx = full;
     }
 }
 

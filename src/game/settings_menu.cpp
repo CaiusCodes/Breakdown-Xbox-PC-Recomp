@@ -27,6 +27,9 @@ extern bool g_hide_black_bars;  // src/game/widescreen.cpp
 extern bool g_ghost_image;      // src/game/ghost_image.cpp
 extern bool g_gun_smoke;        // src/game/gun_smoke.cpp
 extern uint32_t g_field_of_view;  // src/game/widescreen.cpp
+extern uint32_t g_head_bob;       // src/game/camera_comfort.cpp
+extern uint32_t g_combat_camera;
+extern uint32_t g_interaction_camera;
 extern bool g_infinite_health;  // src/game/cheats.cpp
 extern bool g_no_clip;          // src/game/cheats.cpp
 extern bool g_all_key_items;    // src/game/cheats.cpp
@@ -110,6 +113,25 @@ void GameMenu(app::MenuTab tab) {
             ApplyFrameRate();
             app::Save();
         }
+        // breakdown-recomp patch (j, 2026-12-16: camera comfort and motion sickness): steadier views, each at the
+        // game's own unless changed (src/game/camera_comfort.cpp)
+        app::Heading("Camera comfort");
+        {
+            app::Row("Head bob");
+            if (app::Slider("##bob", g_head_bob, 0, 100, g_head_bob >= 100 ? "100% (game)" : "%d%%")) app::Save();
+            app::Hint("How much the view bobs with each step when walking and running: 100% is the game's own, 0% "
+                      "keeps it steady.");
+        }
+        const char* steadiness[] = {"Original", "Reduced", "Off"};
+        if (Combo("Combat camera", g_combat_camera, steadiness, 3,
+                  "How much your punches swing the view with Derrick's head. Reduced: half, kept level. Off: the view "
+                  "stays where you aim."))
+            app::Save();
+        if (Combo("Interaction camera", g_interaction_camera, steadiness, 3,
+                  "How much using things (putting on the vest, eating) turns and tilts the view with Derrick's head. "
+                  "Reduced: half, kept level. Off: the view stays where you looked. Story scenes keep their own "
+                  "camera."))
+            app::Save();
         break;
     }
     case app::MenuTab::Graphics: {

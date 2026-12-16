@@ -44,6 +44,9 @@ extern bool g_hide_black_bars;
 extern bool g_ghost_image;  // src/game/ghost_image.cpp
 extern bool g_gun_smoke;    // src/game/gun_smoke.cpp
 extern uint32_t g_field_of_view;
+extern uint32_t g_head_bob;            // src/game/camera_comfort.cpp
+extern uint32_t g_combat_camera;
+extern uint32_t g_interaction_camera;
 extern bool g_matching_punches;
 extern uint32_t g_button_prompts;    // src/common/keyboard_pad.cpp
 extern uint32_t g_controller_icons;
@@ -92,6 +95,11 @@ void TestInit() {
     if (std::string v = app::TestOption("field_of_view"); !v.empty()) breakdown::g_field_of_view = uint32_t(std::atoi(v.c_str()));
     if (std::string v = app::TestOption("brightness"); !v.empty()) gpu::wide::g_brightness = uint32_t(std::atoi(v.c_str()));
     if (std::string v = app::TestOption("glow_strength"); !v.empty()) gpu::wide::g_glow_strength = uint32_t(std::atoi(v.c_str()));
+    // breakdown-recomp patch (camera comfort): its settings, to compare them in test runs
+    if (std::string v = app::TestOption("head_bob"); !v.empty()) breakdown::g_head_bob = uint32_t(std::atoi(v.c_str()));
+    if (std::string v = app::TestOption("combat_camera"); !v.empty()) breakdown::g_combat_camera = uint32_t(std::atoi(v.c_str()));
+    if (std::string v = app::TestOption("interaction_camera"); !v.empty())
+        breakdown::g_interaction_camera = uint32_t(std::atoi(v.c_str()));
     if (diag::g_detailed) {
         diag::g_detailed_dir = app::TestOption("out").empty() ? diag::g_detailed_dir
                                                                : std::filesystem::path(app::TestOption("out")) / "captures";
@@ -176,6 +184,11 @@ const app::GameInfo app::kGame = {
                 {"smooth_glow", &gpu::wide::g_smooth_glow, nullptr},  // F1 > Graphics > Smooth glow (d3d12.cpp)
                 {"brightness", nullptr, &gpu::wide::g_brightness},  // percent, F1 > Graphics (d3d12.cpp gamma lookup)
                 {"field_of_view", nullptr, &breakdown::g_field_of_view},  // degrees at 4:3, 0 the game's (widescreen.cpp)
+                // F1 > Display > Camera comfort (camera_comfort.cpp): head bob percent (100 the game's); combat and
+                // interaction camera 0 Original, 1 Reduced, 2 Off
+                {"head_bob", nullptr, &breakdown::g_head_bob},
+                {"combat_camera", nullptr, &breakdown::g_combat_camera},
+                {"interaction_camera", nullptr, &breakdown::g_interaction_camera},
                 {"detailed_captures", &diag::g_detailed, nullptr},  // F8 saves the frame's draws (core/diag.h; F1 > Game)
                 {"completion_100", &breakdown::g_completion_100, nullptr},  // Extras all open (src/game/unlocks.cpp)
                 {"skip_intro", &breakdown::g_skip_intro, nullptr},  // start at the title (src/game/intro_skip.cpp)
