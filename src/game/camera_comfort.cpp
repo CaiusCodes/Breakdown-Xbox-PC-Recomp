@@ -20,7 +20,10 @@
 //   An interaction stops counting when the scripts take the hero over (move id 0), so a story scene that follows it
 //   keeps its own camera.
 // Both can halve the swing (Reduced) or hold the view where the player aims (Off), with a level horizon either way:
-// roll only ever comes from the animation's view, so it is no option of its own.
+// roll only ever comes from the animation's view, so it is no option of its own. An attack also moves the body: the
+// hero's root steps up to 6 units forward and back with a punch or a kick, which the camera rides on. Combat camera
+// smooths that step in the picture (all of it Off, half Reduced), so the view glides to where he ends up instead of
+// lurching there, and Off keeps none of the head's own lunge.
 // - the camera shake (any view mode, 0x5C090 at the end of 0x5C910): the view's look object (0x2A9EE0's element +0xDC)
 //   holds two shake channels, a turn, a zoom and a sway of the eye each, which scripts start through natives (0x97BC0
 //   to 0x5D7D0 the turn, 0x5D890 the sway, 0x5D950 the zoom): in fights a small kick with each shot the hero fires
@@ -221,6 +224,11 @@ struct State {
     uint32_t lock_was = 0, lock_target_was = 0;
     // the centre dot: shown while the hero is played (mode 0, or his own punches and actions in mode 2)
     bool dot_ok = false;
+    // Combat camera: the body's own lunge in an attack (the hero's root steps forward and back with each punch, up to
+    // 5 units) smoothed in the world for the picture (two stages); lunge_k how much of that is drawn in the attack
+    // steadying (1 Off, a half Reduced), lunge that times the steadying's weight this frame
+    float lunge_k = 0, lunge = 0;
+    V3 lunge1, lunge2;
 };
 State g_state;
 
@@ -405,6 +413,7 @@ void CameraComfortView(X86Context& ctx, uint32_t cam, uint32_t model) {
         s.entry_eye = s.mode == 0 ? s.last_eye : eye;
         s.level = setting(s.kind);
         s.weight = s.level ? 1.0f : 0.0f;  // at once: the game's own blend into this view starts from the walking one
+        s.lunge_k = 0;
         LOGR("camera comfort: the animation's view (move %d), %s", move,
              s.kind == Kind::Attack ? "an attack" : s.kind == Kind::Interaction ? "an interaction" : "the game's own");
     }
@@ -424,9 +433,11 @@ void CameraComfortView(X86Context& ctx, uint32_t cam, uint32_t model) {
             // Reduced: half of the animation's swing from where the player aims; Off: none; level either way
             Basis aim = AimView(cam, s.aim_fix);
             Basis steady = Level(ToBasis(Slerp(ToQuat(aim), s.smooth, s.level == 2 ? 0.0f : 0.5f)).f);
-            // the eye: an attack's lunge sways it too (half of it Reduced, a quarter Off); an interaction keeps the
-            // animation's own, so the view never ends up away from the body
-            V3 steady_eye = s.kind == Kind::Attack ? Lerp(s.entry_eye, s.smooth_eye, s.level == 2 ? 0.25f : 0.5f) : eye;
+            // the eye: an attack's lunge sways it too (half of it Reduced, none Off: the eye stays where it was, and
+            // the body's own step is smoothed at the hand-off); an interaction keeps the animation's own, so the view
+            // never ends up away from the body
+            V3 steady_eye = s.kind == Kind::Attack ? Lerp(s.entry_eye, s.smooth_eye, s.level == 2 ? 0.0f : 0.5f) : eye;
+            s.lunge_k = s.kind == Kind::Attack ? (s.level == 2 ? 1.0f : 0.5f) : 0.0f;
             float w = s.weight;
             out = w >= 1 ? steady : ToBasis(Slerp(ToQuat(game), ToQuat(steady), w));
             out_eye = Lerp(eye, steady_eye, w);
@@ -443,6 +454,7 @@ void CameraComfortView(X86Context& ctx, uint32_t cam, uint32_t model) {
         out_eye = Lerp(out_eye, s.view_eye, s.weight);
         turned = true;
     }
+    s.lunge = turned ? s.lunge_k * std::clamp(s.weight, 0.0f, 1.0f) : 0.0f;
     s.own_view = !turned && !unshaken && out_eye.x == eye.x && out_eye.y == eye.y && out_eye.z == eye.z;
     s.dot_ok = mode == 0 || (mode == 2 && move != 0);
     NoteDot(s.dot_ok);
@@ -559,8 +571,24 @@ void CameraComfortHandOff(uint32_t character) {
              g.z, d.x, d.y, d.z, s.lock_ease);
     }
 #endif
-    if (!eased && s.own_view) return;
-    V3 r = seen.r * -1, u = seen.u, b = seen.f * -1, p = world(s.view_eye) + T;
+    V3 p = world(s.view_eye) + T;
+    // Combat camera: the body's lunge in an attack smoothed in the world (two stages of 0.2 s take out the quick step
+    // forward and back of a punch, and follow where he ends up); eased in and out with the attack's steadying
+    {
+        float dt = F(0x29BD38);
+        if (!std::isfinite(dt) || dt < 0) dt = 0;
+        dt = std::min(dt, 0.1f);
+        if (s.lunge <= 0 || Len(p - s.lunge2) > 30) {
+            s.lunge1 = s.lunge2 = p;  // not in an attack (or a jump to another place): follow at once
+        } else {
+            float a = Follow(dt, 0.2f);
+            s.lunge1 = Lerp(s.lunge1, p, a);
+            s.lunge2 = Lerp(s.lunge2, s.lunge1, a);
+            p = Lerp(p, s.lunge2, s.lunge);
+        }
+    }
+    if (!eased && s.own_view && s.lunge <= 0) return;
+    V3 r = seen.r * -1, u = seen.u, b = seen.f * -1;
     float m[16] = {r.x, r.y, r.z, 0, u.x, u.y, u.z, 0, b.x, b.y, b.z, 0, p.x, p.y, p.z, 1};
     float v[16] = {r.x, u.x, b.x, 0, r.y, u.y, b.y, 0, r.z, u.z, b.z, 0, -Dot(p, r), -Dot(p, u), -Dot(p, b), 1};
     std::copy(m, m + 16, s.slot_matrix);

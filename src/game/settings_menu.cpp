@@ -128,8 +128,8 @@ void GameMenu(app::MenuTab tab) {
         }
         const char* steadiness[] = {"Original", "Reduced", "Off"};
         if (Combo("Combat camera", g_combat_camera, steadiness, 3,
-                  "How much your punches swing the view with Derrick's head. Reduced: half, kept level. Off: the view "
-                  "stays where you aim."))
+                  "How much your punches and kicks swing and jolt the view. Reduced: half, kept level. Off: the view "
+                  "stays where you aim and glides with Derrick's steps instead of lurching."))
             app::Save();
         if (Combo("Interaction camera", g_interaction_camera, steadiness, 3,
                   "How much using things (putting on the vest, eating) turns and tilts the view with Derrick's head. "
