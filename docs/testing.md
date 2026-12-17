@@ -121,7 +121,7 @@ renderer's camera, which keeps the game's own; `kind` 1 an attack, 2 an interact
 is shown; `shaken` 1 when the camera shake was taken out of that frame, `raw` the game's forward before that; `hp` the
 hero's health, `lock` his lock). With `cam_log`, `camdraw f=...` lines give the forward the render drew against the
 game's own, in the world, each frame (`ease` the lock-on turn's easing, 1 just after a lock): count frame-to-frame steps
-over half a degree to measure shake and turn speed (picture shifts mix in whatever moves in the room). `cam_hp F` keeps
+over half a degree to measure shake and turn speed. These lines say what the code asked to draw, not what the picture shows: check the pictures too (2026-12-17: the first version logged a steady view while the picture still shook, as the slot was put back before the draws read it). The way used: the background's shift between consecutive `shots` pictures, by normalised correlation on the green channel (the hurt flash is red) in two patches the soldier never covers, counted only where both patches agree. `cam_hp F` keeps
 the hero alive from frame F without stopping hits (Infinite health skips them, and their shake with them), and
 `cam_blur F blur,zoom,alpha` holds the drugged-burger screen blur (`10,1,0`) or zoom blur (`0,0.9,0.6`) from frame F
 anywhere. Being shot at: GAME 05 (j's saves, title 270 START, 770 START, RIGHT x4, A, UP, A), `infinite_health 0`,

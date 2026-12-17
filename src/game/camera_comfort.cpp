@@ -35,7 +35,10 @@
 // 12 to 16 seconds instead of 7, its script waiting on the view. So the steadied camera is put into the hero's slot
 // only while the render (0x222C0) draws it (0x21F90 copies a slot into the renderer's camera and builds the view
 // test 0x24880 from it), and the slot and the renderer's camera get the game's own back as soon as the render is
-// done (CameraComfortAfterRender); the burger then takes its 7 seconds at every setting. (Eating waits up to four
+// done (CameraComfortAfterRender); the burger then takes its 7 seconds at every setting. The slot has to stay
+// swapped for the whole render: its draws read the slot itself after 0x21F90 (a test turn of 5 degrees put back
+// right after 0x21F90 never reached the picture on foot; kept until the render's end it moved it the full 44
+// pixels). (Eating waits up to four
 // seconds between bites for Access, at any setting: test runs whose press came early show that pause.)
 #include "common/app_build.h"  // breakdown-recomp patch: BREAKDOWN_APP
 #include <algorithm>
@@ -202,7 +205,8 @@ struct State {
     bool slot_ready = false;
     uint32_t slot = 0;
     float slot_matrix[16] = {}, slot_view[16] = {};
-    bool drawn = false;      // the render drew the steadied camera: the game's to be put back
+    bool swapped = false;        // the slot holds the steadied camera for this render: the game's to be put back
+    uint32_t slot_saved[32] = {};  // the game's own (the matrix, then its inverse)
     bool restoring = false;  // CameraComfortAfterRender's own call of 0x21F90
     double clock = 0;
     // camera shake: the view (rows right, up, forward, eye) before 0x5C090 shook it, for the view controller shake_cam
@@ -538,6 +542,7 @@ void CameraComfortHandOff(uint32_t character) {
     State& s = g_state;
     s.hero_cam = character + 0x3A0;
     s.slot_ready = false;
+    s.swapped = false;  // no render since the last swap: the game's own call (0x21D80) has just set the slot again
     if (!s.cam || character != s.cam - 0x3A0) return;
     uint32_t pl = character;
     uint32_t slot = uint32_t(int32_t(int16_t(kernel::R16(kernel::R32(pl + 0x168) + 0x15E))));  // 0x3AE00
@@ -599,29 +604,34 @@ void CameraComfortShake(uint32_t rows, bool before) {
     s.shake_cam = rows - 0x30;
 }
 
-// 0x21F90 (the render copies a slot's camera into the renderer's camera): the steadied camera for the hero's slot,
-// the slot's own put back right after
-bool CameraComfortDraw(uint32_t slot, bool before) {
+// photo_mode.cpp's 0x21D80 hook (a slot's camera set: the hero's own hand-off, a cutscene, photo mode), before the
+// game's own: a steadied camera made for that slot is out of date
+void CameraComfortSlotSet(uint32_t slot) {
     State& s = g_state;
-    static uint32_t saved[32];
+    if (slot != s.slot) return;
+    s.slot_ready = false;
+    s.swapped = false;
+}
+
+// 0x21F90 (the render copies a slot's camera into the renderer's camera): the steadied camera into the hero's slot,
+// kept there until the render is done (CameraComfortAfterRender)
+void CameraComfortDraw(uint32_t slot) {
+    State& s = g_state;
+    if (s.restoring || s.swapped || !s.slot_ready || slot != s.slot || PhotoMode()) return;
     uint32_t at = 0x29BD50 + slot * 0x1B0 + 0x90;  // the matrix, then its inverse (+0x40)
-    if (before) {
-        if (s.restoring || !s.slot_ready || slot != s.slot || PhotoMode()) return false;
-        for (int i = 0; i < 32; i++) saved[i] = kernel::R32(at + i * 4);
-        for (int i = 0; i < 16; i++) WF(at + i * 4, s.slot_matrix[i]), WF(at + 0x40 + i * 4, s.slot_view[i]);
-        return true;
-    }
-    for (int i = 0; i < 32; i++) kernel::W32(at + i * 4, saved[i]);
-    s.drawn = true;
-    return false;
+    for (int i = 0; i < 32; i++) s.slot_saved[i] = kernel::R32(at + i * 4);
+    for (int i = 0; i < 16; i++) WF(at + i * 4, s.slot_matrix[i]), WF(at + 0x40 + i * 4, s.slot_view[i]);
+    s.swapped = true;
 }
 
 // photo_mode.cpp's render hook, after the render: the renderer's camera (and its view test) the game's own again, as
 // the render's last slot left it
 void CameraComfortAfterRender(X86Context& ctx) {
     State& s = g_state;
-    if (!s.drawn) return;
-    s.drawn = false;
+    if (!s.swapped) return;
+    s.swapped = false;
+    uint32_t at = 0x29BD50 + s.slot * 0x1B0 + 0x90;
+    for (int i = 0; i < 32; i++) kernel::W32(at + i * 4, s.slot_saved[i]);
     if (s.slot + 1 != kernel::R32(0x29BD48)) return;  // a later slot was drawn last and set the renderer's camera
     s.restoring = true;
     kernel::CallGuest(ctx, 0x21F90, {s.slot});
@@ -665,8 +675,7 @@ X86_FUNC(sub_0005C090) {
 X86_EXTERN_FUNC(__imp__sub_00021F90);
 X86_FUNC(sub_00021F90) {
     uint32_t slot = kernel::R32(ctx.esp + 4);
-    bool swapped = slot < 4 && breakdown::CameraComfortDraw(slot, true);
+    if (slot < 4) breakdown::CameraComfortDraw(slot);
     __imp__sub_00021F90(ctx, base);
-    if (swapped) breakdown::CameraComfortDraw(slot, false);
 }
 
