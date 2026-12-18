@@ -3334,11 +3334,13 @@ ID3D12Resource* D3D12Backend::BindTexture(const State& s, int stage, DrawTexture
     stages.k[stage] = 1;
     stages.wide[stage] = 0;
     stages.box[stage] = 0;
-    if (!((bind_stages_ >> stage) & 1)) return nullptr;  // breakdown-recomp patch (issue #6): never read
     sv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
     sv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
     sv.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
     sv.Texture2D.MipLevels = 1;
+    // breakdown-recomp patch (issue #6): never read. After the view's defaults: a stage left without a texture still
+    // gets a null view of a 2D texture (an UNKNOWN dimension crashed the native D3D12 runtime at the first draw)
+    if (!((bind_stages_ >> stage) & 1)) return nullptr;
     TextureDesc d;
     if (!s.textures[size_t(stage)] || !Describe(s.textures[size_t(stage)], d)) return nullptr;
     const FormatInfo& fi = Format(d.format);
