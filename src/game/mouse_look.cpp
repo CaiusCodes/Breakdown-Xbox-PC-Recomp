@@ -879,6 +879,8 @@ bool MouseMessage(void* hwnd_, uint32_t msg, uintptr_t wp, intptr_t lp, intptr_t
 namespace breakdown {
 extern bool g_crouch_keeps_view;
 input::Pad LastPad();  // bug_state.cpp: the pad as the game last read it (keyboard and mouse included)
+void CameraComfortView(X86Context& ctx, uint32_t cam, uint32_t model);  // camera_comfort.cpp: after the hero's view is built
+uint32_t CameraComfortHero();  // camera_comfort.cpp: the hero's view controller, also with Mouse look off
 }
 
 // the scripts' "stop the pitch" (native 0x89D30 through 0x99470: the view controller's pitch velocity and acceleration
@@ -969,7 +971,9 @@ X86_FUNC(sub_0005C910) {
         if (dp.head_mouse) kernel::W32(cam + 0x24, uint32_t(int32_t(std::lround(dp.head * kHeadUnits * kHeadSign))));
         if (dp.hold_pitch) kernel::W32(cam + 0x14, uint32_t(dp.pitch_value));
     }
+    uint32_t model = kernel::R32(ctx.esp + 0xC);
     __imp__sub_0005C910(ctx, base);
+    if (cam && cam == (dp.cam ? dp.cam : CameraComfortHero())) CameraComfortView(ctx, cam, model);
 #ifdef BREAKDOWN_APP
     if (cam && cam == dp.cam && Test().log) {
         auto rf = [](uint32_t at) { return std::bit_cast<float>(kernel::R32(at)); };

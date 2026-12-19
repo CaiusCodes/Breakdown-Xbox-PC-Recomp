@@ -64,7 +64,8 @@ shots 1900 100 2700 # pictures at frame 1900 and every 100 frames up to 2700
 
 Frames count the frames the game presented since boot (about 60 a second). Buttons are the harness pad script's names
 (`sdk/harness/pad_script.cpp`): `A B X Y BLACK WHITE START BACK UP DOWN LEFT RIGHT LT RT LSB RSB`, the sticks as `LS LSD
-LSL LSR` and `RS RSD RSL RSR` (up, down, left, right at full tilt), joined with `+` to press together.
+LSL LSR` and `RS RSD RSL RSR` (up, down, left, right at full tilt; in a test file `LS:40` tilts it 40 percent of the
+way), joined with `+` to press together.
 
 Options the runtime reads:
 
@@ -118,6 +119,34 @@ or to the area's first trigger. It puts the hero there standing, so the hero doe
 from the event data: the story's state (doors, enemies, items already met) is the New Game state, so an area can look
 emptier or different than when reached in play. Glitches seen this way are worth checking against a real playthrough
 before calling them a bug.
+
+## Camera comfort tests
+
+F1 > Display > Camera comfort (`src/game/camera_comfort.cpp`, progress entry 146) has the test options `head_bob N`
+(percent), `combat_camera N`, `interaction_camera N` and `camera_shake N` (0 Original, 1 Reduced, 2 Off),
+`lock_on_turn N` (0 Original, 1 Smooth) and `centre_dot 1` (the dot is drawn by the overlay, so it shows only in `screen`
+pictures, not `shots`; `menu 1470:0` with `menu_scroll 1480` and `screen` takes the page with all its rows).
+`cam_log from,to` logs the hero's view each frame in those frames (`camlog f=...`: view mode, movement mode, move id, the
+view as shown, `vpos vr vu vb`, and as the game built it, `gpos gr gu gb`, in the player's own space; `cr cu cb cp` the
+renderer's camera, which keeps the game's own; `kind` 1 an attack, 2 an interaction; `w` how much of the steadied view
+is shown; `shaken` 1 when the camera shake was taken out of that frame, `raw` the game's forward before that; `hp` the
+hero's health, `lock` his lock). With `cam_log`, `camdraw f=...` lines give the forward the render drew against the
+game's own, in the world, each frame (`ease` the lock-on turn's easing, 1 just after a lock): count frame-to-frame steps
+over half a degree to measure shake and turn speed. These lines say what the code asked to draw, not what the picture shows: check the pictures too (2026-12-17: the first version logged a steady view while the picture still shook, as the slot was put back before the draws read it). The way used: the background's shift between consecutive `shots` pictures, by normalised correlation on the green channel (the hurt flash is red) in two patches the soldier never covers, counted only where both patches agree. `cam_hp F` keeps
+the hero alive from frame F without stopping hits (Infinite health skips them, and their shake with them), and
+`cam_blur F blur,zoom,alpha` holds the drugged-burger screen blur (`10,1,0`) or zoom blur (`0,0.9,0.6`) from frame F
+anywhere. Being shot at: GAME 05 (j's saves, title 270 START, 770 START, RIGHT x4, A, UP, A), `infinite_health 0`,
+`cam_hp 1300`, `cam_pin 1300 414,-1580 2` (the soldier, who fires every few frames); lock-on: `infinite_health 1`,
+`cam_pin 1300 420.6,-1563.9 2` (60 degrees to the left at 20 units) and `1700 A 4`. `cam_chars F` lists the characters near the hero every 90 frames from frame F (friend or foe as the game's
+targeting sees them) and `cam_pin F x,z [i]` holds the first hostile one (or character i) at that spot from frame F, to
+punch something. `cam_head from,to,turn` turns the hero's head (65536 a turn) in those frames, with Mouse look off.
+Test pads need `pad_hook 1`, as the attack and Access buttons are read from the pad as the game saw it. The opening's
+routes (`area hon_under`): walking `1900 LS:45 200` from the level-select spot; punches `1880 RSR 20` then `RT` or `LT`
+presses; the vest `teleport 2000:1947.1,240,-2230,94` and X at 2100, 2140 and 2180; the burger
+`teleport 2000:1931.2,240,-2208.6,115;2010:1939,240,-2212,105;2020:1947.2,240,-2215.8,85` and the same X presses (the
+bed, the soldiers' attack and Alex's scene follow by themselves until about frame 3300). Eating waits up to four
+seconds between bites for Access: a run whose X at 2180 lands early (frame timing varies a little from run to run)
+shows that pause at any setting, so compare eating times only between runs without it.
 
 ## The look-around test
 

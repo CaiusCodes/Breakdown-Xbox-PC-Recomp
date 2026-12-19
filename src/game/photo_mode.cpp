@@ -66,6 +66,8 @@ bool MenuPointer();                          // menu_mouse.cpp: a game menu has 
 void TakeMouse(int32_t& dx, int32_t& dy);   // mouse_look.cpp: the raw counts not taken yet
 uint32_t HeroObject();                       // mouse_look.cpp: the hero (his feet at +0, +4, +8)
 bool PromptsForKeyboard();                    // keyboard_pad.cpp: keys and the mouse used last (else a controller)
+void CameraComfortAfterRender(X86Context& ctx);  // camera_comfort.cpp: after the render, the game's own camera back
+void CameraComfortSlotSet(uint32_t slot);       // camera_comfort.cpp: a slot's camera set, its steadied one out of date
 void NoteKeyboardUse();                       // and photo mode's keys or mouse in use
 int ControllerIconStyle();                    // the controller's icons: 1 original Xbox, 2 Xbox, 3 PlayStation, 4 Nintendo,
                                               // 5 Steam Deck (F1 > Controls > Controller icons, or the pad's kind)
@@ -1009,6 +1011,7 @@ X86_EXTERN_FUNC(__imp__sub_000222C0);
 X86_FUNC(sub_000222C0) {
     breakdown::Frame(ctx);
     __imp__sub_000222C0(ctx, base);
+    breakdown::CameraComfortAfterRender(ctx);  // breakdown-recomp patch: camera_comfort.cpp, the game's camera back
 }
 
 // a slot's camera (slot, matrix, room, field of view): noted outside photo mode; while it is on, anyone else's call
@@ -1017,6 +1020,7 @@ X86_EXTERN_FUNC(__imp__sub_00021D80);
 X86_FUNC(sub_00021D80) {
     using namespace breakdown;
     uint32_t slot = kernel::R32(ctx.esp + 4);
+    CameraComfortSlotSet(slot);  // breakdown-recomp patch: camera_comfort.cpp
     if (!g_on) {
         if (slot < 4) {
             g_game_slot = slot;

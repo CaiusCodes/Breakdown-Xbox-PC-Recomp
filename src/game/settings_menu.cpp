@@ -3,6 +3,7 @@
 #include "common/app_build.h"  // breakdown-recomp patch: BREAKDOWN_APP
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 #include <utility>
 #include <vector>
@@ -27,6 +28,12 @@ extern bool g_hide_black_bars;  // src/game/widescreen.cpp
 extern bool g_ghost_image;      // src/game/ghost_image.cpp
 extern bool g_gun_smoke;        // src/game/gun_smoke.cpp
 extern uint32_t g_field_of_view;  // src/game/widescreen.cpp
+extern uint32_t g_head_bob;       // src/game/camera_comfort.cpp
+extern uint32_t g_combat_camera;
+extern uint32_t g_interaction_camera;
+extern uint32_t g_camera_shake;
+extern uint32_t g_lock_on_turn;
+extern bool g_centre_dot;
 extern bool g_infinite_health;  // src/game/cheats.cpp
 extern bool g_no_clip;          // src/game/cheats.cpp
 extern bool g_all_key_items;    // src/game/cheats.cpp
@@ -110,6 +117,43 @@ void GameMenu(app::MenuTab tab) {
             ApplyFrameRate();
             app::Save();
         }
+        // breakdown-recomp patch (j, 2026-12-16: camera comfort and motion sickness): steadier views, each at the
+        // game's own unless changed (src/game/camera_comfort.cpp)
+        app::Heading("Camera comfort");
+        {
+            app::Row("Head bob");
+            if (app::Slider("##bob", g_head_bob, 0, 100, g_head_bob >= 100 ? "100% (game)" : "%d%%")) app::Save();
+            app::Hint("How much the view bobs with each step when walking and running: 100% is the game's own, 0% "
+                      "keeps it steady.");
+        }
+        const char* steadiness[] = {"Original", "Reduced", "Off"};
+        if (Combo("Combat camera", g_combat_camera, steadiness, 3,
+                  "How much your punches and kicks swing and jolt the view. Reduced: half, kept level. Off: the view "
+                  "stays where you aim and glides with Derrick's steps instead of lurching."))
+            app::Save();
+        if (Combo("Interaction camera", g_interaction_camera, steadiness, 3,
+                  "How much using things (putting on the vest, eating) turns and tilts the view with Derrick's head. "
+                  "Reduced: half, kept level. Off: the view stays where you looked. Story scenes keep their own "
+                  "camera."))
+            app::Save();
+        if (Combo("Camera shake", g_camera_shake, steadiness, 3,
+                  "How much the view shakes when Derrick fires a gun or is shot at. Reduced: half. Off: none. Only "
+                  "the picture changes, so shots go where they always did; cutscenes keep their own camera."))
+            app::Save();
+        const char* turns[] = {"Original", "Smooth"};
+        if (Combo("Lock-on turn", g_lock_on_turn, turns, 2,
+                  "How the view swings onto an enemy when you lock on or switch targets. Smooth: it starts and stops "
+                  "gently instead of snapping, about a tenth of a second slower."))
+            app::Save();
+        if (Check("Centre dot", g_centre_dot,
+                  "A small dot in the middle of the screen while you play: a fixed point for your eyes, which can "
+                  "ease motion sickness. Hidden in menus, cutscenes and photo mode."))
+            app::Save();
+        // a test run's "menu_scroll F" (as on the Speedrun page): the page scrolled to its foot, for a picture
+        if (app::Testing()) {
+            static const uint64_t scroll_at = std::strtoull(app::TestOption("menu_scroll").c_str(), nullptr, 10);
+            if (scroll_at && app::TestFrames() >= scroll_at) ImGui::SetScrollHereY(1.0f);
+        }
         break;
     }
     case app::MenuTab::Graphics: {
@@ -134,7 +178,8 @@ void GameMenu(app::MenuTab tab) {
         }
         if (Check("Motion blur", gpu::wide::g_motion_blur,
                   "The game's motion blur: during flips, falls and fast moves the last frame shows through the new "
-                  "one, as on the Xbox. Off for a clear picture all the time."))
+                  "one, as on the Xbox. Off for a clear picture all the time, also through the screen blur and zoom "
+                  "blur when Derrick is drugged."))
             app::Save();
         // breakdown-recomp patch (j, 2026-12-07: a double image with motion blur and glow off): the game's glow filter
         if (Check("Ghost image", g_ghost_image,

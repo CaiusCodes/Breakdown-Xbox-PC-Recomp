@@ -36,6 +36,7 @@ Free and open-source.
 
 - **Remappable controls:** keys, mouse buttons and controller buttons, with conflicts sorted out for you
 - **Precise mouse aiming:** adjustable sensitivity and invert Y
+- **Camera comfort:** less head bob, less camera shake, a gentler lock-on turn, steadier views in fist fights and while Derrick uses things, and a centre dot, for players who get motion sick
 - **Mouse menu navigation:** in the title menus, pause menu, inventory, options, gallery and music player
 - **Dynamic input prompts:** on-screen prompts show your own bindings and switch between keyboard and controller as you play, with Xbox, PlayStation, Nintendo or Steam Deck buttons
 - **Controller support:** any XInput or SDL controller, with the original console layout
