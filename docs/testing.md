@@ -122,7 +122,7 @@ before calling them a bug.
 
 ## Camera comfort tests
 
-F1 > Display > Camera comfort (`src/game/camera_comfort.cpp`, progress entry 146) has the test options `head_bob N`
+F1 > Display > Camera comfort (`src/game/camera_comfort.cpp`, progress entry 151) has the test options `head_bob N`
 (percent), `combat_camera N`, `interaction_camera N` and `camera_shake N` (0 Original, 1 Reduced, 2 Off),
 `lock_on_turn N` (0 Original, 1 Smooth) and `centre_dot 1` (the dot is drawn by the overlay, so it shows only in `screen`
 pictures, not `shots`; `menu 1470:0` with `menu_scroll 1480` and `screen` takes the page with all its rows).
