@@ -18,6 +18,15 @@ Free and open-source.
 
 </div>
 
+## What's New in v0.8.3
+
+- **Modern Combat (optional):** free aim where the crosshair is, lock-on to the enemy in the middle of the screen, a flick to switch targets and adjustable aim assist. The original combat stays the default.
+- **Camera comfort:** turn down head bob and camera shake, ease the lock-on turn and add a centre dot, for players who get motion sick.
+- **Sharper picture:** FSR 1 upscaling, and smooth distant floors and walls with Texture filtering on.
+- **Fixes:** no more slowdown in the blur scenes on weaker GPUs, the rocket launcher can be picked up with the All items cheat, no black screen at start-up, no floating off ladders with the mouse, and Derrick's arms look right in close-ups at a wide field of view.
+
+See the [full release notes](https://github.com/CaiusCodes/Breakdown-Xbox-PC-Recomp/releases/tag/v0.8.3).
+
 ## Features
 
 ### Graphics & Performance
@@ -25,9 +34,9 @@ Free and open-source.
 - **Widescreen and ultrawide support:** 16:9, 21:9 and 32:9, or fit your screen without stretching, up to 32:9
 - **Render scaling:** 1.5x, 2x or 3x the original resolution, or Auto to match your display
 - **High frame rates:** 30, 60, 120, 144, 165 or 240 FPS, or your display's refresh rate, at the game's normal speed
-- **Anti-aliasing:** FXAA or SMAA
+- **Anti-aliasing:** FXAA, SMAA or MSAA (2x, 4x or 8x)
 - **Image quality:** FSR 1 upscaling, sharpening, anisotropic filtering with smooth distant textures, and enhanced texture detail
-- **Display options:** fullscreen, borderless or windowed (Alt+Enter or F11), field of view, V-Sync and FPS counter
+- **Display options:** fullscreen, borderless or windowed (Alt+Enter or F11), field of view (close-ups can keep the game's own view), V-Sync and FPS counter
 - **Visual options:** glow, motion blur, the game's ghost image, gun smoke and black bars can be turned off and adjustable HUD
 - **Texture packs:** load replacement textures, import a pack from a .zip, or dump the game's textures to make your own
 - **AI texture upscaling (experimental):** 2x or 4x, done on your own PC from your own game files
