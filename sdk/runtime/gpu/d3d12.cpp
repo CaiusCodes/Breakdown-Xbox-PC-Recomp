@@ -349,6 +349,89 @@ float4 psmain(O i) : SV_Target {
 }
 )";
 
+// breakdown-recomp patch (advanced graphics, 2026-12-20): the edge-adaptive upscale of AMD FidelityFX Super Resolution 1
+// (EASU; the algorithm as AMD published it under MIT, written out here), for a frame drawn smaller than the window.
+// Each output pixel reads the 12 texels around it; the luma steps of the middle four give the local edge's direction
+// and strength, and a Lanczos-like kernel is stretched along that edge and squeezed across it, so edges stay sharp
+// where a bilinear stretch blurs them. The result is held within the middle four texels' range: no ringing or halos.
+// p0: the part of the frame read (x, y, w, h, 0..1); p1: the frame's size, the output's size
+const char* kEasuHlsl = R"(
+cbuffer B : register(b1) { float4 p0; float4 p1; };
+Texture2D img : register(t0);
+struct O { float4 p : SV_Position; float2 uv : TEXCOORD0; };
+O vs(uint id : SV_VertexID) {
+    O o;
+    float2 t = float2((id << 1) & 2, id & 2);
+    o.p = float4(t * float2(2, -2) + float2(-1, 1), 0, 1);
+    o.uv = t;
+    return o;
+}
+float3 T(int2 q) { return img.Load(int3(clamp(q, int2(0, 0), int2(p1.xy) - 1), 0)).rgb; }
+float L(float3 c) { return c.b * 0.5 + (c.r * 0.5 + c.g); }
+// one of the middle four texels (c) with its neighbours above (a), left (b), right (d) and below (e), by its share w
+void Edge(inout float2 dir, inout float len, float w, float a, float b, float c, float d, float e) {
+    float lx = max(abs(d - c), abs(c - b));
+    float dx = d - b;
+    lx = lx > 0 ? saturate(abs(dx) / lx) : 0;
+    float ly = max(abs(e - c), abs(c - a));
+    float dy = e - a;
+    ly = ly > 0 ? saturate(abs(dy) / ly) : 0;
+    dir += float2(dx, dy) * w;
+    len += (lx * lx + ly * ly) * w;
+}
+void Tap(inout float3 ac, inout float aw, float2 off, float2 dir, float2 len, float lob, float clp, float3 c) {
+    float2 v = float2(off.x * dir.x + off.y * dir.y, off.y * dir.x - off.x * dir.y) * len;
+    float d2 = min(dot(v, v), clp);
+    float wb = 0.4 * d2 - 1, wa = lob * d2 - 1;
+    wb *= wb;
+    wa *= wa;
+    float w = (25.0 / 16.0 * wb - (25.0 / 16.0 - 1)) * wa;
+    ac += c * w;
+    aw += w;
+}
+float4 psmain(O i) : SV_Target {
+    float2 sp = (p0.xy + i.p.xy / p1.zw * p0.zw) * p1.xy - 0.5;
+    float2 fp = floor(sp), pp = sp - fp;
+    int2 q = int2(fp);
+    float3 b = T(q + int2(0, -1)), c = T(q + int2(1, -1));
+    float3 e = T(q + int2(-1, 0)), f = T(q), g = T(q + int2(1, 0)), h = T(q + int2(2, 0));
+    float3 m = T(q + int2(-1, 1)), j = T(q + int2(0, 1)), k = T(q + int2(1, 1)), l = T(q + int2(2, 1));
+    float3 n = T(q + int2(0, 2)), o = T(q + int2(1, 2));
+    float bL = L(b), cL = L(c), eL = L(e), fL = L(f), gL = L(g), hL = L(h);
+    float mL = L(m), jL = L(j), kL = L(k), lL = L(l), nL = L(n), oL = L(o);
+    float2 dir = 0;
+    float len = 0;
+    Edge(dir, len, (1 - pp.x) * (1 - pp.y), bL, eL, fL, gL, jL);
+    Edge(dir, len, pp.x * (1 - pp.y), cL, fL, gL, hL, kL);
+    Edge(dir, len, (1 - pp.x) * pp.y, fL, mL, jL, kL, nL);
+    Edge(dir, len, pp.x * pp.y, gL, jL, kL, lL, oL);
+    float dr = dot(dir, dir);
+    dir = dr < 1.0 / 32768.0 ? float2(1, 0) : dir * rsqrt(dr);
+    len *= 0.5;
+    len *= len;
+    float stretch = 1 / max(abs(dir.x), abs(dir.y));
+    float2 len2 = float2(1 + (stretch - 1) * len, 1 - 0.5 * len);
+    float lob = 0.5 + ((1.0 / 4.0 - 0.04) - 0.5) * len;
+    float clp = 1 / lob;
+    float3 ac = 0;
+    float aw = 0;
+    Tap(ac, aw, float2(0, -1) - pp, dir, len2, lob, clp, b);
+    Tap(ac, aw, float2(1, -1) - pp, dir, len2, lob, clp, c);
+    Tap(ac, aw, float2(-1, 0) - pp, dir, len2, lob, clp, e);
+    Tap(ac, aw, float2(0, 0) - pp, dir, len2, lob, clp, f);
+    Tap(ac, aw, float2(1, 0) - pp, dir, len2, lob, clp, g);
+    Tap(ac, aw, float2(2, 0) - pp, dir, len2, lob, clp, h);
+    Tap(ac, aw, float2(-1, 1) - pp, dir, len2, lob, clp, m);
+    Tap(ac, aw, float2(0, 1) - pp, dir, len2, lob, clp, j);
+    Tap(ac, aw, float2(1, 1) - pp, dir, len2, lob, clp, k);
+    Tap(ac, aw, float2(2, 1) - pp, dir, len2, lob, clp, l);
+    Tap(ac, aw, float2(0, 2) - pp, dir, len2, lob, clp, n);
+    Tap(ac, aw, float2(1, 2) - pp, dir, len2, lob, clp, o);
+    float3 mn = min(min(f, g), min(j, k)), mx = max(max(f, g), max(j, k));
+    return float4(clamp(ac / aw, mn, mx), 1);
+}
+)";
+
 // Depth is reversed in a 32 bit float buffer: 1 at the near clip, 0 at the far one, where a float keeps its finest
 // steps; a 24 bit buffer storing z / w lost the steps that told distant surfaces apart
 constexpr DXGI_FORMAT kDepthTypeless = DXGI_FORMAT_R32G8X24_TYPELESS;
@@ -892,7 +975,12 @@ private:
     void ResizeSwap();
     void UploadGammaRamp();
     void DrawFrame(Target* t, uint32_t bi, std::filesystem::path shot);
-    void BlitFrame(ID3D12Resource* res, DXGI_FORMAT fmt, uint32_t h);
+    void BlitFrame(ID3D12Resource* res, DXGI_FORMAT fmt, uint32_t h, bool upscaled = false);
+    // breakdown-recomp patch (advanced graphics): where the frame goes in the window, and the part of it shown
+    void FrameViewport(D3D12_VIEWPORT& vp, float uv[4]) const;
+    // breakdown-recomp patch (advanced graphics): the frame upscaled to its place in the window (FSR 1's EASU, F1 >
+    // Graphics > Upscaling) into up_, null when off, not upscaling or unavailable
+    ID3D12Resource* Upscale(ID3D12Resource* frame, DXGI_FORMAT fmt);
     // breakdown-recomp patch: a post pass's target (anti-aliased, sharpened frame, SMAA's steps) at the frame's own
     // size
     struct PostTarget {
@@ -1071,6 +1159,7 @@ private:
     ComPtr<ID3D12Resource> lut_;
     D3D12_RESOURCE_STATES lut_state_ = D3D12_RESOURCE_STATE_COPY_DEST;
     PostTarget aa_, sharp_;  // breakdown-recomp patch: the anti-aliased frame, the sharpened one
+    PostTarget up_;          // breakdown-recomp patch (advanced graphics): the frame upscaled to the window
     // breakdown-recomp patch: SMAA's edges and blending weights, and its two lookup tables
     PostTarget smaa_edges_, smaa_weights_;
     Tex smaa_area_, smaa_search_;
@@ -5269,7 +5358,7 @@ void D3D12Backend::UploadGammaRamp() {
 }
 
 // res: the frame, h tall, in the pixel shader resource state
-void D3D12Backend::BlitFrame(ID3D12Resource* res, DXGI_FORMAT fmt, uint32_t h_src) {
+void D3D12Backend::FrameViewport(D3D12_VIEWPORT& vp, float uv[4]) const {
     // breakdown-recomp patch: the aspect ratio setting: 4:3, 16:9, or the window's own shape
     float w = float(bb_w_);
     float h = float(bb_h_);
@@ -5279,16 +5368,49 @@ void D3D12Backend::BlitFrame(ID3D12Resource* res, DXGI_FORMAT fmt, uint32_t h_sr
     float vh = vw / aspect;
     // breakdown-recomp patch: a title's black lines at the top and bottom left off (app::FrameCrop)
     float crop = app::FrameCrop();
-    float uv[4] = {0, crop, 1, 1 - 2 * crop};  // x, y, width, height
-    D3D12_VIEWPORT vp{(w - vw) / 2, (h - vh) / 2, vw, vh, 0, 1};
+    uv[0] = 0, uv[1] = crop, uv[2] = 1, uv[3] = 1 - 2 * crop;  // x, y, width, height
+    vp = {(w - vw) / 2, (h - vh) / 2, vw, vh, 0, 1};
+    // breakdown-recomp patch (advanced graphics): FSR 1 upscales to whole pixels, then copies one to one
+    if (app::Get().upscaling) vp = {std::floor(vp.TopLeftX), std::floor(vp.TopLeftY), std::round(vw), std::round(vh), 0, 1};
+}
+
+void D3D12Backend::BlitFrame(ID3D12Resource* res, DXGI_FORMAT fmt, uint32_t h_src, bool upscaled) {
+    D3D12_VIEWPORT vp;
+    float uv[4];
+    FrameViewport(vp, uv);
+    // an upscaled frame (Upscale) is already the shown part at the viewport's size
+    if (upscaled) uv[0] = 0, uv[1] = 0, uv[2] = 1, uv[3] = 1;
     D3D12_RECT scissor{0, 0, LONG(bb_w_), LONG(bb_h_)};
     cl_->RSSetViewports(1, &vp);
     cl_->RSSetScissorRects(1, &scissor);
     binds_ = {};
     // breakdown-recomp patch: a frame rendered taller than the window is averaged down (n x n samples a pixel), so a
     // render scale above the display's resolution is supersampling, not skipped pixels
-    uint32_t taps = std::clamp<uint32_t>(uint32_t(std::ceil(float(h_src) * uv[3] / std::max(vh, 1.0f) - 0.05f)), 1, 4);
+    uint32_t taps = std::clamp<uint32_t>(uint32_t(std::ceil(float(h_src) * uv[3] / std::max(vp.Height, 1.0f) - 0.05f)), 1, 4);
     Blit(res, fmt, uv, {.gamma = gamma_, .taps = taps});
+}
+
+// breakdown-recomp patch (advanced graphics, 2026-12-20): F1 > Graphics > Upscaling, FSR 1's EASU from the frame's
+// shown part to the size it takes in the window; only when that is larger than the frame (a smaller or equal one keeps
+// the bilinear blit, or its supersampling taps)
+ID3D12Resource* D3D12Backend::Upscale(ID3D12Resource* frame, DXGI_FORMAT fmt) {
+    if (!app::Get().upscaling || !frame) return nullptr;
+    D3D12_VIEWPORT vp;
+    float uv[4];
+    FrameViewport(vp, uv);
+    D3D12_RESOURCE_DESC d = frame->GetDesc();
+    uint32_t sw = uint32_t(d.Width), sh = d.Height;
+    uint32_t ow = uint32_t(vp.Width), oh = uint32_t(vp.Height);
+    if (!sw || !sh || !ow || !oh || float(sh) * uv[3] >= float(oh) - 0.5f) return nullptr;
+    if (!EnsurePostTarget(up_, ow, oh)) return nullptr;
+    LOG_FIRST(1, "d3d12: FSR 1 upscaling %ux%u to %ux%u", sw, uint32_t(float(sh) * uv[3]), ow, oh);
+    Transition(up_.res.Get(), up_.state, D3D12_RESOURCE_STATE_RENDER_TARGET);
+    ID3D12Resource* src[3] = {frame, nullptr, nullptr};
+    DXGI_FORMAT f[3] = {fmt, kBgra, kBgra};
+    float p[8] = {uv[0], uv[1], uv[2], uv[3], float(sw), float(sh), float(ow), float(oh)};
+    Pass(kEasuHlsl, "psmain", kBgra, Cpu(rtv_heap_.Get(), up_.rtv, rtv_inc_), ow, oh, src, f, p, -1);
+    Transition(up_.res.Get(), up_.state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    return up_.res.Get();
 }
 
 // breakdown-recomp patch: a post pass's target, remade when the frame's size changes
@@ -5500,6 +5622,7 @@ void D3D12Backend::RenderUi() {
 void D3D12Backend::DrawFrame(Target* t, uint32_t bi, std::filesystem::path shot) {
     ID3D12Resource* frame = nullptr;
     DXGI_FORMAT frame_fmt = kBgra;
+    bool upscaled = false;  // breakdown-recomp patch (advanced graphics): frame is Upscale's
     if (t) {
         frame = AntiAlias(*t);  // before the back buffer is bound: it draws to its own target
         D3D12_RESOURCE_STATES* frame_state = &aa_.state;
@@ -5509,14 +5632,30 @@ void D3D12Backend::DrawFrame(Target* t, uint32_t bi, std::filesystem::path shot)
             frame_fmt = t->fmt;
             frame_state = &t->state;
         }
-        if (ID3D12Resource* sharp = Sharpen(frame, frame_fmt)) {
-            frame = sharp;
-            frame_fmt = kBgra;
-            frame_state = &sharp_.state;
+        // breakdown-recomp patch (advanced graphics): with FSR 1 upscaling, sharpening comes after the upscale, as
+        // FSR 1 runs its two halves (EASU then RCAS)
+        bool upscale = app::Get().upscaling && t->res;
+        if (!upscale) {
+            if (ID3D12Resource* sharp = Sharpen(frame, frame_fmt)) {
+                frame = sharp;
+                frame_fmt = kBgra;
+                frame_state = &sharp_.state;
+            }
         }
         if (!shot.empty()) {
             SavePicture(*t, frame, *frame_state, frame_fmt, std::move(shot));
             Transition(frame, *frame_state, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        }
+        if (upscale) {
+            if (ID3D12Resource* up = Upscale(frame, frame_fmt)) {
+                frame = up;
+                frame_fmt = kBgra;
+                upscaled = true;
+            }
+            if (ID3D12Resource* sharp = Sharpen(frame, frame_fmt)) {
+                frame = sharp;
+                frame_fmt = kBgra;
+            }
         }
     }
     D3D12_RESOURCE_STATES bs = D3D12_RESOURCE_STATE_PRESENT;
@@ -5526,7 +5665,7 @@ void D3D12Backend::DrawFrame(Target* t, uint32_t bi, std::filesystem::path shot)
     cl_->ClearRenderTargetView(rh, black, 0, nullptr);
     cl_->OMSetRenderTargets(1, &rh, FALSE, nullptr);
     bound_rt_ = bound_ds_ = nullptr;
-    if (frame) BlitFrame(frame, frame_fmt, frame->GetDesc().Height);
+    if (frame) BlitFrame(frame, frame_fmt, frame->GetDesc().Height, upscaled);
     // breakdown-recomp patch: a photo mode's picture is the window's frame without the overlay, so this frame skips it
     std::filesystem::path photo;
     bool photo_due = frame && app::ScreenPictureDue(photo);
@@ -5790,6 +5929,29 @@ void D3D12Backend::Present(const Surface& front) {
         // guest memory at frame F, drawn or not: the way to the textures of prompts a test cannot bring up
         static const uint64_t dump_all_at = std::strtoull(app::TestOption("dump_all_textures").c_str(), nullptr, 10);
         if (dump_all_at && presents_ + 1 == dump_all_at) DumpAllTextures();
+        // breakdown-recomp patch (advanced graphics): "picture_at F:key=N[;F:key=N...]" changes upscaling or sharpening
+        // at frame F, for before and after pictures of one paused photo mode frame
+        static const std::vector<std::tuple<uint64_t, std::string, uint32_t>> picture_at = [] {
+            std::vector<std::tuple<uint64_t, std::string, uint32_t>> v;
+            std::string t = app::TestOption("picture_at");
+            for (size_t i = 0; i < t.size();) {
+                size_t e = t.find(';', i);
+                std::string item = t.substr(i, e == std::string::npos ? std::string::npos : e - i);
+                size_t c = item.find(':'), q = item.find('=');
+                if (c != std::string::npos && q != std::string::npos && q > c)
+                    v.emplace_back(std::strtoull(item.c_str(), nullptr, 10), item.substr(c + 1, q - c - 1),
+                                   uint32_t(std::strtoul(item.c_str() + q + 1, nullptr, 10)));
+                if (e == std::string::npos) break;
+                i = e + 1;
+            }
+            return v;
+        }();
+        for (const auto& [f, key, n] : picture_at)
+            if (presents_ + 1 == f) {
+                if (key == "upscaling") app::Get().upscaling = std::min(n, 1u);
+                if (key == "sharpening") app::Get().sharpen = std::min(n, 20u);
+                if (key == "anti_aliasing") app::Get().anti_aliasing = std::min(n, 2u);
+            }
         // breakdown-recomp patch: "renderdoc_capture F[,F...]" asks RenderDoc for a capture of frame F when the run was
         // started under it (tests/renderdoc_capture.ps1); without RenderDoc loaded it does nothing
         static const std::vector<uint64_t> rdoc_at = [] {

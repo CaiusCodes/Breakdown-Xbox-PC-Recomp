@@ -606,6 +606,12 @@ void GraphicsPage(Settings& s) {
         if (!s.render_scale) s.render_percent = 100;
         Changed();
     }
+    // breakdown-recomp patch (advanced graphics, 2026-12-20): the stretch from the render resolution up to the window
+    if (RowChoice<uint32_t>("Upscaling", s.upscaling, {{"Original", 0}, {"FSR 1", 1}},
+                            "How the picture is stretched to your screen when the render resolution is below it. "
+                            "Original blends pixels and looks soft. FSR 1 (AMD FidelityFX Super Resolution) keeps "
+                            "edges crisp without inventing detail. No effect at Auto or above your screen."))
+        Changed();
     if (RowChoice<uint32_t>("Anti-aliasing", s.anti_aliasing, {{"Off", 0}, {"FXAA", 1}, {"SMAA", 2}},
                             "Smooths jagged edges. SMAA is sharper than FXAA."))
         Changed();
@@ -641,6 +647,7 @@ void ResetVideo(Settings& s) {
     s.anti_aliasing = d.anti_aliasing;
     s.msaa = d.msaa;
     s.sharpen = d.sharpen;
+    s.upscaling = d.upscaling;
     s.texture_detail = d.texture_detail;
     s.refresh_hz = d.refresh_hz;
     s.aspect_ratio = d.aspect_ratio;

@@ -55,6 +55,9 @@ struct Settings {
                                           // kAspectFill (the 4:3 picture stretched; the fixed shapes and Fill also
                                           // tell the title it is on a widescreen TV)
     uint32_t sharpen = 0;            // RCAS on the finished frame, 0 off .. 20 the most
+    // breakdown-recomp patch (advanced graphics, 2026-12-20): how a frame drawn smaller than the window is stretched to
+    // it: 0 bilinear (as before), 1 FSR 1's edge-adaptive upscale (EASU)
+    uint32_t upscaling = 0;
     uint32_t texture_detail = 0;     // mip LOD bias toward sharper levels, in tenths: 0 as the game .. 15
     uint32_t msaa = 0;               // breakdown-recomp patch: multisampling of the frame's draws: 0 off, 2, 4 or 8
     uint32_t ai_textures = 0;        // breakdown-recomp patch: the game's textures AI upscaled: 0 off, 2 or 4 times

@@ -44,7 +44,7 @@ void Load() {
         // breakdown-recomp patch: a test run keeps the defaults (test_mode.cpp), but for the picture options its file
         // sets, to compare them
         for (const char* key : {"render_scale", "anisotropic_filtering", "anti_aliasing", "sharpening", "texture_detail",
-                                "aspect_ratio", "msaa", "ai_textures", "perf_overlay"}) {
+                                "aspect_ratio", "msaa", "ai_textures", "perf_overlay", "upscaling"}) {
             std::string v = TestOption(key);
             if (v.empty()) continue;
             if (std::string(key) == "render_scale") t.insert(key, std::strtod(v.c_str(), nullptr));  // 1.5 too
@@ -91,6 +91,7 @@ void Load() {
     s.vblank_sync = std::min(t["vblank_sync"].value_or(s.vblank_sync), 1u);
     s.anti_aliasing = std::min(t["anti_aliasing"].value_or(s.anti_aliasing), 2u);
     s.sharpen = std::min(t["sharpening"].value_or(s.sharpen), 20u);
+    s.upscaling = std::min(t["upscaling"].value_or(s.upscaling), 1u);  // breakdown-recomp patch (advanced graphics)
     s.texture_detail = std::min(t["texture_detail"].value_or(s.texture_detail), 15u);
     s.msaa = t["msaa"].value_or(s.msaa);  // breakdown-recomp patch: 2, 4 or 8, else off
     if (s.msaa != 2 && s.msaa != 4 && s.msaa != 8) s.msaa = 0;
@@ -131,6 +132,7 @@ toml::table Table() {
                   {"vblank_sync", int64_t(s.vblank_sync)},
                   {"anti_aliasing", int64_t(s.anti_aliasing)},
                   {"sharpening", int64_t(s.sharpen)},
+                  {"upscaling", int64_t(s.upscaling)},
                   {"texture_detail", int64_t(s.texture_detail)},
                   {"msaa", int64_t(s.msaa)},
                   {"ai_textures", int64_t(s.ai_textures)},
