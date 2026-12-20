@@ -34,6 +34,7 @@ extern uint32_t g_interaction_camera;
 extern uint32_t g_camera_shake;
 extern uint32_t g_lock_on_turn;
 extern bool g_centre_dot;
+extern bool g_fov_close_ups;  // src/game/widescreen.cpp
 extern bool g_infinite_health;  // src/game/cheats.cpp
 extern bool g_no_clip;          // src/game/cheats.cpp
 extern bool g_all_key_items;    // src/game/cheats.cpp
@@ -113,6 +114,14 @@ void GameMenu(app::MenuTab tab) {
             app::Hint("How wide the view is, in play and in cutscenes, in degrees across a 4:3 picture (wider "
                       "screens see more at the sides on top). 65 is the game's own.");
         }
+        // breakdown-recomp patch (j, 2026-12-20): punches keep the wider view; close-ups (eating, the phone, using
+        // things) go back to the game's 65 unless this is off (widescreen.cpp FovFactor)
+        if (g_field_of_view > 65 &&
+            Check("Game's view in close-ups", g_fov_close_ups,
+                  "With a wider field of view: eating, drinking, the phone and other close-ups of Derrick's hands go "
+                  "back to the game's own 65 degrees, so his arms look right. Off keeps your field of view there too. "
+                  "Punches and kicks always keep your field of view."))
+            app::Save();
         const char* rates[] = {"30 fps (original)", "60 fps", "120 fps", "144 fps", "165 fps", "240 fps",
                                "Display refresh rate"};
         if (Combo("Frame rate", g_frame_rate, rates, 7,
@@ -131,15 +140,8 @@ void GameMenu(app::MenuTab tab) {
                       "keeps it steady.");
         }
         const char* steadiness[] = {"Original", "Reduced", "Off"};
-        if (Combo("Combat camera", g_combat_camera, steadiness, 3,
-                  "How much your punches and kicks swing and jolt the view. Reduced: half, kept level. Off: the view "
-                  "stays where you aim and glides with Derrick's steps instead of lurching."))
-            app::Save();
-        if (Combo("Interaction camera", g_interaction_camera, steadiness, 3,
-                  "How much using things (putting on the vest, eating) turns and tilts the view with Derrick's head. "
-                  "Reduced: half, kept level. Off: the view stays where you looked. Story scenes keep their own "
-                  "camera."))
-            app::Save();
+        // j, 2026-12-20: Combat camera and Interaction camera taken out of the menu (broken in play); both stay at
+        // Original whatever settings.toml says (camera_comfort.cpp)
         if (Combo("Camera shake", g_camera_shake, steadiness, 3,
                   "How much the view shakes when Derrick fires a gun or is shot at. Reduced: half. Off: none. Only "
                   "the picture changes, so shots go where they always did; cutscenes keep their own camera."))

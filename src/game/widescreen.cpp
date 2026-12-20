@@ -39,6 +39,10 @@ namespace breakdown {
 uint32_t g_field_of_view = 0;
 float PhotoFov();  // photo_mode.cpp: its field of view while on, 0 off
 int HeroViewMode();  // mouse_look.cpp: the hero's view mode, 2 an animation's own view (eating, the phone, ladders)
+bool CameraComfortAttack();  // camera_comfort.cpp: that view mode 2 was started by a punch or kick
+// F1 > Display > Game's view in close-ups (j, 2026-12-20): on, view mode 2 goes back to 65 except for attacks; off,
+// the field of view setting holds there too. settings.toml: fov_close_ups
+bool g_fov_close_ups = true;
 bool PhotoHidesHud();
 
 namespace {
@@ -53,7 +57,8 @@ float FovFactor() {
     float want = 1;
     if (float photo = PhotoFov(); photo > 0) {
         want = std::tan(photo * 0.5f * kDeg) / std::tan(kGameFov * 0.5f * kDeg);  // photo mode's zoom (photo_mode.cpp)
-    } else if (g_field_of_view > kGameFov + 0.5f && HeroViewMode() != 2) {
+    } else if (g_field_of_view > kGameFov + 0.5f &&
+               (!g_fov_close_ups || HeroViewMode() != 2 || CameraComfortAttack())) {
         // breakdown-recomp patch (j, 2026-12-14): not in the hero's own close-up animations (view mode 2: eating and
         // drinking, picking up the phone, climbing off a ladder). They look from his head bone with his hands a few
         // inches away, framed for 65 degrees: wider, the open ends of the first-person arms and the hands' cut
@@ -61,6 +66,13 @@ float FovFactor() {
         float fov = std::min(float(g_field_of_view), 110.0f);
         want = std::tan(fov * 0.5f * kDeg) / std::tan(kGameFov * 0.5f * kDeg);
     }
+    static float logged_want = 1;
+    static int logs = 0;
+    if (want != logged_want && logs < 200) {  // the field of view's target, for test runs and j's logs
+        logs++;
+        LOGR("fov: target x%.3f (view mode %d%s)", want, HeroViewMode(), CameraComfortAttack() ? ", an attack" : "");
+    }
+    logged_want = want;
     auto now = std::chrono::steady_clock::now();
     float dt = std::chrono::duration<float>(now - last).count();
     last = now;

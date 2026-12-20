@@ -1119,13 +1119,22 @@ X86_FUNC(sub_0005C610) {
         // was facing another direction again"): +0x5198 is 3 while pulling up onto a ledge too, and stays 3 after it
         // while the hero stands on top, so the mouse kept turning only the head. A ladder holds the hero where it took
         // hold (climbing moves up and down only): 3 counts as a ladder while the hero is within 2 units of that spot.
+        // breakdown-recomp patch (j, 2026-12-20, marks 202554 and 202608 in the opening: "I can float off the ladder"
+        // with the mouse): on the opening's ladders +0x5198 is 3 only for moments (0 in both marks, climbing, the body
+        // turned 120 degrees from the rungs), and the first moment of 3 came while the hero was still walking onto
+        // the ladder, so the hold spot was 30 units off and the next frame called it off the ladder. The hero's move
+        // (+0x17C) is 552 on a ladder, mounting and climbing off included (both marks, and camera comfort's log at the
+        // climb-off), and in none of 63 marks on foot, ledges included: 552 is a ladder whatever +0x5198 says, and the
+        // hold spot follows the hero while it lasts.
+        constexpr int16_t kLadderMove = 552;
+        bool climb = int16_t(kernel::R16(pl + 0x17C)) == kLadderMove;
         static bool held = false;
         static float hold_x = 0, hold_z = 0;
         bool raw = kernel::R32(pl + 0x5198) == 3;
-        if (raw && !held) hold_x = f(pl), hold_z = f(pl + 8);
-        held = raw;
+        if (((raw || climb) && !held) || climb) hold_x = f(pl), hold_z = f(pl + 8);
+        held = raw || climb;
         float hdx = f(pl) - hold_x, hdz = f(pl + 8) - hold_z;
-        bool ladder = raw && hdx * hdx + hdz * hdz < 4.0f;
+        bool ladder = climb || (raw && hdx * hdx + hdz * hdz < 4.0f);
         g_on_ladder = ladder;
         if (ladder && !on_ladder) {
             LOGR("mouse: on a ladder at %.1f, %.1f, %.1f facing %.1f", f(pl), f(pl + 4), f(pl + 8),

@@ -558,6 +558,10 @@ bool LockOnTurn(State& s, uint32_t pl, Basis& seen) {
 // the hero's view controller as the camera hand-off last saw it (mouse_look.cpp finds it only with Mouse look on)
 uint32_t CameraComfortHero() { return g_state.hero_cam; }
 
+// widescreen.cpp (j, 2026-12-20): the hero's animation view (view mode 2) is an attack's (a punch or kick started it),
+// which keeps the field of view setting; other close-ups go back to the game's 65
+bool CameraComfortAttack() { return g_state.mode == 2 && g_state.kind == Kind::Attack; }
+
 // 0x64220 (the hero's update hands his view to the camera slot, once a frame), after the game's own: the steadied
 // camera for the same slot, built the same way (the root matrix, player + 0x70, times the view, turned 180 degrees
 // about the up axis: right and forward turned round), for the render to draw
