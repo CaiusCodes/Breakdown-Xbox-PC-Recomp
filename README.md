@@ -26,7 +26,7 @@ Free and open-source.
 - **Render scaling:** 1.5x, 2x or 3x the original resolution, or Auto to match your display
 - **High frame rates:** 30, 60, 120, 144, 165 or 240 FPS, or your display's refresh rate, at the game's normal speed
 - **Anti-aliasing:** FXAA or SMAA
-- **Image quality:** sharpening, anisotropic filtering and enhanced texture detail
+- **Image quality:** FSR 1 upscaling, sharpening, anisotropic filtering with smooth distant textures, and enhanced texture detail
 - **Display options:** fullscreen, borderless or windowed (Alt+Enter or F11), field of view, V-Sync and FPS counter
 - **Visual options:** glow, motion blur, the game's ghost image, gun smoke and black bars can be turned off and adjustable HUD
 - **Texture packs:** load replacement textures, import a pack from a .zip, or dump the game's textures to make your own
@@ -36,7 +36,7 @@ Free and open-source.
 
 - **Remappable controls:** keys, mouse buttons and controller buttons, with conflicts sorted out for you
 - **Precise mouse aiming:** adjustable sensitivity and invert Y
-- **Camera comfort:** less head bob, less camera shake, a gentler lock-on turn, steadier views in fist fights and while Derrick uses things, and a centre dot, for players who get motion sick
+- **Camera comfort:** less head bob, less camera shake, a gentler lock-on turn and a centre dot, for players who get motion sick
 - **Modern Combat (optional):** guns fire where the crosshair is without locking on, lock-on picks the enemy in the middle of the screen, a flick of the mouse or right stick switches targets, hold or toggle lock-on, and adjustable aim assist
 - **Mouse menu navigation:** in the title menus, pause menu, inventory, options, gallery and music player
 - **Dynamic input prompts:** on-screen prompts show your own bindings and switch between keyboard and controller as you play, with Xbox, PlayStation, Nintendo or Steam Deck buttons
