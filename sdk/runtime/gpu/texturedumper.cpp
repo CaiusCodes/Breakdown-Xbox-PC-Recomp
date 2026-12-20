@@ -698,6 +698,29 @@ void AlphaBlock(const uint8_t* b, uint8_t out[16][4]) {
     for (int i = 0; i < 16; i++) out[i][3] = uint8_t(a[(bits >> (3 * i)) & 7]);
 }
 
+// BC1, BC2 or BC3 blocks (block rows pitch apart) into w x h RGBA8 texels, tightly packed
+void DecodeBlocks(DXGI_FORMAT format, const std::vector<uint8_t>& blocks, uint32_t pitch, uint32_t w, uint32_t h,
+                  std::vector<uint8_t>& px) {
+    uint32_t step = format == DXGI_FORMAT_BC1_UNORM ? 8 : 16;
+    for (uint32_t by = 0; by < (h + 3) / 4; by++)
+        for (uint32_t bx = 0; bx < (w + 3) / 4; bx++) {
+            const uint8_t* b = &blocks[size_t(by) * pitch + bx * step];
+            uint8_t tile[16][4];
+            if (format == DXGI_FORMAT_BC1_UNORM) {
+                ColourBlock(b, true, tile);
+            } else {
+                ColourBlock(b + 8, false, tile);
+                if (format == DXGI_FORMAT_BC3_UNORM) AlphaBlock(b, tile);
+                else
+                    for (int i = 0; i < 16; i++) tile[i][3] = uint8_t(((b[i / 2] >> (4 * (i & 1))) & 15) * 17);
+            }
+            for (uint32_t i = 0; i < 16; i++) {
+                uint32_t x = bx * 4 + i % 4, y = by * 4 + i / 4;
+                if (x < w && y < h) std::memcpy(&px[(size_t(y) * w + x) * 4], tile[i], 4);
+            }
+        }
+}
+
 // level 0 of a texture as RGBA8, tightly packed (format R8G8B8A8); width 0 when its format is not one handled
 Image DecodeRgba(const TextureDesc& d, const uint8_t* guest, const uint32_t* palette) {
     TextureDesc top = d;
@@ -716,24 +739,7 @@ Image DecodeRgba(const TextureDesc& d, const uint8_t* guest, const uint32_t* pal
             }
     } else if (src.format == DXGI_FORMAT_BC1_UNORM || src.format == DXGI_FORMAT_BC2_UNORM ||
                src.format == DXGI_FORMAT_BC3_UNORM) {
-        uint32_t step = src.format == DXGI_FORMAT_BC1_UNORM ? 8 : 16;
-        for (uint32_t by = 0; by < (h + 3) / 4; by++)
-            for (uint32_t bx = 0; bx < (w + 3) / 4; bx++) {
-                const uint8_t* b = &l.px[size_t(by) * l.pitch + bx * step];
-                uint8_t tile[16][4];
-                if (src.format == DXGI_FORMAT_BC1_UNORM) {
-                    ColourBlock(b, true, tile);
-                } else {
-                    ColourBlock(b + 8, false, tile);
-                    if (src.format == DXGI_FORMAT_BC3_UNORM) AlphaBlock(b, tile);
-                    else
-                        for (int i = 0; i < 16; i++) tile[i][3] = uint8_t(((b[i / 2] >> (4 * (i & 1))) & 15) * 17);
-                }
-                for (uint32_t i = 0; i < 16; i++) {
-                    uint32_t x = bx * 4 + i % 4, y = by * 4 + i / 4;
-                    if (x < w && y < h) std::memcpy(&px[(size_t(y) * w + x) * 4], tile[i], 4);
-                }
-            }
+        DecodeBlocks(src.format, l.px, l.pitch, w, h, px);
     } else {
         return out;
     }
@@ -1231,6 +1237,33 @@ void Withdraw(uint64_t key) {
     if (!g.builtin.erase(key) && !patch) return;
     g.builtin_count = g.builtin.size();
     g.builtin_changed = true;
+}
+
+std::vector<Level> MakeMips(DXGI_FORMAT format, const std::vector<uint8_t>& top, uint32_t pitch, uint32_t w,
+                            uint32_t h, uint32_t levels, bool& opaque) {
+    std::vector<Level> out;
+    opaque = false;
+    const bool bc = format == DXGI_FORMAT_BC1_UNORM || format == DXGI_FORMAT_BC3_UNORM;
+    if (format != DXGI_FORMAT_B8G8R8A8_UNORM && !bc) return out;
+    std::vector<uint8_t> px(size_t(w) * h * 4);
+    if (bc) {
+        if (top.size() < size_t((h + 3) / 4) * pitch) return out;
+        DecodeBlocks(format, top, pitch, w, h, px);
+    } else {
+        if (top.size() < size_t(h - 1) * pitch + size_t(w) * 4) return out;
+        for (uint32_t y = 0; y < h; y++) std::memcpy(&px[size_t(y) * w * 4], &top[size_t(y) * pitch], size_t(w) * 4);
+    }
+    opaque = true;
+    for (size_t i = 3; i < px.size() && opaque; i += 4) opaque = px[i] == 255;
+    if (format == DXGI_FORMAT_BC1_UNORM && !opaque) return out;
+    // the box filter treats the four bytes alike, so BGRA goes through as it is
+    for (uint32_t l = 1; l < levels; l++) {
+        px = HalveRgba(px, w, h);
+        w = std::max(w / 2, 1u), h = std::max(h / 2, 1u);
+        if (bc) out.push_back(CompressRgba(px, w, h, format == DXGI_FORMAT_BC3_UNORM));
+        else out.push_back({px, w * 4});
+    }
+    return out;
 }
 
 }  // namespace gpu::texturedumper

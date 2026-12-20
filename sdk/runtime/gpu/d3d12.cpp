@@ -210,6 +210,8 @@ struct Perf {
     uint64_t gpu_frames = 0;  // those frames
     double gpu_max = 0;       // the longest of them
     uint64_t cube_copies = 0, cube_skips = 0;  // CubeFromTargets: faces copied, or still current
+    double mipgen = 0;        // breakdown-recomp patch (advanced graphics): ms making levels (WantMips)
+    uint64_t mipgens = 0;
 };
 Perf g_perf;
 struct PerfScope {
@@ -680,6 +682,11 @@ struct Tex {
     uint64_t bytes_key = 0;     // breakdown-recomp patch: texturedumper::Key of its bytes (LatchPackKey)
     uint32_t hot = 0;           // breakdown-recomp patch: frames left of checking every byte after a change
     uint64_t sampled = 0;       // the sampled signature alone, to see such a change
+    // breakdown-recomp patch (advanced graphics, 2026-12-20): levels below the title's own made here (WantMips): room
+    // for them, how many the view shows (0: levels), and whether level 0 is opaque
+    bool gen = false;
+    uint32_t usable = 0;
+    bool opaque = false;
 };
 
 struct PsoKey {
@@ -744,6 +751,10 @@ struct DrawTextures {
     float wide[4] = {};         // host texels per console texel of a target read into a smaller one, 0 otherwise
     float box[4] = {};          // breakdown-recomp patch: console texels across the box each wide tap averages
     bool no_wrap[4] = {};       // breakdown-recomp patch: a projected light's spot: WRAP read as CLAMP (StageSampler)
+    // breakdown-recomp patch (advanced graphics): the view has levels the title's texture lacks (made here or a pack
+    // image's), and they are opaque
+    bool more_mips[4] = {};
+    bool opaque_mips[4] = {};
 };
 
 // what the last draw set on the command list, so the next one sets only what differs; anything else that sets them
@@ -1534,6 +1545,16 @@ void D3D12Backend::LogMemory() {
     LOGR("perf: memory: resident %.0f MB | %zu textures, %zu targets, %zu pipelines, %zu shaders", ws,
          textures_.size(), targets_.size(), psos_.size(), shader_src_.size());
 #endif
+    // breakdown-recomp patch (advanced graphics): the game's textures' video memory, with any levels made (WantMips)
+    uint64_t tex_bytes = 0, made = 0;
+    for (const auto& entry : textures_) {
+        if (!entry.second.res) continue;
+        D3D12_RESOURCE_DESC rd = entry.second.res->GetDesc();
+        tex_bytes += dev_->GetResourceAllocationInfo(0, 1, &rd).SizeInBytes;
+        made += entry.second.usable > 1;
+    }
+    LOGR("perf: memory: game textures %.1f MB, %llu of them with levels made", tex_bytes / 1048576.0,
+         (unsigned long long)made);
 }
 
 // the GPU time of a frame slot whose fence has passed: the sum of its command lists' spans
@@ -3178,6 +3199,18 @@ bool SameTexture(const Tex& tx, const TextureDesc& d) {
            tx.d.depth == d.depth && tx.d.levels == d.levels && tx.d.cube == d.cube && tx.d.pitch == d.pitch;
 }
 
+// breakdown-recomp patch (advanced graphics, 2026-12-20): the game made about 80% of its textures with one level and
+// draws them with no mip filter, so distant floors and walls shimmer as the view moves and Texture filtering did nothing
+// for them (it applies where the title filters across levels the texture has). Texture filtering above Original now
+// also gives such a 2D texture the levels below its own (texturedumper::MakeMips: B8G8R8A8, BC1, BC3), which
+// StageSampler reads in 3D draws; Original keeps the console's look
+bool WantMips(const TextureDesc& d, const FormatInfo& fi) {
+    if (!app::Get().aniso || d.levels != 1 || d.cube || d.depth != 1 || d.linear || fi.depth) return false;
+    if (d.width < 8 || d.height < 8) return false;
+    if (fi.host == Host::BGRA8) return true;
+    return (fi.host == Host::BC1 || fi.host == Host::BC3) && !(d.width & 3) && !(d.height & 3);
+}
+
 // false when the texture could not be made, its entry dropped
 bool D3D12Backend::CreateTexture(Tex& tx, const TextureDesc& d, const FormatInfo& fi, uint64_t key) {
     g_perf.newtex++;
@@ -3193,6 +3226,10 @@ bool D3D12Backend::CreateTexture(Tex& tx, const TextureDesc& d, const FormatInfo
         w = (w + 3) & ~3u;
         h = (h + 3) & ~3u;
         tx.levels = 1;
+    }
+    if (tx.levels == 1 && WantMips(d, fi)) {  // breakdown-recomp patch (advanced graphics)
+        tx.gen = true;
+        while ((w >> tx.levels) || (h >> tx.levels)) tx.levels++;
     }
     D3D12_HEAP_PROPERTIES hp{D3D12_HEAP_TYPE_DEFAULT};
     D3D12_RESOURCE_DESC td{};
@@ -3253,11 +3290,20 @@ void D3D12Backend::UploadTexture(Tex& tx, const TextureDesc& d, const FormatInfo
     uint32_t faces = d.cube ? 6 : 1;
     std::vector<uint8_t> px;
     for (uint32_t f = 0; f < faces; f++) {
-        for (uint32_t l = 0; l < tx.levels; l++) {
+        for (uint32_t l = 0; l < (tx.gen ? 1 : tx.levels); l++) {
             uint32_t pitch;
             DecodeLevel(d, l, f, p, colours, px, pitch);
             if (ext_) ext_->Decoded(d, fi, f, l, px, pitch, tx.flags);
             UploadTextureLevel(tx, f, l, px, pitch);
+            if (!tx.gen) continue;
+            // breakdown-recomp patch (advanced graphics): the levels below, from the level just uploaded
+            auto t0 = PerfClock::now();
+            std::vector<texturedumper::Level> mips =
+                texturedumper::MakeMips(tx.fmt, px, pitch, d.width, d.height, tx.levels, tx.opaque);
+            for (uint32_t m = 0; m < mips.size(); m++) UploadTextureLevel(tx, f, m + 1, mips[m].px, mips[m].pitch);
+            tx.usable = uint32_t(mips.size()) + 1;
+            g_perf.mipgen += PerfMs(t0);
+            g_perf.mipgens++;
         }
     }
     Transition(tx.res.Get(), st, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
@@ -3265,6 +3311,10 @@ void D3D12Backend::UploadTexture(Tex& tx, const TextureDesc& d, const FormatInfo
 
 void FillTextureView(const Tex& tx, const TextureDesc& d, D3D12_SHADER_RESOURCE_VIEW_DESC& sv) {
     sv.Format = tx.fmt;
+    if (tx.usable) {  // breakdown-recomp patch (advanced graphics): only the levels made (WantMips)
+        sv.Texture2D.MipLevels = tx.usable;
+        return;
+    }
     if (d.cube) {
         sv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBE;
         sv.TextureCube.MipLevels = tx.levels;
@@ -3308,7 +3358,7 @@ ID3D12Resource* D3D12Backend::BindGuestTexture(const State& s, int stage, const 
     const uint32_t* colours = palette.va ? palette.colours : nullptr;
     Tex& tx = textures_[key];
     uint32_t total = TotalSize(d);
-    bool same = SameTexture(tx, d);
+    bool same = SameTexture(tx, d) && tx.gen == WantMips(d, fi);  // breakdown-recomp patch: or Texture filtering's mips
     if (!same && !CreateTexture(tx, d, fi, key)) return nullptr;
     // cheap change check once per frame: lock epochs plus a sample of the bytes
     if (tx.frame != presents_ + 1 || !same || tx.palette != palette.hash) {
@@ -3357,6 +3407,8 @@ ID3D12Resource* D3D12Backend::BindGuestTexture(const State& s, int stage, const 
     if (tx.pack_key) LatchPackImage(tx);
     const Tex& drawn = tx.swap ? *tx.swap : tx;
     FillTextureView(drawn, d, stages.sv[stage]);
+    stages.more_mips[stage] = !d.cube && d.depth == 1 && stages.sv[stage].Texture2D.MipLevels > d.levels;
+    stages.opaque_mips[stage] = !tx.swap && tx.opaque;
     if (fi.depth) info.shadow = ShadowDepthKind(d.format);
     if (ext_) ext_->Sampled(d, nullptr, tx.flags, info);
     return drawn.res.Get();
@@ -3423,6 +3475,7 @@ ID3D12Resource* D3D12Backend::BindTexture(const State& s, int stage, DrawTexture
     stages.k[stage] = 1;
     stages.wide[stage] = 0;
     stages.box[stage] = 0;
+    stages.more_mips[stage] = stages.opaque_mips[stage] = false;
     sv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
     sv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
     sv.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
@@ -3746,6 +3799,13 @@ D3D12_SAMPLER_DESC StageSampler(const State& s, int i, const DrawTextures& stage
     uint32_t min = t[kTssMinFilter];
     uint32_t mip = t[kTssMipFilter];
     auto lin = [](uint32_t f) { return f >= kTexfLinear; };
+    // breakdown-recomp patch (advanced graphics, 2026-12-20): Texture filtering above Original reads the levels a
+    // texture has beyond the title's own (WantMips, or a texture pack image's) in depth tested draws, filtering across
+    // them as the title would have; not in flat 2D draws (HUD, text), nor where alpha test cuts out a texture with
+    // see-through texels (averaged alpha thins railings and grates)
+    const bool extra = aniso && stages.more_mips[i] && lin(min) && !mip && !stages.info[i].shadow && s.rs[kRsZEnable] &&
+                       (stages.opaque_mips[i] || !SimpleState(s, kMAlphaTestEnable));
+    if (extra) mip = kTexfLinear;
     D3D12_FILTER_TYPE fmin = lin(min) ? D3D12_FILTER_TYPE_LINEAR : D3D12_FILTER_TYPE_POINT;
     D3D12_FILTER_TYPE fmag = lin(mag) ? D3D12_FILTER_TYPE_LINEAR : D3D12_FILTER_TYPE_POINT;
     D3D12_FILTER_TYPE fmip = mip == kTexfLinear ? D3D12_FILTER_TYPE_LINEAR : D3D12_FILTER_TYPE_POINT;
@@ -3813,7 +3873,7 @@ D3D12_SAMPLER_DESC StageSampler(const State& s, int i, const DrawTextures& stage
         sd.MipLODBias += bias;
     // breakdown-recomp patch (overnight audit, from upstream 655fdcd): the title can ask past the hardware's range
     sd.MipLODBias = std::clamp(sd.MipLODBias, D3D12_MIP_LOD_BIAS_MIN, D3D12_MIP_LOD_BIAS_MAX);
-    sd.MinLOD = float(t[kTssMaxMipLevel]);
+    sd.MinLOD = extra ? 0.0f : float(t[kTssMaxMipLevel]);
     sd.MaxLOD = mip ? D3D12_FLOAT32_MAX : sd.MinLOD;
     Color(t[kTssBorderColor], sd.BorderColor);
     if (stages.info[i].shadow) {
@@ -5806,6 +5866,9 @@ void LogPerf() {
             LOGR("perf: gpu %.2f ms/frame, max %.2f (%llu frames) | cube maps from targets per frame: %.1f copied, %.1f "
                  "still current", p.gpu_frames ? p.gpu / double(p.gpu_frames) : 0.0, p.gpu_max,
                  (unsigned long long)p.gpu_frames, p.cube_copies / n, p.cube_skips / n);
+        if (p.mipgens)  // breakdown-recomp patch (advanced graphics)
+            LOGR("perf: smaller levels made for %llu textures this second, %.2f ms", (unsigned long long)p.mipgens,
+                 p.mipgen);
         LOGR("perf: title thread per frame: recording %.2f ms, waiting %.2f ms (%.1f waits: read-back %.2f "
              "resource %.2f fence %.2f flush %.2f copy %.2f, next frame %.2f) | read-backs waited for: %.1f lock, "
              "%.1f NOOVERWRITE",
@@ -5951,6 +6014,7 @@ void D3D12Backend::Present(const Surface& front) {
                 if (key == "upscaling") app::Get().upscaling = std::min(n, 1u);
                 if (key == "sharpening") app::Get().sharpen = std::min(n, 20u);
                 if (key == "anti_aliasing") app::Get().anti_aliasing = std::min(n, 2u);
+                if (key == "texture_filtering") app::Get().aniso = std::min(n, 16u);
             }
         // breakdown-recomp patch: "renderdoc_capture F[,F...]" asks RenderDoc for a capture of frame F when the run was
         // started under it (tests/renderdoc_capture.ps1); without RenderDoc loaded it does nothing

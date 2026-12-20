@@ -622,7 +622,8 @@ void GraphicsPage(Settings& s) {
         Changed();
     if (RowChoice<uint32_t>("Texture filtering", s.aniso,
                             {{"Original", 0}, {"2x", 2}, {"4x", 4}, {"8x", 8}, {"16x", 16}},
-                            "Anisotropic filtering: keeps floors and walls sharp at an angle."))
+                            "Anisotropic filtering: keeps floors and walls sharp at an angle, and stops distant "
+                            "textures shimmering as you move. Original keeps the Xbox's look."))
         Changed();
     if (RowSlider("Texture detail", s.texture_detail, 0, 15, s.texture_detail ? "+%d" : "Original",
                   "Sharper textures in the distance. High values can shimmer while moving; texture filtering helps."))

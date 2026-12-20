@@ -58,4 +58,11 @@ void Withdraw(uint64_t key);
 // BGRA8), made once when the texture is next keyed. Withdraw(key) goes back to the console's.
 void ProvidePatch(uint64_t key, std::function<bool(const Image&, Image&)> make);
 
+// breakdown-recomp patch (advanced graphics, 2026-12-20): the levels below level 0 of a texture the title made without
+// them, each half the one above (a box of four), in level 0's own format: B8G8R8A8, BC1 or BC3 (rows tightly packed,
+// block rows for BC). levels counts level 0. Empty for another format, or for BC1 with transparent texels (its one bit
+// alpha does not survive averaging). opaque: every texel of level 0 has alpha 255.
+std::vector<Level> MakeMips(DXGI_FORMAT format, const std::vector<uint8_t>& top, uint32_t pitch, uint32_t w,
+                            uint32_t h, uint32_t levels, bool& opaque);
+
 }  // namespace gpu::texturedumper
