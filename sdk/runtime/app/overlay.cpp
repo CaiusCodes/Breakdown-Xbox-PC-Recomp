@@ -1012,7 +1012,10 @@ void Menu() {
                 }
                 if (tab == i) ImGui::SetItemDefaultFocus();  // the controller starts on the page shown
                 if (tab == i && g_focus_list) {  // left from the page: its own name, not the one level with the row
-                    ImGui::SetKeyboardFocusHere(-1);
+                    ImGuiContext& g = *ImGui::GetCurrentContext();
+                    ImGui::SetFocusID(ImGui::GetItemID(), ImGui::GetCurrentWindow());  // no activation, unlike
+                    g.NavDisableHighlight = false;                                     // SetKeyboardFocusHere
+                    g.NavDisableMouseHover = true;
                     g_focus_list = false;
                 }
                 if (ImGui::IsItemFocused() && (g_pad_pressed & input::kMenuRight)) {
