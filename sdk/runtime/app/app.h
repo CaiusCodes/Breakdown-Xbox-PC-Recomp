@@ -67,7 +67,10 @@ inline constexpr float kMaxRenderScale = 4;
 bool MenuOpen();
 void OpenMenuPage(int page);  // breakdown-recomp patch: a test run's "menu" option: open on that page, -1 closes
 // breakdown-recomp patch: the settings menu's pages; GameInfo::menu adds its rows to each
-enum class MenuTab { Display, Graphics, Game, Controls, Speedrun, Textures };  // breakdown-recomp patch: Speedrun (j, 2026-12-09), Textures (j, 2026-12-10)
+// breakdown-recomp patch: Speedrun (j, 2026-12-09), Textures (j, 2026-12-10), Camera (j, 2026-12-27: the menu's seven page
+// layout). The values after Camera are no pages: parts of the Display page that the game's rows fill (Display itself is
+// its Frame rate part, DisplayPicture the rows after Aspect ratio).
+enum class MenuTab { Display, Graphics, Game, Controls, Speedrun, Textures, Camera, DisplayPicture };
 // the menu's rows, for GameInfo::menu: each page is a table of a name and its control. Row starts a row and leaves the
 // next item at the control column's width (give it a hidden label, "##..."); Hint after the control is its
 // description, shown at the menu's foot while the row is under the mouse or selected with a pad or keys; Heading

@@ -83,45 +83,12 @@ bool Check(const char* label, bool& value, const char* hint) {
 
 void GameMenu(app::MenuTab tab) {
 #ifdef BREAKDOWN_APP
+    // breakdown-recomp patch (j, 2026-12-27: "make the F1 menu easier to navigate"): seven pages, each in headed
+    // groups: Display (Screen, Frame rate, Picture), Graphics (Image quality, Effects), Textures, Camera (View,
+    // Comfort), Gameplay (General, Combat, Level select, Cheats), Controls (Mouse, Prompts, Bindings, Shortcuts and
+    // bug reports), Speedrun
     switch (tab) {
-    case app::MenuTab::Display: {
-        uint32_t hud = g_hud_edges ? 0 : 1;
-        const char* places[] = {"Screen edges", "Centered (4:3)"};
-        if (Combo("HUD position", hud, places, 2,
-                  "With a wide aspect ratio: the health bar and gauges at the screen's edges, or in the 4:3 middle as "
-                  "on the Xbox.")) {
-            g_hud_edges = hud == 0;
-            app::Save();
-        }
-        // breakdown-recomp patch (j, 2026-11-26): the game's black lines above and below its picture
-        uint32_t bars = g_hide_black_bars ? 1 : 0;
-        const char* bar_modes[] = {"Shown (as on the Xbox)", "Hidden"};
-        if (Combo("Black bars", bars, bar_modes, 2,
-                  "The thin black bars the game draws above and below its picture. Hidden: the picture fills the "
-                  "screen's height; with a wide aspect ratio the view is a little less wide, so nothing is stretched.")) {
-            g_hide_black_bars = bars == 1;
-            LOGR("settings menu: black bars %s", g_hide_black_bars ? "hidden" : "shown");
-            app::Save();
-        }
-        // breakdown-recomp patch (overnight audit, 2026-12-06): field of view, j's wishlist
-        {
-            uint32_t fov = g_field_of_view < 65 ? 65 : g_field_of_view;
-            app::Row("Field of view");
-            if (app::Slider("##fov", fov, 65, 110, fov == 65 ? "65 (game)" : "%d")) {
-                g_field_of_view = fov <= 65 ? 0 : fov;
-                app::Save();
-            }
-            app::Hint("How wide the view is, in play and in cutscenes, in degrees across a 4:3 picture (wider "
-                      "screens see more at the sides on top). 65 is the game's own.");
-        }
-        // breakdown-recomp patch (j, 2026-12-20): punches keep the wider view; close-ups (eating, the phone, using
-        // things) go back to the game's 65 unless this is off (widescreen.cpp FovFactor)
-        if (g_field_of_view > 65 &&
-            Check("Game's view in close-ups", g_fov_close_ups,
-                  "With a wider field of view: eating, drinking, the phone and other close-ups of Derrick's hands go "
-                  "back to the game's own 65 degrees, so his arms look right. Off keeps your field of view there too. "
-                  "Punches and kicks always keep your field of view."))
-            app::Save();
+    case app::MenuTab::Display: {  // its Frame rate group (the runtime's Screen rows come first)
         const char* rates[] = {"30 fps (original)", "60 fps", "120 fps", "144 fps", "165 fps", "240 fps",
                                "Display refresh rate"};
         if (Combo("Frame rate", g_frame_rate, rates, 7,
@@ -130,39 +97,36 @@ void GameMenu(app::MenuTab tab) {
             ApplyFrameRate();
             app::Save();
         }
-        // breakdown-recomp patch (j, 2026-12-16: camera comfort and motion sickness): steadier views, each at the
-        // game's own unless changed (src/game/camera_comfort.cpp)
-        app::Heading("Camera comfort");
-        {
-            app::Row("Head bob");
-            if (app::Slider("##bob", g_head_bob, 0, 100, g_head_bob >= 100 ? "100% (game)" : "%d%%")) app::Save();
-            app::Hint("How much the view bobs with each step when walking and running: 100% is the game's own, 0% "
-                      "keeps it steady.");
+        break;
+    }
+    case app::MenuTab::DisplayPicture: {  // after the runtime's Aspect ratio
+        // breakdown-recomp patch (j, 2026-11-26): the game's black lines above and below its picture
+        uint32_t bars = g_hide_black_bars ? 1 : 0;
+        const char* bar_modes[] = {"Shown (original)", "Hidden"};
+        if (Combo("Black bars", bars, bar_modes, 2,
+                  "The thin black bars the game draws above and below its picture. Hidden: the picture fills the "
+                  "screen's height; with a wide aspect ratio the view is a little less wide, so nothing is stretched.")) {
+            g_hide_black_bars = bars == 1;
+            LOGR("settings menu: black bars %s", g_hide_black_bars ? "hidden" : "shown");
+            app::Save();
         }
-        const char* steadiness[] = {"Original", "Reduced", "Off"};
-        // j, 2026-12-20: Combat camera and Interaction camera taken out of the menu (broken in play); both stay at
-        // Original whatever settings.toml says (camera_comfort.cpp)
-        if (Combo("Camera shake", g_camera_shake, steadiness, 3,
-                  "How much the view shakes when Derrick fires a gun or is shot at. Reduced: half. Off: none. Only "
-                  "the picture changes, so shots go where they always did; cutscenes keep their own camera."))
+        uint32_t hud = g_hud_edges ? 0 : 1;
+        const char* places[] = {"Screen edges", "Centered (4:3)"};
+        if (Combo("HUD position", hud, places, 2,
+                  "With a wide aspect ratio: the health bar and gauges at the screen's edges, or in the 4:3 middle as "
+                  "on the Xbox.")) {
+            g_hud_edges = hud == 0;
             app::Save();
-        const char* turns[] = {"Original", "Smooth"};
-        if (Combo("Lock-on turn", g_lock_on_turn, turns, 2,
-                  "How the view swings onto an enemy when you lock on or switch targets. Smooth: it starts and stops "
-                  "gently instead of snapping, about a tenth of a second slower."))
-            app::Save();
-        if (Check("Centre dot", g_centre_dot,
-                  "A small dot in the middle of the screen while you play: a fixed point for your eyes, which can "
-                  "ease motion sickness. Hidden in menus, cutscenes and photo mode."))
-            app::Save();
-        // a test run's "menu_scroll F" (as on the Speedrun page): the page scrolled to its foot, for a picture
-        if (app::Testing()) {
-            static const uint64_t scroll_at = std::strtoull(app::TestOption("menu_scroll").c_str(), nullptr, 10);
-            if (scroll_at && app::TestFrames() >= scroll_at) ImGui::SetScrollHereY(1.0f);
         }
+        // breakdown-recomp patch (overnight audit, 2026-12-06): j's wishlist; on Display since 2026-12-27
+        app::Row("Brightness");
+        if (app::Slider("##bright", gpu::wide::g_brightness, 50, 200, "%d%%")) app::Save();
+        app::Hint("Lifts or lowers the darker parts of the picture without washing out the brightest: 100% is the "
+                  "original. The game itself is dark in places, as on the Xbox.");
         break;
     }
     case app::MenuTab::Graphics: {
+        app::Heading("Effects");
         // breakdown-recomp patch (j, 2026-11-16: does the game blur?): the game's glow (bloom), which softens bright
         // edges; on the Graphics page with the other picture settings (j, 2026-11-17: "did we have a bloom off
         // setting?")
@@ -182,29 +146,79 @@ void GameMenu(app::MenuTab tab) {
                       "Off is the Xbox's coarser glow."))
                 app::Save();
         }
-        if (Check("Motion blur", gpu::wide::g_motion_blur,
-                  "The game's motion blur: during flips, falls and fast moves the last frame shows through the new "
-                  "one, as on the Xbox. Off for a clear picture all the time, also through the screen blur and zoom "
-                  "blur when Derrick is drugged."))
-            app::Save();
         // breakdown-recomp patch (j, 2026-12-07: a double image with motion blur and glow off): the game's glow filter
         if (Check("Ghost image", g_ghost_image,
                   "The game's soft second copy of the picture: bright edges get a faint, slightly offset double in "
                   "many scenes, as on the Xbox. Off for a sharper picture."))
+            app::Save();
+        if (Check("Motion blur", gpu::wide::g_motion_blur,
+                  "The game's motion blur: during flips, falls and fast moves the last frame shows through the new "
+                  "one, as on the Xbox. Off for a clear picture all the time, also through the screen blur and zoom "
+                  "blur when Derrick is drugged."))
             app::Save();
         // breakdown-recomp patch (j, 2026-12-08: a player didn't like "the blur when shooting a gun")
         if (Check("Gun smoke", g_gun_smoke,
                   "The puff of smoke each of your shots leaves in front of the view, which blurs the middle of the "
                   "picture for a moment, as on the Xbox. Off for a clear view while shooting; the muzzle flash stays."))
             app::Save();
-        // breakdown-recomp patch (overnight audit, 2026-12-06): j's wishlist
-        app::Row("Brightness");
-        if (app::Slider("##bright", gpu::wide::g_brightness, 50, 200, "%d%%")) app::Save();
-        app::Hint("Lifts or lowers the darker parts of the picture without washing out the brightest: 100% is the "
-                  "game's own. The game itself is dark in places, as on the Xbox.");
+        break;
+    }
+    // breakdown-recomp patch (j, 2026-12-27): the view and the camera comfort rows on a page of their own
+    case app::MenuTab::Camera: {
+        app::Heading("View");
+        // breakdown-recomp patch (overnight audit, 2026-12-06): field of view, j's wishlist
+        {
+            uint32_t fov = g_field_of_view < 65 ? 65 : g_field_of_view;
+            app::Row("Field of view");
+            if (app::Slider("##fov", fov, 65, 110, fov == 65 ? "65 (original)" : "%d")) {
+                g_field_of_view = fov <= 65 ? 0 : fov;
+                app::Save();
+            }
+            app::Hint("How wide the view is, in play and in cutscenes, in degrees across a 4:3 picture (wider "
+                      "screens see more at the sides on top). 65 is the original.");
+        }
+        // breakdown-recomp patch (j, 2026-12-20): punches keep the wider view; close-ups (eating, the phone, using
+        // things) go back to the game's 65 unless this is off (widescreen.cpp FovFactor)
+        if (g_field_of_view > 65 &&
+            Check("Game's view in close-ups", g_fov_close_ups,
+                  "With a wider field of view: eating, drinking, the phone and other close-ups of Derrick's hands go "
+                  "back to the game's own 65 degrees, so his arms look right. Off keeps your field of view there too. "
+                  "Punches and kicks always keep your field of view."))
+            app::Save();
+        if (Check("Keep view when crouching", g_crouch_keeps_view,
+                  "Crouching and standing up leave the view where you were looking. Off: the original's 20 degree "
+                  "tilt down while crouched."))
+            app::Save();
+        // breakdown-recomp patch (j, 2026-12-16: camera comfort and motion sickness): steadier views, each at the
+        // game's own unless changed (src/game/camera_comfort.cpp)
+        app::Heading("Comfort");
+        {
+            app::Row("Head bob");
+            if (app::Slider("##bob", g_head_bob, 0, 100, g_head_bob >= 100 ? "100% (original)" : "%d%%")) app::Save();
+            app::Hint("How much the view bobs with each step when walking and running: 100% is the original, 0% "
+                      "keeps it steady.");
+        }
+        const char* steadiness[] = {"Original", "Reduced", "Off"};
+        // j, 2026-12-20: Combat camera and Interaction camera taken out of the menu (broken in play); both stay at
+        // Original whatever settings.toml says (camera_comfort.cpp)
+        if (Combo("Camera shake", g_camera_shake, steadiness, 3,
+                  "How much the view shakes when Derrick fires a gun or is shot at. Reduced: half. Off: none. Only "
+                  "the picture changes, so shots go where they always did; cutscenes keep their own camera."))
+            app::Save();
+        if (Check("Centre dot", g_centre_dot,
+                  "A small dot in the middle of the screen while you play: a fixed point for your eyes, which can "
+                  "ease motion sickness. Hidden in menus, cutscenes and photo mode, and while Modern combat's "
+                  "crosshair shows."))
+            app::Save();
+        // a test run's "menu_scroll F" (as on the Speedrun page): the page scrolled to its foot, for a picture
+        if (app::Testing()) {
+            static const uint64_t scroll_at = std::strtoull(app::TestOption("menu_scroll").c_str(), nullptr, 10);
+            if (scroll_at && app::TestFrames() >= scroll_at) ImGui::SetScrollHereY(1.0f);
+        }
         break;
     }
     case app::MenuTab::Game: {
+        app::Heading("General");
         const char* languages[] = {"English (US)", "English (UK)", "Deutsch", "Fran\xc3\xa7" "ais",
                                    "Espa\xc3\xb1" "ol", "Italiano"};
         if (Combo("Language", g_language, languages, 6,
@@ -217,31 +231,48 @@ void GameMenu(app::MenuTab tab) {
                   "Every gallery picture, sound room track and the bonus movie, as after finishing the story. Your "
                   "saves are not changed."))
             app::Save();
-        // j, 2026-11-22: Cheats above Bug reports and testing
-        app::Heading("Cheats");
-        if (Check("Infinite health", g_infinite_health, "Hits never lower your health. Takes effect at once."))
+        // j, 2026-12-27: how fights play, from the Controls page
+        app::Heading("Combat");
+        bool changed = false;
+        // breakdown-recomp patch (j, 2026-12-15: "an optional Modern Combat mode while retaining the original
+        // combat experience"): src/game/modern_combat.cpp
+        {
+            static const char* const modes[] = {"Original", "Modern"};
+            uint32_t mode = g_modern_combat ? 1 : 0;
+            if (Combo("Combat style", mode, modes, 2,
+                      "Modern: guns fire at the crosshair without locking on, lock-on takes the enemy nearest the "
+                      "centre of the screen, and while locked a flick of the mouse or right stick moves to the next "
+                      "enemy. Original: as on the Xbox.")) {
+                g_modern_combat = mode == 1;
+                changed = true;
+            }
+            if (g_modern_combat) {
+                app::Row("Aim assist");
+                changed |= app::Slider("##assist", g_aim_assist, 0, 100, "%d%%");
+                app::Hint("How close to an enemy a shot must be aimed to go to that enemy. 0: shots go exactly where "
+                          "the crosshair is.");
+                static const char* const lock_modes[] = {"Toggle", "Hold"};
+                uint32_t lock = g_lock_hold ? 1 : 0;
+                if (Combo("Lock-on button", lock, lock_modes, 2,
+                          "Toggle: press to lock on, press again to let go. Hold: locked while the button is held.")) {
+                    g_lock_hold = lock == 1;
+                    changed = true;
+                }
+                changed |= Check("Crosshair", g_crosshair,
+                                 "Shown with a gun in hand. Its gap is the gun's spread, and it turns red over an "
+                                 "enemy. It takes the place of the centre dot (Camera page) while shown.");
+            }
+        }
+        if (changed) app::Save();
+        const char* turns[] = {"Original", "Smooth"};
+        if (Combo("Lock-on camera", g_lock_on_turn, turns, 2,
+                  "How the view swings onto an enemy when you lock on or switch targets. Smooth: it starts and stops "
+                  "gently instead of snapping, about a tenth of a second slower."))
             app::Save();
-        // breakdown-recomp patch: no-clip, for looking around levels; not saved
-        if (Check("No clipping", g_no_clip,
-                  "For testing: walk through walls and doors. Space rises, C sinks, Shift is faster; you never fall "
-                  "while it is on (floors going up still lift you). Off again at the next start."))
-            LOGR("settings menu: no clipping %s", g_no_clip ? "on" : "off");
-        // breakdown-recomp patch: every key item (keycards and the like) and every weapon; not saved
-        if (Check("All items and weapons", g_all_key_items,
-                  "For testing: carry every keycard and key item, so locked doors open, and every weapon, loaded. "
-                  "Off again at the next start; what was given stays until the game takes it. Before the weapons "
-                  "training (the first floors) it can leave the training's pick up and switch weapon prompts on "
-                  "screen, as you already carry every gun."))
-            LOGR("settings menu: all items and weapons %s", g_all_key_items ? "on" : "off");
-        // breakdown-recomp patch: weapons never run out; not saved
-        if (Check("Unlimited ammo", g_unlimited_ammo,
-                  "Your weapons' magazines and spare rounds stay full. Off again at the next start."))
-            LOGR("settings menu: unlimited ammo %s", g_unlimited_ammo ? "on" : "off");
-        // breakdown-recomp patch (j, 2026-11-26): the arm energy bar never runs down; not saved
-        if (Check("Infinite energy", g_infinite_energy,
-                  "The energy bar under the health bar stays full, for the energy ball, jumps and other powers. "
-                  "Off again at the next start."))
-            LOGR("settings menu: infinite energy %s", g_infinite_energy ? "on" : "off");
+        if (Check("Punch with the matching hand", g_matching_punches,
+                  "With no weapon in hand, Attack 1 and Attack 2 trade places, so left click throws the left "
+                  "fist and right click the right. Weapons keep their own buttons."))
+            app::Save();
         {
             // the areas in story order (the game's table at 0x2439D8); New Game then starts at the chosen one's
             // entrance (src/game/level_select.cpp). Not saved: every start begins with the normal story.
@@ -261,22 +292,8 @@ void GameMenu(app::MenuTab tab) {
             uint32_t chosen = 0;
             for (int i = 1; i < kCount; i++)
                 if (g_start_area == areas[i]) chosen = uint32_t(i);
-            app::Heading("Bug reports and testing");
-            // breakdown-recomp patch (j, 2026-11-17): what "Breakdown with detailed captures.bat" did, as a setting;
-            // its description says what to do once it is on (j: "turning it on doesn't say press F8")
-            if (Check("Detailed bug captures", diag::g_detailed,
-                      diag::g_detailed
-                          ? "On: press F8 wherever something looks wrong. Each press saves that moment's picture in "
-                            "full detail (about 100 MB) with the bug mark, in the logs folder's captures. Turn it off "
-                            "again when you are done."
-                          : "Off: F8 saves a bug mark (a screenshot and what you were doing). On: F8 also saves that "
-                            "moment's picture in full detail (about 100 MB), so a strange-looking spot can be traced.")) {
-                std::error_code ec;
-                if (diag::g_detailed) std::filesystem::create_directories(diag::g_detailed_dir, ec);
-                LOGR("settings menu: detailed captures %s", diag::g_detailed ? "on" : "off");
-                app::Save();
-            }
-            if (Combo("Level select", chosen, items, kCount,
+            app::Heading("Level select");  // j, 2026-12-27: its own heading, out of Bug reports and testing
+            if (Combo("Area", chosen, items, kCount,
                       "For testing: New Game starts in this area, in story order, at its entrance. Quit to the title "
                       "and choose New Game. The story state is a new game's, so an area can look emptier than when "
                       "you reach it by playing. Off again at the next start.")) {
@@ -285,9 +302,47 @@ void GameMenu(app::MenuTab tab) {
                 LOGR("settings menu: level select %s", chosen ? areas[chosen] : "off");
             }
         }
+        // j, 2026-11-22: Cheats above Bug reports and testing; 2026-12-27: those that stay off at the next start last
+        app::Heading("Cheats");
+        if (Check("Infinite health", g_infinite_health, "Hits never lower your health. Takes effect at once."))
+            app::Save();
+        // breakdown-recomp patch: weapons never run out; not saved
+        if (Check("Unlimited ammo", g_unlimited_ammo,
+                  "Your weapons' magazines and spare rounds stay full. Off again at the next start."))
+            LOGR("settings menu: unlimited ammo %s", g_unlimited_ammo ? "on" : "off");
+        // breakdown-recomp patch (j, 2026-11-26): the arm energy bar never runs down; not saved
+        if (Check("Infinite energy", g_infinite_energy,
+                  "The energy bar under the health bar stays full, for the energy ball, jumps and other powers. "
+                  "Off again at the next start."))
+            LOGR("settings menu: infinite energy %s", g_infinite_energy ? "on" : "off");
+        // breakdown-recomp patch: no-clip, for looking around levels; not saved
+        if (Check("Walk through walls", g_no_clip,
+                  "No clipping: walk through walls and doors. Space rises, C sinks, Shift is faster; you never fall "
+                  "while it is on (floors going up still lift you). Off again at the next start."))
+            LOGR("settings menu: no clipping %s", g_no_clip ? "on" : "off");
+        // breakdown-recomp patch: every key item (keycards and the like) and every weapon; not saved
+        if (Check("All items and weapons", g_all_key_items,
+                  "For testing: carry every keycard and key item, so locked doors open, and every weapon, loaded. "
+                  "Off again at the next start; what was given stays until the game takes it. Before the weapons "
+                  "training (the first floors) it can leave the training's pick up and switch weapon prompts on "
+                  "screen, as you already carry every gun."))
+            LOGR("settings menu: all items and weapons %s", g_all_key_items ? "on" : "off");
         break;
     }
     case app::MenuTab::Controls: {
+        app::Heading("Mouse");
+        bool changed = Check("Mouse look", g_mouse_look,
+                             "Turn the view with the mouse. The cursor is held in the window while you play.");
+        ImGui::BeginDisabled(!g_mouse_look);  // j, 2026-12-27: only with mouse look
+        app::Row("Sensitivity");
+        changed |= app::Slider("##sens", g_mouse_sensitivity, 10, 400, "%d%%");
+        app::Hint("How far the view turns for a move of the mouse.");
+        changed |= Check("Invert Y", g_mouse_invert_y, "Mouse forward looks down.");
+        ImGui::EndDisabled();
+        if (changed) app::Save();
+        BindingsMenu();  // Prompts and Bindings
+        // j, 2026-12-27: the menu's and photo mode's buttons and the other shortcuts at the page's foot, not its top
+        app::Heading("Shortcuts and bug reports");
         // breakdown-recomp patch (j, 2026-12-04): a Steam Deck has no F1, so say where the pad opens this menu
         app::Row("Open this menu");
         ImGui::AlignTextToFramePadding();
@@ -303,49 +358,33 @@ void GameMenu(app::MenuTab tab) {
                   "Derrick (prone and crawling too), Enter, a click, A or the camera button saves a picture to "
                   "Pictures\\Breakdown, and Esc or B goes back "
                   "to the game, with Derrick as he was.");
-        bool changed = Check("Mouse look", g_mouse_look,
-                             "Turn the view with the mouse. The cursor is held in the window while you play.");
-        app::Row("Sensitivity");
-        changed |= app::Slider("##sens", g_mouse_sensitivity, 10, 400, "%d%%");
-        app::Hint("How far the view turns for a move of the mouse.");
-        changed |= Check("Invert Y", g_mouse_invert_y, "Mouse forward looks down.");
-        changed |= Check("Keep view when crouching", g_crouch_keeps_view,
-                         "Crouching and standing up leave the view where you were looking. Off: the original's 20 "
-                         "degree tilt down while crouched.");
-        changed |= Check("Punch with the matching hand", g_matching_punches,
-                         "With no weapon in hand, Attack 1 and Attack 2 trade places, so left click throws the left "
-                         "fist and right click the right. Weapons keep their own buttons.");
-        // breakdown-recomp patch (j, 2026-12-15: "an optional Modern Combat mode while retaining the original
-        // combat experience"): src/game/modern_combat.cpp
-        {
-            static const char* const modes[] = {"Original", "Modern"};
-            uint32_t mode = g_modern_combat ? 1 : 0;
-            if (Combo("Combat", mode, modes, 2,
-                      "Modern: guns fire at the crosshair without locking on, lock-on takes the enemy nearest the "
-                      "centre of the screen, and while locked a flick of the mouse or right stick moves to the next "
-                      "enemy. Original: as on the Xbox.")) {
-                g_modern_combat = mode == 1;
-                changed = true;
-            }
-            if (g_modern_combat) {
-                app::Row("Aim assist");
-                changed |= app::Slider("##assist", g_aim_assist, 0, 100, "%d%%");
-                app::Hint("How close to an enemy a shot must be aimed to go to that enemy. 0: shots go exactly where "
-                          "the crosshair is.");
-                static const char* const lock_modes[] = {"Toggle", "Hold"};
-                uint32_t lock = g_lock_hold ? 1 : 0;
-                if (Combo("Lock-on", lock, lock_modes, 2,
-                          "Toggle: press to lock on, press again to let go. Hold: locked while the button is held.")) {
-                    g_lock_hold = lock == 1;
-                    changed = true;
-                }
-                changed |= Check("Crosshair", g_crosshair,
-                                 "Shown with a gun in hand. Its gap is the gun's spread, and it turns red over an "
-                                 "enemy. It takes the place of the centre dot while shown.");
-            }
+        app::Row("FPS counter");
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled("F2");
+        app::Hint("Steps the FPS counter in the top left corner: off, on, then detailed (as Display > FPS counter).");
+        app::Row("Full screen");
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled("Alt + Enter, or F11");
+        app::Hint("Switches between a window and full screen.");
+        app::Row("Bug mark");
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextDisabled("F8");
+        app::Hint("Marks a bug: saves a screenshot and what you were doing in the logs folder's bugs, for a bug "
+                  "report.");
+        // breakdown-recomp patch (j, 2026-11-17): what "Breakdown with detailed captures.bat" did, as a setting;
+        // its description says what to do once it is on (j: "turning it on doesn't say press F8")
+        if (Check("Detailed bug captures", diag::g_detailed,
+                  diag::g_detailed
+                      ? "On: press F8 wherever something looks wrong. Each press saves that moment's picture in "
+                        "full detail (about 100 MB) with the bug mark, in the logs folder's captures. Turn it off "
+                        "again when you are done."
+                      : "Off: F8 saves a bug mark (a screenshot and what you were doing). On: F8 also saves that "
+                        "moment's picture in full detail (about 100 MB), so a strange-looking spot can be traced.")) {
+            std::error_code ec;
+            if (diag::g_detailed) std::filesystem::create_directories(diag::g_detailed_dir, ec);
+            LOGR("settings menu: detailed captures %s", diag::g_detailed ? "on" : "off");
+            app::Save();
         }
-        if (changed) app::Save();
-        BindingsMenu();
         break;
     }
     // breakdown-recomp patch (j, 2026-12-09: "a gui or tab for this"): the speedrun timer and its times

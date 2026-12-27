@@ -81,7 +81,7 @@ Options the runtime reads:
 | `render_scale`, `anisotropic_filtering`, `anti_aliasing`, `sharpening`, `texture_detail`, `aspect_ratio` | The picture options, as `settings.toml` names them, to compare them (`--test-set sharpening=12`); every other setting stays at its default. `aspect_ratio 2` (16:9) suits a 16:9 `window`; `1` takes the shape of the display, not the window. |
 | `window WxH` | The window's inside size (default 480x360), still in the corner and behind other windows. |
 | `screen F[,F...]` | A picture of the whole window at those frames (`pictures\screen_NNNNNN.png`): what the player sees, F1 menu included, at the window's size. |
-| `menu F:P[,F:P...]` | Opens the F1 menu on page P (0 Display, 1 Graphics, 2 Game, 3 Controls, 4 Speedrun, 5 Textures) at frame F; P -1 closes it. With `screen`, for pictures of the menu (the README's were taken so). |
+| `menu F:P[,F:P...]` | Opens the F1 menu on page P (0 Display, 1 Graphics, 2 Gameplay, 3 Controls, 4 Speedrun, 5 Textures, 6 Camera; 2026-12-27) at frame F; P -1 closes it. With `screen`, for pictures of the menu (the README's were taken so). |
 | `pad_hook 1` | The test file's pad goes through the game's own pad hook (`KeyboardPad`), as a real controller does: its buttons as bound in F1 > Controls, and its use noted for the prompts. Without it the file's presses reach the game untouched. |
 
 Options Breakdown reads (`src/common/game_info.cpp`):
@@ -122,7 +122,7 @@ before calling them a bug.
 
 ## Camera comfort tests
 
-F1 > Display > Camera comfort (`src/game/camera_comfort.cpp`, progress entry 151) has the test options `head_bob N`
+F1 > Camera > Comfort (`src/game/camera_comfort.cpp`, progress entry 151) has the test options `head_bob N`
 (percent), `combat_camera N`, `interaction_camera N` and `camera_shake N` (0 Original, 1 Reduced, 2 Off),
 `lock_on_turn N` (0 Original, 1 Smooth) and `centre_dot 1` (the dot is drawn by the overlay, so it shows only in `screen`
 pictures, not `shots`; `menu 1470:0` with `menu_scroll 1480` and `screen` takes the page with all its rows).
@@ -150,7 +150,7 @@ shows that pause at any setting, so compare eating times only between runs witho
 
 ## Modern Combat tests
 
-F1 > Controls > Combat (`src/game/modern_combat.cpp`, progress entry 152) has the test options `modern_combat 1`,
+F1 > Gameplay > Combat style (`src/game/modern_combat.cpp`, progress entry 152) has the test options `modern_combat 1`,
 `aim_assist N` (percent), `lock_on_hold 1` and `crosshair 0` or `1` (the crosshair is drawn by the overlay, so it shows
 only in `screen` pictures, not `shots`). `combat_log 1` logs, every 30 frames (`combat_log_every from,to`: each frame in
 those frames), the hero (spot, move id, weapon slot, locked, target, the view's forward), his body's facing and each
