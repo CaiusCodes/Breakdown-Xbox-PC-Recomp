@@ -78,6 +78,20 @@ bool Check(const char* label, bool& value, const char* hint) {
     return changed;
 }
 
+// a shortcut's keys in muted text, as a row a controller can select too, so its description shows (j, 2026-12-27)
+void Shortcut(const char* label, const char* keys, const char* hint) {
+    app::Row(label);
+    ImGui::PushID(label);
+    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, ImVec4(0, 0, 0, 0));
+    ImGui::PushStyleColor(ImGuiCol_HeaderActive, ImVec4(0, 0, 0, 0));
+    ImGui::AlignTextToFramePadding();
+    ImGui::Selectable(keys, false, ImGuiSelectableFlags_None, ImVec2(0, ImGui::GetFrameHeight()));
+    ImGui::PopStyleColor(3);
+    ImGui::PopID();
+    app::Hint(hint);
+}
+
 }  // namespace
 #endif
 
@@ -343,33 +357,21 @@ void GameMenu(app::MenuTab tab) {
         // j, 2026-12-27: the menu's and photo mode's buttons and the other shortcuts at the page's foot, not its top
         app::Heading("Shortcuts and bug reports");
         // breakdown-recomp patch (j, 2026-12-04): a Steam Deck has no F1, so say where the pad opens this menu
-        app::Row("Open this menu");
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextDisabled("F1, or View + Menu");
-        app::Hint("On a controller or Steam Deck: hold View (Back, two squares) and press Menu (Start, three lines). "
-                  "The game does not see either press.");
+        Shortcut("Open this menu", "F1, or View + Menu",
+                 "On a controller or Steam Deck: hold View (Back, two squares) and press Menu (Start, three lines). "
+                 "The game does not see either press.");
         // breakdown-recomp patch (j, 2026-12-08): photo mode (src/game/photo_mode.cpp) has no option, so say how
         // to open it
-        app::Row("Photo mode");
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextDisabled("P, or View + X");
-        app::Hint("In play (on a controller: hold View and press X): stops the game, hides the HUD and frees the camera. F and G (d-pad left and right) pose "
-                  "Derrick (prone and crawling too), Enter, a click, A or the camera button saves a picture to "
-                  "Pictures\\Breakdown, and Esc or B goes back "
-                  "to the game, with Derrick as he was.");
-        app::Row("FPS counter");
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextDisabled("F2");
-        app::Hint("Steps the FPS counter in the top left corner: off, on, then detailed (as Display > FPS counter).");
-        app::Row("Full screen");
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextDisabled("Alt + Enter, or F11");
-        app::Hint("Switches between a window and full screen.");
-        app::Row("Bug mark");
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextDisabled("F8");
-        app::Hint("Marks a bug: saves a screenshot and what you were doing in the logs folder's bugs, for a bug "
-                  "report.");
+        Shortcut("Photo mode", "P, or View + X",
+                 "In play (on a controller: hold View, press X): stops the game, hides the HUD and frees the camera. "
+                 "F and G (d-pad left and right) pose Derrick; Enter, a click, A or the camera button saves a picture "
+                 "to Pictures\\Breakdown; Esc or B goes back to the game.");
+        Shortcut("FPS counter", "F2",
+                 "Steps the FPS counter in the top left corner: off, on, then detailed (as Display > FPS counter).");
+        Shortcut("Full screen", "Alt + Enter, or F11", "Switches between a window and full screen.");
+        Shortcut("Bug mark", "F8",
+                 "Marks a bug: saves a screenshot and what you were doing in the logs folder's bugs, for a bug "
+                 "report.");
         // breakdown-recomp patch (j, 2026-11-17): what "Breakdown with detailed captures.bat" did, as a setting;
         // its description says what to do once it is on (j: "turning it on doesn't say press F8")
         if (Check("Detailed bug captures", diag::g_detailed,
