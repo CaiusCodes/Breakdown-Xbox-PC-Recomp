@@ -1043,6 +1043,18 @@ void Menu() {
                 g_focus_page = false;
             }
             Page(s, tab);
+            // breakdown-recomp patch (j, 2026-12-27): up or down past a page's first or last setting stays on that
+            // setting. The page list beside it is flattened into the same controller moves (so right goes from a page
+            // name into its page), which sent a down press at the foot of a page to the list's foot, onto Exit game.
+            // Every row of the page has been scored by here: with none above or below, the move is dropped. Left
+            // still goes to the page list.
+            {
+                ImGuiContext& g = *ImGui::GetCurrentContext();
+                if (g.NavMoveScoringItems && g.NavWindow == ImGui::GetCurrentWindow() &&
+                    (g.NavMoveDir == ImGuiDir_Down || g.NavMoveDir == ImGuiDir_Up) && g.NavMoveResultLocal.ID == 0 &&
+                    !(g.NavMoveFlags & ImGuiNavMoveFlags_IsTabbing))
+                    ImGui::NavMoveRequestCancel();
+            }
             ImGui::EndChild();
             ImGui::Separator();
             ImGui::Dummy(ImVec2(0, st.ItemSpacing.y * 0.5f));
