@@ -194,7 +194,7 @@ void GameMenu(app::MenuTab tab) {
         app::Heading("Comfort");
         {
             app::Row("Head bob");
-            if (app::Slider("##bob", g_head_bob, 0, 100, g_head_bob >= 100 ? "100% (original)" : "%d%%")) app::Save();
+            if (app::Slider("##bob", g_head_bob, 0, 100, g_head_bob >= 100 ? "100%% (original)" : "%d%%")) app::Save();
             app::Hint("How much the view bobs with each step when walking and running: 100% is the original, 0% "
                       "keeps it steady.");
         }
