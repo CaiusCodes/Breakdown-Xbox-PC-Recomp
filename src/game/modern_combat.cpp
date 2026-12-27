@@ -67,6 +67,7 @@ namespace breakdown {
 uint32_t HeroObject();    // mouse_look.cpp: the hero (the character the 0x4E350 update steps), 0 when none
 uint32_t PlayerObject();  // mouse_look.cpp: the hero while walking with the camera on him, else 0
 bool PhotoMode();         // photo_mode.cpp
+bool CameraComfortDrawn(float pos[3], float fwd[3]);  // camera_comfort.cpp: the picture's camera when not the game's
 input::Pad LastPad();     // bug_state.cpp: pad 1 as the game last read it (keys and the mouse included)
 extern uint32_t g_mouse_sensitivity;  // mouse_look.cpp: percent, 100 = 0.04 degrees a count
 extern uint32_t g_field_of_view;      // widescreen.cpp: degrees across at 4:3, 0 the game's 65
@@ -114,8 +115,19 @@ V3 Norm(V3 a) {
     return l > 1e-6f ? a * (1 / l) : V3{0, 0, 1};
 }
 V3 Read3(uint32_t a) { return {F(a), F(a + 4), F(a + 8)}; }
-V3 CamPos() { return Read3(kCamPos); }
-V3 CamFwd() { return Norm(Read3(kCamBack) * -1); }
+// breakdown-recomp patch (bug hunt 2026-12-27): the camera the picture shows, where the crosshair is: with camera
+// comfort's Camera shake Off or Reduced (or Head bob, Lock-on turn Smooth) it is not the game's own, and shots aimed
+// along the game's shaken camera went 1 to 4 degrees off the crosshair while firing or being shot
+V3 CamPos() {
+    float p[3], f[3];
+    if (breakdown::CameraComfortDrawn(p, f)) return {p[0], p[1], p[2]};
+    return Read3(kCamPos);
+}
+V3 CamFwd() {
+    float p[3], f[3];
+    if (breakdown::CameraComfortDrawn(p, f)) return Norm({f[0], f[1], f[2]});
+    return Norm(Read3(kCamBack) * -1);
+}
 // the game's angles of a direction: yaw atan2(x, z), pitch positive down, in 65536ths of a turn
 int32_t Yaw(V3 d) { return int32_t(std::lround(std::atan2(d.x, d.z) * kTurn / (2 * kPi))); }
 int32_t Pitch(V3 d) { return int32_t(std::lround(std::atan2(-d.y, std::hypot(d.x, d.z)) * kTurn / (2 * kPi))); }

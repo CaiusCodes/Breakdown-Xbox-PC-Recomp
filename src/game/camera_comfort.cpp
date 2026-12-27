@@ -358,8 +358,19 @@ void CameraComfortView(X86Context& ctx, uint32_t cam, uint32_t model) {
 
     // the buttons that start the hero's own animation views (the game's pad, so remapped keys and buttons count)
     input::Pad pad = LastPad();
-    if (pad.analog[6] > 0x40 || pad.analog[7] > 0x40) s.attack_at = s.clock;  // Attack 2, Attack 1
-    if (pad.analog[2] > 0x40) s.access_at = s.clock;                           // Access (X)
+    // breakdown-recomp patch (bug hunt 2026-12-27): only a press counts, and a trigger only bare-handed. Held
+    // triggers counted every frame, so aiming a gun (LT held) or firing just before Access made the close-up that
+    // followed count as an attack, which keeps the wide field of view there (widescreen.cpp) and showed the arms'
+    // open ends. With a gun in hand the triggers aim and fire, which never start the animation's view.
+    {
+        static bool trig_was = false, access_was = false;
+        bool trig = pad.analog[6] > 0x40 || pad.analog[7] > 0x40;  // Attack 2, Attack 1
+        bool access = pad.analog[2] > 0x40;                          // Access (X)
+        bool fists = int16_t(kernel::R16(pl + 0x5A44)) <= 0;        // the held weapon's slot, 0 the fists
+        if (trig && !trig_was && fists) s.attack_at = s.clock;
+        if (access && !access_was) s.access_at = s.clock;
+        trig_was = trig, access_was = access;
+    }
 
     Basis game{ReadV(cam + 0x30), ReadV(cam + 0x40), ReadV(cam + 0x50)};
     V3 eye = ReadV(cam + 0x60);
@@ -413,7 +424,10 @@ void CameraComfortView(X86Context& ctx, uint32_t cam, uint32_t model) {
     };
     if (mode == 2 && s.mode != 2) {
         double now = s.clock;
-        s.kind = now - s.attack_at <= 0.5 ? Kind::Attack : now - s.access_at <= 1.0 ? Kind::Interaction : Kind::None;
+        // the latest of the two presses decides (Access after a punch is an interaction)
+        bool attack = now - s.attack_at <= 0.5, access = now - s.access_at <= 1.0;
+        if (attack && access) attack = s.attack_at > s.access_at, access = !attack;
+        s.kind = attack ? Kind::Attack : access ? Kind::Interaction : Kind::None;
         s.smooth = ToQuat(game);
         s.smooth_eye = eye;
         s.entry_eye = s.mode == 0 ? s.last_eye : eye;
@@ -558,6 +572,20 @@ bool LockOnTurn(State& s, uint32_t pl, Basis& seen) {
 // the hero's view controller as the camera hand-off last saw it (mouse_look.cpp finds it only with Mouse look on)
 uint32_t CameraComfortHero() { return g_state.hero_cam; }
 
+// breakdown-recomp patch (bug hunt 2026-12-27): the camera the picture shows for the hero when it is not the game's own
+// (camera shake taken out, head bob steadied, lock-on turn eased), so Modern Combat aims at the picture's centre where
+// its crosshair is drawn. Set by the hand-off each frame; false when the picture shows the game's own camera.
+namespace {
+bool g_drawn = false;
+float g_drawn_pos[3] = {}, g_drawn_fwd[3] = {};
+int64_t g_drawn_ms = 0;
+}  // namespace
+bool CameraComfortDrawn(float pos[3], float fwd[3]) {
+    if (!g_drawn || PhotoMode() || SteadyMs() - g_drawn_ms > 200) return false;
+    for (int i = 0; i < 3; i++) pos[i] = g_drawn_pos[i], fwd[i] = g_drawn_fwd[i];
+    return true;
+}
+
 // widescreen.cpp (j, 2026-12-20): the hero's animation view (view mode 2) is an attack's (a punch or kick started it),
 // which keeps the field of view setting; other close-ups go back to the game's 65
 bool CameraComfortAttack() { return g_state.mode == 2 && g_state.kind == Kind::Attack; }
@@ -602,7 +630,11 @@ void CameraComfortHandOff(uint32_t character) {
             p = Lerp(p, s.lunge2, s.lunge);
         }
     }
+    g_drawn = false;
     if (!eased && s.own_view && s.lunge <= 0) return;
+    g_drawn = true, g_drawn_ms = SteadyMs();
+    g_drawn_pos[0] = p.x, g_drawn_pos[1] = p.y, g_drawn_pos[2] = p.z;
+    g_drawn_fwd[0] = seen.f.x, g_drawn_fwd[1] = seen.f.y, g_drawn_fwd[2] = seen.f.z;
     V3 r = seen.r * -1, u = seen.u, b = seen.f * -1;
     float m[16] = {r.x, r.y, r.z, 0, u.x, u.y, u.z, 0, b.x, b.y, b.z, 0, p.x, p.y, p.z, 1};
     float v[16] = {r.x, u.x, b.x, 0, r.y, u.y, b.y, 0, r.z, u.z, b.z, 0, -Dot(p, r), -Dot(p, u), -Dot(p, b), 1};
