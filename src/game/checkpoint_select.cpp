@@ -44,6 +44,11 @@ std::string g_start_checkpoint;
 // sets it at New Game, Load Game and a checkpoint start clear it). Its snapshots have a new game's story, weapons and
 // items wherever it starts, so keeping them would put a weaker copy over a checkpoint the player reached in the story.
 bool g_level_select_game = false;
+// breakdown-recomp patch (bug hunt 2026-12-27): the game being played resumed at a checkpoint through New Game, and
+// that checkpoint's area (speedrun_timer.cpp: never a full run, which New Game would otherwise look like)
+bool g_checkpoint_game = false;
+std::string g_checkpoint_area;
+void SpeedrunCheckpoint();  // speedrun_timer.cpp
 
 namespace {
 
@@ -209,6 +214,7 @@ X86_FUNC(sub_00028030) {
 X86_EXTERN_FUNC(__imp__sub_0001CAC0);
 X86_FUNC(sub_0001CAC0) {
     breakdown::g_level_select_game = false;
+    breakdown::g_checkpoint_game = false;
     __imp__sub_0001CAC0(ctx, base);
 }
 
@@ -217,6 +223,7 @@ X86_FUNC(sub_0001CAC0) {
 X86_EXTERN_FUNC(__imp__sub_0001CB20);
 X86_FUNC(sub_0001CB20) {
     std::string name = breakdown::g_start_checkpoint;
+    breakdown::g_checkpoint_game = false;
     if (name.empty() || !breakdown::Put(name)) {
         if (!name.empty()) LOGR("breakdown: checkpoint select: %s could not be loaded, a new game starts", name.c_str());
         __imp__sub_0001CB20(ctx, base);
@@ -224,5 +231,11 @@ X86_FUNC(sub_0001CB20) {
     }
     LOGR("breakdown: checkpoint select: new game resumes at %s", name.c_str());
     kernel::CallGuest(ctx, 0x1CAC0, {});
+    {
+        std::string area = breakdown::Text(breakdown::Buffer() + breakdown::kAreaAt, 40);  // "area/<name>"
+        breakdown::g_checkpoint_area = area.compare(0, 5, "area/") == 0 ? area.substr(5) : "";
+        breakdown::g_checkpoint_game = true;
+        breakdown::SpeedrunCheckpoint();
+    }
     kernel::Return(ctx, 0, 0);
 }

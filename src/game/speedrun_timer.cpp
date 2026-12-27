@@ -65,6 +65,8 @@ extern bool g_all_key_items;
 extern bool g_unlimited_ammo;
 extern bool g_infinite_energy;
 extern std::string g_start_area;  // level_select.cpp
+extern bool g_checkpoint_game;     // checkpoint_select.cpp: this game resumed at a checkpoint through New Game
+extern std::string g_checkpoint_area;
 
 namespace {
 
@@ -313,6 +315,9 @@ void Start(const char* why) {
     g_run.loading = (kernel::R32(kPauseReasons) & kLoadReasons) != 0;
     g_run.load_start = g_run.start;
     int first = g_start_area.empty() ? 0 : AreaIndex(g_start_area);
+    // breakdown-recomp patch (bug hunt 2026-12-27): a New Game that resumed at a checkpoint (Checkpoint select) is
+    // practice from that checkpoint's area, never a full run: its finish would have been taken as a personal best
+    if (g_checkpoint_game) first = std::max(AreaIndex(g_checkpoint_area), 1);
     g_run.first = g_run.current = std::max(first, 0);
     g_run.practice = first > 0;
     g_run.cheats = Cheating();
@@ -337,6 +342,17 @@ void SpeedrunNewGame() {
             return;
     }
     Start("New Game's first load");
+}
+
+// checkpoint_select.cpp: New Game has just resumed at a checkpoint. A run its New Game started (the credits movie,
+// if it played first) becomes practice from the checkpoint's area.
+void SpeedrunCheckpoint() {
+    std::lock_guard l(g_lock);
+    if (g_run.state != State::Running || g_run.practice) return;
+    int first = std::max(AreaIndex(g_checkpoint_area), 1);
+    g_run.first = g_run.current = first;
+    g_run.practice = true;
+    LOGR("speedrun: New Game resumed at a checkpoint in %s: practice", kAreas[first]);
 }
 
 // 0x2DD50: an area load (mode 3) of kind 0 (a doorway or a script)
