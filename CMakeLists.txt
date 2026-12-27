@@ -111,8 +111,16 @@ if(CMAKE_RC_COMPILER)
     enable_language(RC)
     target_sources(Breakdown PRIVATE res/breakdown.rc)
     # the .rc only names the icon, so a changed icon alone would not rebuild it
-    set_source_files_properties(res/breakdown.rc PROPERTIES OBJECT_DEPENDS
-                                "${CMAKE_CURRENT_SOURCE_DIR}/res/breakdown.ico;${CMAKE_CURRENT_SOURCE_DIR}/res/breakdown.manifest")
+    set_source_files_properties(res/breakdown.rc PROPERTIES OBJECT_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/res/breakdown.ico)
 else()
     message(WARNING "No resource compiler found: Breakdown.exe is built without its icon")
+endif()
+# breakdown-recomp patch (bug hunt 2026-12-27): UTF-8 as the process code page (res/breakdown.manifest), so a Breakdown
+# folder whose path has characters outside the system's ANSI code page starts (main.cpp's log start threw there) and
+# its game code builds (xbe_recomp opened game.toml through the ANSI code page). Listed as a source, CMake passes it to
+# the linker with /MANIFESTINPUT, merged with the one it embeds itself (an RT_MANIFEST in the .rc clashed with that).
+# Checked on Windows 2026-12-27 with a folder named bd-ユニコード-test: both crashed without it, reached the title with it.
+if(WIN32)
+    target_sources(Breakdown PRIVATE res/breakdown.manifest)
+    target_sources(xbe_recomp PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/res/breakdown.manifest)
 endif()
