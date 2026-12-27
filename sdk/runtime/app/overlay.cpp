@@ -54,6 +54,7 @@ bool g_menu_drawn = false;  // the menu window was up last frame (render thread)
 // enable or disable things"): on a controller, Right or A on a page in the list moves into that page's settings (the
 // list and the page are side by side, and the pad's Right never left the list)
 bool g_focus_page = false;
+bool g_focus_list = false;  // breakdown-recomp patch: left out of a page lands on that page's own name
 uint32_t g_pad_pressed = 0;  // MenuPad buttons that went down this frame (ImGui's navigation keeps the d-pad to itself)
 std::atomic<bool> g_capture{false};  // breakdown-recomp patch: CaptureMenuInput
 
@@ -526,6 +527,8 @@ void FeedControllers(input::MenuPad m) {
 }
 
 void DisplayPage(Settings& s) {
+    // breakdown-recomp patch (j, 2026-12-27: the menu's seven page layout): Screen, Frame rate and Picture headings
+    Heading("Screen");
     if (RowChoice<DisplayMode>("Window mode", s.display_mode,
                                {{"Fullscreen", DisplayMode::Fullscreen},
                                 {"Borderless", DisplayMode::Borderless},
@@ -570,6 +573,17 @@ void DisplayPage(Settings& s) {
         std::string hint = std::string("Rates marked smooth 60 show every 60 fps frame for the same time.") + pacing;
         if (RowChoice<uint32_t>("Refresh rate", s.refresh_hz, hz, hint.c_str())) Changed(true);
     }
+    std::string vsync = std::string("Frames wait for the display, so the picture never tears.") + pacing;
+    if (RowCheck("V-Sync", s.vsync, vsync.c_str())) Changed();
+    Heading("Frame rate");
+    if (kGame.menu) kGame.menu(MenuTab::Display);  // breakdown-recomp patch: the game's Frame rate row
+    // breakdown-recomp patch (j, 2026-12-07: "shouldn't it just be Frame rate?"): the game's Frame rate row above
+    // sets the rate, so the FPS limit row is gone; fps_cap stays in the file and the game's rate lifts it (Pace).
+    // The FPS counter comes here from Graphics, beside the frame rate.
+    if (RowChoice<uint32_t>("FPS counter", s.perf_overlay, {{"Off", 0}, {"On", 1}, {"Detailed", 2}},
+                            "Top left corner. F2 turns it on and off. Detailed adds frame times, CPU and memory."))
+        Changed();
+    Heading("Picture");
     // breakdown-recomp patch: Breakdown draws 4:3 whatever the console reports: Widescreen widens its camera
     // (src/game/widescreen.cpp), Stretch stretches the 4:3 picture
     // breakdown-recomp patch (j, 2026-12-07): 21:9 and 32:9 too, in this order
@@ -584,18 +598,11 @@ void DisplayPage(Settings& s) {
                             "it in your screen's own shape, up to 32:9. Stretch stretches the 4:3 picture. Menus and "
                             "movies stay 4:3."))
         Changed();
-    if (kGame.menu) kGame.menu(MenuTab::Display);  // breakdown-recomp patch: the game's rows (HUD, frame rate)
-    // breakdown-recomp patch (j, 2026-12-07: "shouldn't it just be Frame rate?"): the game's Frame rate row above
-    // sets the rate, so the FPS limit row is gone; fps_cap stays in the file and the game's rate lifts it (Pace).
-    // The FPS counter comes here from Graphics, beside the frame rate.
-    if (RowChoice<uint32_t>("FPS counter", s.perf_overlay, {{"Off", 0}, {"On", 1}, {"Detailed", 2}},
-                            "Top left corner. F2 turns it on and off. Detailed adds frame times, CPU and memory."))
-        Changed();
-    std::string vsync = std::string("Frames wait for the display, so the picture never tears.") + pacing;
-    if (RowCheck("V-Sync", s.vsync, vsync.c_str())) Changed();
+    if (kGame.menu) kGame.menu(MenuTab::DisplayPicture);  // the game's Black bars, HUD position and Brightness
 }
 
 void GraphicsPage(Settings& s) {
+    Heading("Image quality");  // breakdown-recomp patch (j, 2026-12-27): the game's Effects rows follow
     std::vector<std::pair<std::string, float>> scales{
         {"1x (original)", 1.0f}, {"1.5x", 1.5f}, {"2x", 2.0f}, {"3x", 3.0f}, {"Auto", 0.0f}};
     char hint[160];
@@ -625,7 +632,7 @@ void GraphicsPage(Settings& s) {
                             "Anisotropic filtering: keeps floors and walls sharp at an angle, and stops distant "
                             "textures shimmering as you move. Original keeps the Xbox's look."))
         Changed();
-    if (RowSlider("Texture detail", s.texture_detail, 0, 15, s.texture_detail ? "+%d" : "Original",
+    if (RowSlider("Distant texture sharpness", s.texture_detail, 0, 15, s.texture_detail ? "+%d" : "Original",
                   "Sharper textures in the distance. High values can shimmer while moving; texture filtering helps."))
         Changed();
     if (RowSlider("Sharpening", s.sharpen, 0, 20, s.sharpen ? "%d" : "Off",
@@ -714,7 +721,7 @@ bool RowButton(const char* label, const char* button, const char* hint) {
 void TexturesPage(Settings& s) {
     const std::filesystem::path root = Paths().textures;
     Heading("AI upscaling");
-    if (RowChoice<uint32_t>("Upscale the game's textures", s.ai_textures, {{"Off", 0}, {"AI 2x", 2}, {"AI 4x", 4}},
+    if (RowChoice<uint32_t>("AI textures", s.ai_textures, {{"Off", 0}, {"AI 2x", 2}, {"AI 4x", 4}},
                             "Experimental. Sharper textures, upscaled by AI on this PC from your own game files. A "
                             "few signs stay original so their wording stays readable."))
         Changed();
@@ -778,11 +785,12 @@ void TexturesPage(Settings& s) {
 
 // breakdown-recomp patch (j, 2026-12-09/10): the pages in the list's order, by MenuTab (TEXTURES after GRAPHICS,
 // SPEEDRUN last: the timer and its times)
-constexpr int kPages = 6;
-constexpr MenuTab kPageOrder[kPages] = {MenuTab::Display, MenuTab::Graphics, MenuTab::Textures,
+// breakdown-recomp patch (j, 2026-12-27: the menu's seven page layout): CAMERA after TEXTURES, GAME named GAMEPLAY
+constexpr int kPages = 7;
+constexpr MenuTab kPageOrder[kPages] = {MenuTab::Display, MenuTab::Graphics, MenuTab::Textures, MenuTab::Camera,
                                         MenuTab::Game,    MenuTab::Controls, MenuTab::Speedrun};
-constexpr const char* kPageNames[kPages] = {"DISPLAY",  "GRAPHICS", "GAME",
-                                            "CONTROLS", "SPEEDRUN", "TEXTURES"};  // by MenuTab
+constexpr const char* kPageNames[kPages] = {"DISPLAY",  "GRAPHICS", "GAMEPLAY", "CONTROLS",
+                                            "SPEEDRUN", "TEXTURES", "CAMERA"};  // by MenuTab
 int PageAt(int tab) {  // the list position of a MenuTab
     for (int i = 0; i < kPages; i++)
         if (int(kPageOrder[i]) == tab) return i;
@@ -1003,6 +1011,13 @@ void Menu() {
                     if (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false)) g_focus_page = true;
                 }
                 if (tab == i) ImGui::SetItemDefaultFocus();  // the controller starts on the page shown
+                if (tab == i && g_focus_list) {  // left from the page: its own name, not the one level with the row
+                    ImGuiContext& g = *ImGui::GetCurrentContext();
+                    ImGui::SetFocusID(ImGui::GetItemID(), ImGui::GetCurrentWindow());  // no activation, unlike
+                    g.NavDisableHighlight = false;                                     // SetKeyboardFocusHere
+                    g.NavDisableMouseHover = true;
+                    g_focus_list = false;
+                }
                 if (ImGui::IsItemFocused() && (g_pad_pressed & input::kMenuRight)) {
                     tab = i;
                     g_focus_page = true;
@@ -1036,6 +1051,23 @@ void Menu() {
                 g_focus_page = false;
             }
             Page(s, tab);
+            // breakdown-recomp patch (j, 2026-12-27): up or down past a page's first or last setting stays on that
+            // setting. The page list beside it is flattened into the same controller moves (so right goes from a page
+            // name into its page), which sent a down press at the foot of a page to the list's foot, onto Exit game.
+            // Every row of the page has been scored by here: with none above or below, the move is dropped. Left
+            // still goes to the page list, onto the shown page's name.
+            {
+                ImGuiContext& g = *ImGui::GetCurrentContext();
+                if (g.NavMoveScoringItems && g.NavWindow == ImGui::GetCurrentWindow() && g.NavMoveResultLocal.ID == 0 &&
+                    !(g.NavMoveFlags & ImGuiNavMoveFlags_IsTabbing)) {
+                    if (g.NavMoveDir == ImGuiDir_Down || g.NavMoveDir == ImGuiDir_Up) ImGui::NavMoveRequestCancel();
+                    // left into the page list goes to the page shown, whose name the list then selects
+                    if (g.NavMoveDir == ImGuiDir_Left) {
+                        ImGui::NavMoveRequestCancel();
+                        g_focus_list = true;
+                    }
+                }
+            }
             ImGui::EndChild();
             ImGui::Separator();
             ImGui::Dummy(ImVec2(0, st.ItemSpacing.y * 0.5f));

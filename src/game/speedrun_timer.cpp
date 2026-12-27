@@ -733,6 +733,7 @@ void SpeedrunPage() {
         app::Hint(hint);
         return c;
     };
+    app::Heading("Timer");  // breakdown-recomp patch (j, 2026-12-27): a heading over every page's first group
     if (check("Speedrun timer", g_speedrun_timer,
               "A timer in the top right corner: it starts when you choose a difficulty for a New Game, splits as "
               "you reach each area and stops when the ending movie starts. Your times are kept on this page."))

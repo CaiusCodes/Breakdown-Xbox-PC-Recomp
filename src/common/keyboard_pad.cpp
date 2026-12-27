@@ -726,6 +726,7 @@ void BindingsMenu() {
 #ifdef BREAKDOWN_APP
     // prompts: which device, and which controller's icons
     {
+        app::Heading("Prompts");  // breakdown-recomp patch (j, 2026-12-27): the Controls page in headed groups
         app::Row("Button prompts");
         const char* modes[] = {"Automatic", "Keyboard and mouse", "Controller"};
         int v = g_button_prompts < 3 ? int(g_button_prompts) : 0;
