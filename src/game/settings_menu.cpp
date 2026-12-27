@@ -53,6 +53,8 @@ extern bool g_crosshair;
 void BindingsMenu();            // src/common/keyboard_pad.cpp
 extern std::string g_start_area;  // src/game/level_select.cpp
 extern std::string g_start_spot;
+extern std::string g_start_checkpoint;  // src/game/checkpoint_select.cpp
+std::vector<std::pair<std::string, std::string>> KeptCheckpoints();
 void SpeedrunPage();  // src/game/speedrun_timer.cpp: F1 > Speedrun
 
 #ifdef BREAKDOWN_APP
@@ -282,7 +284,37 @@ void GameMenu(app::MenuTab tab) {
                       "you reach it by playing. Off again at the next start.")) {
                 g_start_area = chosen ? areas[chosen] : "";
                 g_start_spot.clear();
+                if (chosen) g_start_checkpoint.clear();
                 LOGR("settings menu: level select %s", chosen ? areas[chosen] : "off");
+            }
+            // breakdown-recomp patch (j, 2026-12-27): the checkpoints this player has reached, in story order
+            // (src/game/checkpoint_select.cpp); New Game resumes at the chosen one with its story, weapons and items
+            static std::vector<std::pair<std::string, std::string>> kept;
+            static double listed = -10;
+            if (ImGui::GetTime() - listed > 2) {  // re-read the folder now and then: new checkpoints appear in play
+                kept = KeptCheckpoints();
+                listed = ImGui::GetTime();
+            }
+            std::vector<std::string> cp_labels{"Off"};
+            uint32_t at = 0;
+            for (size_t i = 0; i < kept.size(); i++) {
+                char line[64];
+                std::snprintf(line, sizeof(line), "%03zu  %s", i + 1, kept[i].second.c_str());
+                cp_labels.push_back(line);
+                if (kept[i].first == g_start_checkpoint) at = uint32_t(i + 1);
+            }
+            std::vector<const char*> cp_names;
+            for (const std::string& s : cp_labels) cp_names.push_back(s.c_str());
+            if (Combo("Checkpoint select", at, cp_names.data(), int(cp_names.size()),
+                      kept.empty()
+                          ? "New Game starts at a checkpoint you have already reached, with the story, weapons and "
+                            "items you had there. None reached yet: each checkpoint you pass from now on is added."
+                          : "New Game starts at this checkpoint with the story, weapons and items you had when you "
+                            "last reached it. Quit to the title and choose New Game. Every checkpoint you pass is "
+                            "added. Off again at the next start.")) {
+                g_start_checkpoint = at ? kept[at - 1].first : "";
+                if (at) g_start_area.clear(), g_start_spot.clear();
+                LOGR("settings menu: checkpoint select %s", at ? g_start_checkpoint.c_str() : "off");
             }
         }
         break;

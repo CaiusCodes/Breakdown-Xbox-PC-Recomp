@@ -63,6 +63,7 @@ extern bool g_infinite_health;
 extern uint32_t g_language;
 extern std::string g_start_area;
 extern std::string g_start_spot;
+extern std::string g_start_checkpoint;
 std::vector<std::string> BugState();  // src/game/bug_state.cpp
 void LoadPromptIcons();               // src/game/prompt_icons.cpp: Kenney's icon fonts for the overlay
 void ModernCombatTestInit();          // src/game/modern_combat.cpp
@@ -95,6 +96,7 @@ void TestInit() {
         if (std::string v = app::TestOption(key); !v.empty()) *value = uint32_t(std::strtoul(v.c_str(), nullptr, 10));
     breakdown::g_start_area = app::TestOption("area");
     breakdown::g_start_spot = app::TestOption("spot");
+    breakdown::g_start_checkpoint = app::TestOption("checkpoint");  // checkpoint_select.cpp: a kept checkpoint
     gpu::wide::g_glow = app::TestOption("glow") != "0";
     gpu::wide::g_motion_blur = app::TestOption("motion_blur") != "0";
     breakdown::g_ghost_image = app::TestOption("ghost_image") != "0";  // breakdown-recomp patch
