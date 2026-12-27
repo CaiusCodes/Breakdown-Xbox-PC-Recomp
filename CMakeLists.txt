@@ -111,7 +111,8 @@ if(CMAKE_RC_COMPILER)
     enable_language(RC)
     target_sources(Breakdown PRIVATE res/breakdown.rc)
     # the .rc only names the icon, so a changed icon alone would not rebuild it
-    set_source_files_properties(res/breakdown.rc PROPERTIES OBJECT_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/res/breakdown.ico)
+    set_source_files_properties(res/breakdown.rc PROPERTIES OBJECT_DEPENDS
+                                "${CMAKE_CURRENT_SOURCE_DIR}/res/breakdown.ico;${CMAKE_CURRENT_SOURCE_DIR}/res/breakdown.manifest")
 else()
     message(WARNING "No resource compiler found: Breakdown.exe is built without its icon")
 endif()

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- breakdown-recomp patch (bug hunt 2026-12-27): the process's ANSI code page is UTF-8 (Windows 10 1903 and later), so
+     every std::filesystem::path::string() and narrow file call takes any folder name. Without it a name outside the
+     system's ANSI code page (Japanese or Cyrillic on an English Windows, an emoji) made path::string() throw: the
+     v0.8.2 setup crash was one such call, and the log's start (main.cpp), the settings file and the boot's game folder
+     still make them, so a Breakdown folder under such a name crashed at start. -->
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
+    <security>
+      <requestedPrivileges>
+        <requestedExecutionLevel level="asInvoker" uiAccess="false"/>
+      </requestedPrivileges>
+    </security>
+  </trustInfo>
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
+    </windowsSettings>
+  </application>
+</assembly>

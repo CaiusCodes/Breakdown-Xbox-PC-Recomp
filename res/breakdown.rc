@@ -1,2 +1,5 @@
 // the executable's icon: resource 1, which every window class of the runtime loads (scripts/icon/make_icon.py draws it)
 1 ICON "breakdown.ico"
+// breakdown-recomp patch (bug hunt 2026-12-27): the application manifest (resource 1 of type 24, RT_MANIFEST): UTF-8 as
+// the process's ANSI code page, so folder names outside the system's code page no longer crash path::string()
+1 24 "breakdown.manifest"
