@@ -4,15 +4,10 @@
      system's ANSI code page (Japanese or Cyrillic on an English Windows, an emoji) made path::string() throw: the
      v0.8.2 setup crash was one such call, and the log's start (main.cpp), the settings file and the boot's game folder
      still make them, so a Breakdown folder under such a name crashed at start. Also on xbe_recomp, which builds the
-     game code from that folder. Added to both in CMakeLists.txt. -->
+     game code from that folder. Added to both in CMakeLists.txt. No trustInfo here: lld-link embeds its own, and
+     merging a second one wrote requestedExecutionLevel without a plain level attribute, so Windows refused to start
+     the program (side-by-side configuration is incorrect). -->
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
-    <security>
-      <requestedPrivileges>
-        <requestedExecutionLevel level="asInvoker" uiAccess="false"/>
-      </requestedPrivileges>
-    </security>
-  </trustInfo>
   <application xmlns="urn:schemas-microsoft-com:asm.v3">
     <windowsSettings>
       <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
