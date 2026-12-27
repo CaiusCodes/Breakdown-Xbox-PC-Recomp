@@ -233,15 +233,18 @@ void GameMenu(app::MenuTab tab) {
                   "training (the first floors) it can leave the training's pick up and switch weapon prompts on "
                   "screen, as you already carry every gun."))
             LOGR("settings menu: all items and weapons %s", g_all_key_items ? "on" : "off");
-        // breakdown-recomp patch: weapons never run out; not saved
-        if (Check("Unlimited ammo", g_unlimited_ammo,
-                  "Your weapons' magazines and spare rounds stay full. Off again at the next start."))
+        // breakdown-recomp patch: weapons never run out; saved like Infinite health (issue #7 follow-up: off after
+        // the update's restart read as broken)
+        if (Check("Unlimited ammo", g_unlimited_ammo, "Your weapons' magazines and spare rounds stay full.")) {
             LOGR("settings menu: unlimited ammo %s", g_unlimited_ammo ? "on" : "off");
-        // breakdown-recomp patch (j, 2026-11-26): the arm energy bar never runs down; not saved
+            app::Save();
+        }
+        // breakdown-recomp patch (j, 2026-11-26): the arm energy bar never runs down; saved like Infinite health
         if (Check("Infinite energy", g_infinite_energy,
-                  "The energy bar under the health bar stays full, for the energy ball, jumps and other powers. "
-                  "Off again at the next start."))
+                  "The energy bar under the health bar stays full, for the energy ball, jumps and other powers.")) {
             LOGR("settings menu: infinite energy %s", g_infinite_energy ? "on" : "off");
+            app::Save();
+        }
         {
             // the areas in story order (the game's table at 0x2439D8); New Game then starts at the chosen one's
             // entrance (src/game/level_select.cpp). Not saved: every start begins with the normal story.

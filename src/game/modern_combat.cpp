@@ -300,13 +300,15 @@ bool SwitchTarget(X86Context& ctx, uint32_t hero, int dir) {
         uint32_t c = kernel::R32(list + 4 + i * 4);
         if (!c || c == cur || !kernel::R32(c) || Len(Read3(c + 4) - eye) < 4) continue;  // the hero's own entry too
         float x = right_of_centre(c), gap = (x - now) * float(dir);
-        if (gap >= 1 && std::fabs(x) <= 90) way[k++] = {gap, c};
+        if (gap >= 1 && std::fabs(x) <= 90 && k < 31) way[k++] = {gap, c};  // room for 31 after the current one
     }
     if (!k) return false;
     std::sort(way, way + k);
     kernel::W32(list, k + 1);
     kernel::W32(list + 4, cur);
-    for (uint32_t i = 0; i < 32; i++) kernel::W32(list + 8 + i * 4, i < k ? way[i].second : 0);
+    // the list holds 32: the current target, then 31 more (32 here wrote one past its end, into the other list's
+    // count or past the locker)
+    for (uint32_t i = 0; i < 31; i++) kernel::W32(list + 8 + i * 4, i < k ? way[i].second : 0);
     g_switching = true;
     kernel::CallGuest(ctx, 0x485C0, {hero + kLC});
     g_switching = false;

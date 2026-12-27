@@ -60,6 +60,8 @@ extern uint32_t g_button_prompts;    // src/common/keyboard_pad.cpp
 extern uint32_t g_controller_icons;
 float FrameCrop();
 extern bool g_infinite_health;
+extern bool g_unlimited_ammo;   // src/game/cheats.cpp
+extern bool g_infinite_energy;  // src/game/cheats.cpp
 extern uint32_t g_language;
 extern std::string g_start_area;
 extern std::string g_start_spot;
@@ -215,6 +217,10 @@ const app::GameInfo app::kGame = {
                 {"completion_100", &breakdown::g_completion_100, nullptr},  // Extras all open (src/game/unlocks.cpp)
                 {"skip_intro", &breakdown::g_skip_intro, nullptr},  // start at the title (src/game/intro_skip.cpp)
                 {"infinite_health", &breakdown::g_infinite_health, nullptr},  // cheat (src/game/cheats.cpp)
+                // breakdown-recomp patch (issue #7 follow-up, Karakan666 2026-12-21: "inf. ammo and inf. energy stopped
+                // working after the update"): kept like Infinite health, so a restart (the updater's too) keeps them
+                {"unlimited_ammo", &breakdown::g_unlimited_ammo, nullptr},
+                {"infinite_energy", &breakdown::g_infinite_energy, nullptr},
                 {"speedrun_timer", &breakdown::g_speedrun_timer, nullptr},  // F1 > Speedrun (speedrun_timer.cpp)
                 {"speedrun_timing", nullptr, &breakdown::g_speedrun_timing},  // 0 without loads, 1 real time
                 {"speedrun_size", nullptr, &breakdown::g_speedrun_size},  // 0 small, 1 medium, 2 large

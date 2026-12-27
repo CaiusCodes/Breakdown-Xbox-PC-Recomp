@@ -45,9 +45,9 @@ bool g_infinite_health = false;
 bool g_no_clip = false;
 // breakdown-recomp patch: F1 > Cheats > All key items; not saved (see the 0x5B190 hook)
 bool g_all_key_items = false;
-// breakdown-recomp patch: F1 > Cheats > Unlimited ammo; not saved (see the 0x5B190 hook)
+// breakdown-recomp patch: F1 > Cheats > Unlimited ammo; settings.toml unlimited_ammo (see the 0x5B190 hook)
 bool g_unlimited_ammo = false;
-// breakdown-recomp patch: F1 > Cheats > Infinite energy; not saved (see the 0x5B190 hook)
+// breakdown-recomp patch: F1 > Cheats > Infinite energy; settings.toml infinite_energy (see the 0x5B190 hook)
 bool g_infinite_energy = false;
 
 namespace {
@@ -221,29 +221,48 @@ bool GiveWeapon(X86Context& ctx, uint32_t ch, const Weapon& w) {
 // the order +0x563A); checked whether the cheat is on or not, so a save made with the old cheat comes right before the
 // pickup. The story never puts these ids elsewhere.
 int RepairWeaponSlots(X86Context& ctx, uint32_t ch) {
-    int room = (std::min)(int(int16_t(kernel::R16(ch + 0x5636))), 16), order = int16_t(kernel::R16(ch + 0x5634));
-    int cursor = int16_t(kernel::R16(ch + 0x5638));
-    int in_hand = cursor >= 0 && cursor < order ? int16_t(kernel::R16(ch + 0x563A + 2 * uint32_t(cursor))) : -1;
-    std::vector<const Weapon*> moved;
-    for (int s = 0; s < room; s++) {
-        uint32_t rec = WeaponRecord(ch, s);
-        int id = int16_t(kernel::R16(rec));
-        for (const Weapon& w : kWeapons) {
-            if (w.id != id || w.slot == s || int16_t(kernel::R16(rec + 2)) <= 0 || s == in_hand) continue;
-            for (int n = 0; n < 8 && int16_t(kernel::R16(rec + 2)) > 0 && int16_t(kernel::R16(rec)) == id; n++)
-                kernel::CallGuest(ctx, 0x52120, {ch + 0x5550, uint32_t(s)});
-            LOGR("breakdown: weapon %X was at slot %d, its own is %d: taken out (slot now %X x%d)", id, s, w.slot,
-                 kernel::R16(rec), int16_t(kernel::R16(rec + 2)));
-            moved.push_back(&w);
-        }
-    }
+    int room = (std::min)(int(int16_t(kernel::R16(ch + 0x5636))), 16);
+    auto hand = [&] {  // the slot in hand (+0x5638, a place in the order +0x563A), or -1
+        int order = int16_t(kernel::R16(ch + 0x5634)), cursor = int16_t(kernel::R16(ch + 0x5638));
+        return cursor >= 0 && cursor < order ? int(int16_t(kernel::R16(ch + 0x563A + 2 * uint32_t(cursor)))) : -1;
+    };
+    auto id_at = [&](int slot) {  // the weapon a slot holds, or -1
+        uint32_t rec = WeaponRecord(ch, slot);
+        return int16_t(kernel::R16(rec + 2)) > 0 ? int(int16_t(kernel::R16(rec))) : -1;
+    };
+    // breakdown-recomp patch (issue #7 follow-up, Karakan666 2026-12-21: still stuck after v0.8.3 with "another weapon
+    // in the Rocket Launcher's slot"): v0.8.3 took a weapon out of the wrong slot before it knew its own slot could
+    // take it, and 0x51820 refuses a slot that holds another id, so the weapon was lost (a laser held in hand at
+    // slot 3 is skipped, then the launcher was taken out of slot 6 and could not go into 3). Now a weapon is moved
+    // only once its own slot is free (or already holds the same weapon), and the moves repeat, so a weapon in the way
+    // that is itself in the wrong slot moves out first. One in hand still waits until it is put away.
     int done = 0;
-    for (const Weapon* w : moved) {
-        uint32_t rec = WeaponRecord(ch, w->slot);
-        bool held = int16_t(kernel::R16(rec)) == w->id && int16_t(kernel::R16(rec + 2)) > 0;
-        if (!held) held = GiveWeapon(ctx, ch, *w);
-        LOGR("breakdown: weapon %X %s at its slot %d", w->id, held ? "now" : "could not be put", w->slot);
-        done += held;
+    for (int pass = 0; pass < 4; pass++) {
+        bool progress = false;
+        for (int s = 0; s < room; s++) {
+            int id = id_at(s);
+            if (id < 0 || s == hand()) continue;
+            for (const Weapon& w : kWeapons) {
+                if (w.id != id || w.slot == s) continue;
+                int there = w.slot < room ? id_at(w.slot) : -2;
+                if (there != -1 && there != w.id) {
+                    static int blocked_logs = 0;  // checked a few times a second: logged a few times only
+                    if (pass == 0 && blocked_logs++ < 4)
+                        LOGR("breakdown: weapon %X is at slot %d, but its own slot %d holds %X: left where it is for now",
+                             id, s, w.slot, there);
+                    continue;
+                }
+                uint32_t rec = WeaponRecord(ch, s);
+                for (int n = 0; n < 8 && int16_t(kernel::R16(rec + 2)) > 0 && int16_t(kernel::R16(rec)) == id; n++)
+                    kernel::CallGuest(ctx, 0x52120, {ch + 0x5550, uint32_t(s)});
+                bool held = there == w.id || GiveWeapon(ctx, ch, w);
+                LOGR("breakdown: weapon %X was at slot %d: %s at its slot %d", id, s, held ? "now" : "could not be put",
+                     w.slot);
+                done += held;
+                progress = true;
+            }
+        }
+        if (!progress) break;
     }
     return done;
 }
