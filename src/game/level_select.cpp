@@ -35,6 +35,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <optional>
+#include <map>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -158,8 +159,13 @@ float Dist2(const Spot3& a, const Spot3& b) {
 }
 
 // an area's event files: its own, then its blocks' (A, B, ...)
+// breakdown-recomp patch (bug hunt 2026-12-27): kept once read. FindStart reads every area before the chosen one
+// looking for its doorway, on the game thread at New Game: 30 ms for hon_under, up to 476 ms for park2 (one frozen
+// frame each time). Each area's files are now read and parsed once a session (the game files never change under it).
 std::vector<std::pair<std::string, std::vector<Event>>> AreaEvents(const std::string& area) {
-    std::vector<std::pair<std::string, std::vector<Event>>> out;  // (file name, records)
+    static std::map<std::string, std::vector<std::pair<std::string, std::vector<Event>>>> cache;
+    if (auto it = cache.find(area); it != cache.end()) return it->second;
+    auto& out = cache[area];  // (file name, records)
     std::vector<std::string> names{area};
     for (char b = 'A'; b <= 'L'; b++) names.push_back(area + "_" + b);
     for (const std::string& n : names) {

@@ -384,6 +384,13 @@ void VerticalBlank(X86Context& ctx) {
     using clock = std::chrono::steady_clock;
     uint32_t info = mem::AllocSystem(12), shown = 0;
     auto next = clock::now();
+#ifdef _WIN32
+    // breakdown-recomp patch (bug hunt 2026-12-27): the blank is the game's clock (its main loop waits on the count),
+    // so it must not wait behind other programs. With the PC busy, this thread at normal priority woke late: axis ran at
+    // 9 to 12 fps with stalls up to 185 ms while the game's own work was 2 to 3 ms a frame. It mostly sleeps, and runs
+    // the title's short blank callback when it wakes.
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+#endif
     for (;;) {
         // breakdown-recomp patch: on the display's own blanks where they fit (app/vblank.cpp), else the timer
         if (app::WaitDisplayVBlank()) {
