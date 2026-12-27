@@ -54,6 +54,7 @@ bool g_menu_drawn = false;  // the menu window was up last frame (render thread)
 // enable or disable things"): on a controller, Right or A on a page in the list moves into that page's settings (the
 // list and the page are side by side, and the pad's Right never left the list)
 bool g_focus_page = false;
+bool g_focus_list = false;  // breakdown-recomp patch: left out of a page lands on that page's own name
 uint32_t g_pad_pressed = 0;  // MenuPad buttons that went down this frame (ImGui's navigation keeps the d-pad to itself)
 std::atomic<bool> g_capture{false};  // breakdown-recomp patch: CaptureMenuInput
 
@@ -1010,6 +1011,10 @@ void Menu() {
                     if (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false)) g_focus_page = true;
                 }
                 if (tab == i) ImGui::SetItemDefaultFocus();  // the controller starts on the page shown
+                if (tab == i && g_focus_list) {  // left from the page: its own name, not the one level with the row
+                    ImGui::SetKeyboardFocusHere(-1);
+                    g_focus_list = false;
+                }
                 if (ImGui::IsItemFocused() && (g_pad_pressed & input::kMenuRight)) {
                     tab = i;
                     g_focus_page = true;
@@ -1047,13 +1052,18 @@ void Menu() {
             // setting. The page list beside it is flattened into the same controller moves (so right goes from a page
             // name into its page), which sent a down press at the foot of a page to the list's foot, onto Exit game.
             // Every row of the page has been scored by here: with none above or below, the move is dropped. Left
-            // still goes to the page list.
+            // still goes to the page list, onto the shown page's name.
             {
                 ImGuiContext& g = *ImGui::GetCurrentContext();
-                if (g.NavMoveScoringItems && g.NavWindow == ImGui::GetCurrentWindow() &&
-                    (g.NavMoveDir == ImGuiDir_Down || g.NavMoveDir == ImGuiDir_Up) && g.NavMoveResultLocal.ID == 0 &&
-                    !(g.NavMoveFlags & ImGuiNavMoveFlags_IsTabbing))
-                    ImGui::NavMoveRequestCancel();
+                if (g.NavMoveScoringItems && g.NavWindow == ImGui::GetCurrentWindow() && g.NavMoveResultLocal.ID == 0 &&
+                    !(g.NavMoveFlags & ImGuiNavMoveFlags_IsTabbing)) {
+                    if (g.NavMoveDir == ImGuiDir_Down || g.NavMoveDir == ImGuiDir_Up) ImGui::NavMoveRequestCancel();
+                    // left into the page list goes to the page shown, whose name the list then selects
+                    if (g.NavMoveDir == ImGuiDir_Left) {
+                        ImGui::NavMoveRequestCancel();
+                        g_focus_list = true;
+                    }
+                }
             }
             ImGui::EndChild();
             ImGui::Separator();

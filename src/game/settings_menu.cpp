@@ -322,10 +322,9 @@ void GameMenu(app::MenuTab tab) {
             LOGR("settings menu: no clipping %s", g_no_clip ? "on" : "off");
         // breakdown-recomp patch: every key item (keycards and the like) and every weapon; not saved
         if (Check("All items and weapons", g_all_key_items,
-                  "For testing: carry every keycard and key item, so locked doors open, and every weapon, loaded. "
-                  "Off again at the next start; what was given stays until the game takes it. Before the weapons "
-                  "training (the first floors) it can leave the training's pick up and switch weapon prompts on "
-                  "screen, as you already carry every gun."))
+                  "For testing: every keycard and key item, so locked doors open, and every weapon, loaded. Off "
+                  "again at the next start; what was given stays. Before the weapons training it can leave that "
+                  "training's prompts on screen."))
             LOGR("settings menu: all items and weapons %s", g_all_key_items ? "on" : "off");
         break;
     }
