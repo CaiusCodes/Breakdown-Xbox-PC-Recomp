@@ -363,9 +363,9 @@ void GameMenu(app::MenuTab tab) {
         // breakdown-recomp patch (j, 2026-12-08): photo mode (src/game/photo_mode.cpp) has no option, so say how
         // to open it
         Shortcut("Photo mode", "P, or View + X",
-                 "In play (on a controller: hold View, press X): stops the game, hides the HUD and frees the camera. "
-                 "F and G (d-pad left and right) pose Derrick; Enter, a click, A or the camera button saves a picture "
-                 "to Pictures\\Breakdown; Esc or B goes back to the game.");
+                 "In play (controller: hold View, press X): pauses, hides the HUD and frees the camera. F and G "
+                 "(d-pad left and right) pose Derrick; Enter, a click or A saves a picture to Pictures\\Breakdown; "
+                 "Esc or B goes back.");
         Shortcut("FPS counter", "F2",
                  "Steps the FPS counter in the top left corner: off, on, then detailed (as Display > FPS counter).");
         Shortcut("Full screen", "Alt + Enter, or F11", "Switches between a window and full screen.");
