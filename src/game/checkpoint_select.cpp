@@ -40,6 +40,10 @@ namespace breakdown {
 
 // the checkpoint New Game starts at (a name from the table at 0x270988), empty for none; not saved
 std::string g_start_checkpoint;
+// breakdown-recomp patch (bug hunt 2026-12-27): the game being played began at the level select (level_select.cpp
+// sets it at New Game, Load Game and a checkpoint start clear it). Its snapshots have a new game's story, weapons and
+// items wherever it starts, so keeping them would put a weaker copy over a checkpoint the player reached in the story.
+bool g_level_select_game = false;
 
 namespace {
 
@@ -87,6 +91,10 @@ void Keep(const char* who) {
     std::string name = Text(buf + kNameAt, 32), area = Text(buf + kAreaAt, 40);
     if (!Plain(name)) {
         LOGR("breakdown: checkpoint select: %s snapshot with an odd name, not kept", who);
+        return;
+    }
+    if (g_level_select_game) {
+        LOGR("breakdown: checkpoint select: %s %s not kept (a level select game)", who, name.c_str());
         return;
     }
     std::lock_guard<std::mutex> lock(g_mutex);
@@ -195,6 +203,13 @@ X86_EXTERN_FUNC(__imp__sub_00028030);
 X86_FUNC(sub_00028030) {
     __imp__sub_00028030(ctx, base);
     if (ctx.eax == 0) breakdown::Keep("area start");
+}
+
+// (): the title task resumes from the save buffer (state 6): Load Game, and a checkpoint start below
+X86_EXTERN_FUNC(__imp__sub_0001CAC0);
+X86_FUNC(sub_0001CAC0) {
+    breakdown::g_level_select_game = false;
+    __imp__sub_0001CAC0(ctx, base);
 }
 
 // New Game, after the difficulty: the title task goes on to a new game (state 0x12). With a checkpoint chosen and

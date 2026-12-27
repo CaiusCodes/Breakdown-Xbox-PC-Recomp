@@ -218,8 +218,9 @@ void GameMenu(app::MenuTab tab) {
         // j, 2026-12-20: Combat camera and Interaction camera taken out of the menu (broken in play); both stay at
         // Original whatever settings.toml says (camera_comfort.cpp)
         if (Combo("Camera shake", g_camera_shake, steadiness, 3,
-                  "How much the view shakes when Derrick fires a gun or is shot at. Reduced: half. Off: none. Only "
-                  "the picture changes, so shots go where they always did; cutscenes keep their own camera."))
+                  "How much the view shakes when Derrick fires a gun or is shot at. Reduced: half. Off: none. "
+                  "Original combat's shots go where they always did, Modern's to the crosshair; cutscenes keep "
+                  "their own camera."))
             app::Save();
         if (Check("Centre dot", g_centre_dot,
                   "A small dot in the middle of the screen while you play: a fixed point for your eyes, which can "

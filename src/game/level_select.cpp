@@ -50,6 +50,7 @@ namespace breakdown {
 
 // the area to start in (a name from the table at 0x2439D8), empty for the opening
 std::string g_start_area;
+extern bool g_level_select_game;  // checkpoint_select.cpp: this game began at the level select
 // the spot, "x,y,z", "x,y,z,turn" (degrees, 0 faces +z) or "x,y,z,turn,block" (a letter, the block loaded first),
 // empty to find the entrance
 std::string g_start_spot;
@@ -514,6 +515,7 @@ X86_FUNC(sub_0002BFC0) {
     uint32_t index = kernel::R32(ctx.esp + 4);
     std::string area = breakdown::Area();
     breakdown::g_start.reset();
+    if (index == 0) breakdown::g_level_select_game = false;  // set again below when the level select starts this game
     // speedrun_timer.cpp: New Game (the title task's call, from 0x1C691) starts a run if its credits movie did not;
     // 0x2C130 calls this too (index, 0, 1), for other starts than a New Game
     if (index == 0 && kernel::R32(ctx.esp) == 0x1C696) breakdown::SpeedrunNewGame();
@@ -538,6 +540,7 @@ X86_FUNC(sub_0002BFC0) {
         return;
     }
     breakdown::g_start = s;
+    breakdown::g_level_select_game = true;
     static const uint32_t name = mem::AllocSystem(64), block = mem::AllocSystem(16);
     std::string path = "area/" + area;
     path.resize(std::min<size_t>(path.size(), 63));
