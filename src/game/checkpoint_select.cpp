@@ -52,6 +52,7 @@ std::mutex g_mutex;  // the folder: written on the game thread, listed by the me
 
 std::filesystem::path Folder() {
 #ifdef BREAKDOWN_APP
+    if (app::Testing()) return app::TestOut() / "hdd" / "checkpoints";  // a test run's own hard disk
     return app::Paths().saves / "checkpoints";
 #else
     const char* env = std::getenv("BD_CHECKPOINTS");  // harness
