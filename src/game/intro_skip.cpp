@@ -23,6 +23,9 @@ bool LevelSelectChosen();               // level_select.cpp
 
 // settings.toml: skip_intro; off by default
 bool g_skip_intro = false;
+// a level select start's credits were not played: the title task's next look at the movie's frame (0x11680) is told
+// it is past the first frames, so it goes on to load the area
+bool g_credits_not_played = false;
 
 namespace {
 
@@ -55,6 +58,7 @@ X86_FUNC(sub_00011B30) {
     // credits are not played (the speedrun timer still starts, as when they play)
     if (!std::strncmp(name, "opening_credit", 14) && breakdown::LevelSelectChosen()) {
         LOGR("breakdown: level select: %s not played", name);
+        breakdown::g_credits_not_played = true;
         breakdown::SpeedrunMovie(name);
         kernel::Return(ctx, 1, 0);
         return;
@@ -69,5 +73,17 @@ X86_FUNC(sub_00011B30) {
     if ((ctx.eax & 0xFF) == 1) {
         LOGR("breakdown: movie %s", name);
         breakdown::SpeedrunMovie(name);  // speedrun_timer.cpp: New Game's credits start a run
+    }
+}
+
+// () -> eax the playing movie's frame, or -1 with none. New Game (the title task's state 0x13, 0x1C5B3) waits for the
+// credits to pass frame 5 before it loads the area while they play; with them not played (above) it would wait for
+// ever on a black screen, so that one look answers 6.
+X86_EXTERN_FUNC(__imp__sub_00011680);
+X86_FUNC(sub_00011680) {
+    __imp__sub_00011680(ctx, base);
+    if (breakdown::g_credits_not_played && int32_t(ctx.eax) < 0) {
+        breakdown::g_credits_not_played = false;
+        ctx.eax = 6;
     }
 }
