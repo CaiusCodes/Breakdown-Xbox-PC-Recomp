@@ -56,6 +56,7 @@ extern bool g_modern_combat;  // src/game/modern_combat.cpp
 extern uint32_t g_aim_assist;
 extern bool g_lock_hold;
 extern bool g_crosshair;
+extern bool g_iron_sights;  // src/game/iron_sights.cpp (test)
 extern uint32_t g_button_prompts;    // src/common/keyboard_pad.cpp
 extern uint32_t g_controller_icons;
 float FrameCrop();
@@ -191,6 +192,7 @@ const app::GameInfo app::kGame = {
                 {"aim_assist", nullptr, &breakdown::g_aim_assist},  // percent, Modern only
                 {"lock_on_hold", &breakdown::g_lock_hold, nullptr},  // Modern: locked while the button is held
                 {"crosshair", &breakdown::g_crosshair, nullptr},  // Modern: the crosshair with a gun in hand
+                {"iron_sights", &breakdown::g_iron_sights, nullptr},  // Modern: the aim holds the sights up (test)
                 // F1 > Controls > Button prompts: 0 the device last used, 1 keyboard and mouse, 2 controller
                 {"button_prompts", nullptr, &breakdown::g_button_prompts},
                 // F1 > Controls > Controller icons: 0 the controller's kind, 1 original Xbox, 2 Xbox, 3 PlayStation, 4 Nintendo

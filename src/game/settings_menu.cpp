@@ -50,6 +50,7 @@ extern bool g_modern_combat;     // src/game/modern_combat.cpp
 extern uint32_t g_aim_assist;
 extern bool g_lock_hold;
 extern bool g_crosshair;
+extern bool g_iron_sights;  // iron_sights.cpp (test)
 void BindingsMenu();            // src/common/keyboard_pad.cpp
 extern std::string g_start_area;  // src/game/level_select.cpp
 extern std::string g_start_spot;
@@ -342,6 +343,10 @@ void GameMenu(app::MenuTab tab) {
                 changed |= Check("Crosshair", g_crosshair,
                                  "Shown with a gun in hand. Its gap is the gun's spread, and it turns red over an "
                                  "enemy. It takes the place of the centre dot while shown.");
+                // breakdown-recomp patch (j, 2026-12-28): a test of iron sights (src/game/iron_sights.cpp)
+                changed |= Check("Iron sights (test)", g_iron_sights,
+                                 "With a gun in hand, holding aim (LT, right click) raises the gun to your eye and "
+                                 "zooms in, instead of locking on.");
             }
         }
         if (changed) app::Save();

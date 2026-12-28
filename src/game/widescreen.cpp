@@ -44,6 +44,7 @@ bool CameraComfortAttack();  // camera_comfort.cpp: that view mode 2 was started
 // the field of view setting holds there too. settings.toml: fov_close_ups
 bool g_fov_close_ups = true;
 bool PhotoHidesHud();
+float IronSightsZoom();  // iron_sights.cpp (test): the field of view times this while aimed
 
 namespace {
 
@@ -80,7 +81,7 @@ float FovFactor() {
         float step = std::max(dt, 0.0f) * 4.0f * std::max(want, current);  // a quarter of a second for the whole way
         current = current < want ? std::min(want, current + step) : std::max(want, current - step);
     }
-    return current;
+    return current * IronSightsZoom();
 }
 
 constexpr uint32_t kProjection = 0x4355B0;
