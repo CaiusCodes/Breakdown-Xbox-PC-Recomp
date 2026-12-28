@@ -437,6 +437,7 @@ void OnWheel(int delta) {
 }
 
 void RecordPad(const input::Pad& pad);  // src/game/bug_state.cpp: pad 1's last seconds, for F8's bug marks
+bool IronSightsTakeAim(bool held);       // src/game/iron_sights.cpp (test): the aim is the sights', not the game's
 
 // breakdown-recomp patch (GitHub issue #4): a controller's buttons as the player bound them (F1 > Controls,
 // Controller), before anything else reads its report. The triggers keep their pressure wherever they go; a trigger
@@ -480,7 +481,11 @@ void KeyboardPad(int port, input::Pad& pad) {
         int port;
         input::Pad& pad;
         ~Record() {
-            if (port == 0) RecordPad(pad);
+            if (port != 0) return;
+            // iron sights (test): with a gun up the aim trigger raises the sights and never reaches the game, whose
+            // own aim (a lock-on with no target) kept the trigger's shots from firing
+            if (IronSightsTakeAim(pad.analog[6] > 0x40)) pad.analog[6] = 0;
+            RecordPad(pad);
         }
     } record{port, pad};
 #ifdef BREAKDOWN_APP
