@@ -1688,9 +1688,91 @@ struct RawArrays {
     // breakdown-recomp patch (Steam Deck at 60 fps: these draws, the shadow and light passes, were a fifth of the title
     // thread): written straight into a buffer sized once, and when the indices cover no more vertices than the draw has
     // each vertex is decoded once and copied to its uses
+    // breakdown-recomp patch (bug hunt 2026-12-28: park2's boss fight, 530 to 550 of these draws a frame, the title
+    // thread spent about 40% of its time decoding their vertices below): with a vertex program bound, arrays in formats
+    // the input assembler reads and indices that fit 16 bits, the draw reads the arrays in place, as a draw from the
+    // D3D streams does (gpu/vertex.cpp AssembleRaw), and the console's GPU did. XBE_RAW_ARRAYS_CPU=1: the old way.
+    static bool InPlaceFormat(uint32_t f, uint32_t offset) {
+        uint32_t stride = f >> 8;
+        if (!stride || stride % 4 || offset % 4) return false;
+        switch (f & 0xFF) {
+            case 0x12: case 0x22: case 0x32: case 0x42:  // FLOAT1 to 4
+            case 0x40:                                   // D3DCOLOR
+            case 0x11: case 0x21: case 0x31: case 0x41:  // NORMSHORT1 to 4
+            case 0x14: case 0x24: case 0x34: case 0x44:  // PBYTE1 to 4
+            case 0x15: case 0x25: case 0x35: case 0x45:  // SHORT1 to 4
+            case 0x16:                                   // NORMPACKED3
+                return true;
+            default:
+                return false;
+        }
+    }
+    bool DrawInPlace(uint32_t prim, const uint32_t* idx, uint32_t n, uint32_t mask) const {
+        static const bool cpu = std::getenv("XBE_RAW_ARRAYS_CPU") != nullptr;
+        uint32_t handle = g_state.vs_handle;
+        if (cpu || !g_backend || !n || !mask || !(handle & 1) || !g_state.vs) return false;
+        std::array<uint32_t, 16> key{};
+        for (int s = 0; s < 16; s++)
+            if (mask >> s & 1) {
+                if (!InPlaceFormat(format[s], offset[s] & 0x7FFFFFFF)) return false;
+                key[size_t(s)] = format[s];
+            }
+        static std::vector<uint16_t> i16;
+        i16.resize(n);
+        for (uint32_t i = 0; i < n; i++) {
+            if (idx[i] > 0xFFFF) return false;
+            i16[i] = uint16_t(idx[i]);
+        }
+        // one layout object per program and array formats (the render thread tells shaders apart by pointer)
+        struct Made {
+            std::shared_ptr<gpu::VertexShader> from, vs;
+        };
+        static std::map<std::pair<gpu::VertexShader*, std::array<uint32_t, 16>>, Made> made;
+        auto bound = g_state.vs;
+        Made& m = made[{bound.get(), key}];
+        if (!m.vs) {
+            m.from = bound;
+            m.vs = std::make_shared<gpu::VertexShader>();
+            m.vs->program = bound->program;
+            m.vs->program_type = bound->program_type;
+            m.vs->source = bound->source;
+            for (uint32_t s = 0; s < 16; s++)
+                if (mask >> s & 1) {
+                    m.vs->inputs[s] = {int(s), 0, format[s] & 0xFF};
+                    m.vs->stream_stride[s] = format[s] >> 8;
+                }
+            gpu::PrecompileVertexProgram(*m.vs);
+            LOG_FIRST(16, "d3d: pushed arrays read in place, slots %04X, program %p", mask, static_cast<void*>(bound.get()));
+        }
+        // a guest vertex buffer header per slot, pointing at its array
+        static uint32_t headers = 0;
+        if (!headers) {
+            headers = mem::AllocSystem(16 * 20);
+            std::memset(HostPtr(headers), 0, 16 * 20);
+        }
+        auto streams = g_state.streams;
+        uint32_t base_vertex = g_state.base_vertex;
+        for (uint32_t s = 0; s < 16; s++) {
+            g_state.streams[s] = {};
+            if (!(mask >> s & 1)) continue;
+            uint32_t h = headers + s * 20;
+            W32(h, 1);  // a vertex buffer, one reference
+            W32(h + 4, offset[s] & 0x7FFFFFFF);
+            g_state.streams[s] = {h, format[s] >> 8};
+        }
+        g_state.base_vertex = 0;
+        g_state.vs = m.vs;
+        SyncDeferred();
+        g_backend->Draw(g_state, prim, 0, n, reinterpret_cast<const uint8_t*>(i16.data()));
+        g_state.vs = bound;
+        g_state.streams = streams;
+        g_state.base_vertex = base_vertex;
+        return true;
+    }
     void DrawIndexed(uint32_t prim, const uint32_t* idx, uint32_t n) const {
         static std::vector<float> packed, decoded;
         uint32_t mask = Mask();
+        if (DrawInPlace(prim, idx, n, mask)) return;
         int slot[16];
         uint32_t slots = 0;
         const uint8_t* base[16] = {};
