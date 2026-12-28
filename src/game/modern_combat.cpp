@@ -72,6 +72,12 @@ input::Pad LastPad();     // bug_state.cpp: pad 1 as the game last read it (keys
 extern uint32_t g_mouse_sensitivity;  // mouse_look.cpp: percent, 100 = 0.04 degrees a count
 extern uint32_t g_field_of_view;      // widescreen.cpp: degrees across at 4:3, 0 the game's 65
 
+void IronSightsWeapon(X86Context& ctx, uint32_t hero, uint32_t state, uint32_t rec, uint32_t matrix, bool after);  // iron_sights.cpp
+void IronSightsTestInit();
+bool IronSightsOn();       // iron_sights.cpp: the aim button is the sights' (test)
+float IronSightsSpread();  // the spread drawn times this
+bool IronSightsUp();       // the sights are up: no crosshair
+
 bool g_modern_combat = false;  // settings.toml modern_combat: F1 > Controls > Combat (false: Original)
 uint32_t g_aim_assist = 50;    // settings.toml aim_assist: percent; 100 = a bullet goes to an enemy within 6 degrees
 bool g_lock_hold = false;      // settings.toml lock_on_hold: locked only while the lock-on button is held
@@ -158,7 +164,9 @@ input::Pad Pad() {
 // the hero's weapon slot in hand (0: the fists)
 int16_t HeldSlot(uint32_t hero) { return int16_t(kernel::R16(hero + kHeld)); }
 // a lock-on button is down: A, or with a gun in hand LT (the game's aim, which locks on; right click on the keyboard)
-bool LockButton(const input::Pad& pad, bool gun) { return pad.analog[0] > 0x40 || (gun && pad.analog[6] > 0x40); }
+bool LockButton(const input::Pad& pad, bool gun) {
+    return pad.analog[0] > 0x40 || (gun && pad.analog[6] > 0x40 && !breakdown::IronSightsOn());
+}
 
 uint32_t Locker(uint32_t hero) {
     uint32_t lockers = kernel::R32(kLockers), id = kernel::R32(hero + kLC);
@@ -476,7 +484,7 @@ X86_FUNC(sub_00048440) {
     // (X lets go). On the keyboard the aim key pressed while locked is already X (keyboard_pad.cpp).
     static bool aim_was = false, locked_before = false;
     bool aim = pad.analog[6] > 0x40;
-    if (aim && !aim_was && slot > 0 && locked && locked_before && !breakdown::g_lock_hold) {
+    if (aim && !aim_was && slot > 0 && locked && locked_before && !breakdown::g_lock_hold && !breakdown::IronSightsOn()) {
         Unlock(ctx, hero, "pressed again");
         locked = false;
         g_aim_held_off = true;  // the game asks to lock again while the aim is held: not until it is let go
@@ -510,6 +518,12 @@ X86_FUNC(sub_000485C0) {
         bool button = LockButton(pad, gun), fire = pad.analog[7] > 0x40;
         bool asked = kernel::R32(lc + 0xC) != 0;  // a script asked for one target: the game's own path, untouched
         if (g_aim_held_off && pad.analog[6] <= 0x40) g_aim_held_off = false;
+        // iron sights (test): the aim with a gun holds the sights up instead of locking on
+        if (!asked && gun && breakdown::IronSightsOn() && pad.analog[6] > 0x40 && pad.analog[0] <= 0x40 && !locked) {
+            ctx.eax = 0;
+            ctx.esp += 4;  // return; cdecl: the caller pops the argument
+            return;
+        }
         if (!asked && g_aim_held_off && pad.analog[0] <= 0x40) {
             ctx.eax = 0;
             ctx.esp += 4;  // return; cdecl: the caller pops the argument
@@ -625,7 +639,10 @@ X86_FUNC(sub_00050EA0) {
         g_shot_rec = ctx.edx + uint32_t(slot) * 0x48;
         g_shot_matrix = ctx.eax;
     }
+    uint32_t state = kernel::R32(ctx.esp + 4), matrix = ctx.eax;
+    if (mine) breakdown::IronSightsWeapon(ctx, hero, state, g_shot_rec, matrix, false);
     __imp__sub_00050EA0(ctx, base);
+    if (mine) breakdown::IronSightsWeapon(ctx, hero, state, g_shot_rec, matrix, true);
     g_shot_hero = 0;
 }
 
@@ -638,6 +655,11 @@ X86_FUNC(sub_00050A40) {
         V3 muzzle = Read3(m + 0x30), forward = Read3(m + 0x20);
         int32_t pitch = int32_t(kernel::R32(ctx.esp + 8)), yaw = int32_t(kernel::R32(ctx.esp + 12));
         int32_t spread_pitch = int16_t(pitch - Pitch(forward)), spread_yaw = int16_t(yaw - Yaw(forward));
+        if (g_modern_combat && breakdown::IronSightsOn()) {
+            float k = breakdown::IronSightsSpread();
+            spread_pitch = int32_t(std::lround(float(spread_pitch) * k));
+            spread_yaw = int32_t(std::lround(float(spread_yaw) * k));
+        }
         if (g_modern_combat) {
             float reach = std::clamp(F(rec + 0x38) * F(rec + 0x28), 50.0f, 400.0f);
             Aim aim = AimPoint(ctx, hero, reach, true, Locked(hero) ? 0 : breakdown::g_aim_assist);
@@ -690,6 +712,7 @@ bool ModernCombatMouse(int32_t dx, int32_t) {
 // was drawn: it has its own centre point, so the centre dot (camera_comfort.cpp) is left out then.
 bool DrawModernCombat() {
     if (!g_modern_combat || !g_cross_show || app::MenuOpen()) return false;
+    if (IronSightsUp()) return true;  // the sights are the aim (and no centre dot either)
     ImGuiIO& io = ImGui::GetIO();
     float w = io.DisplaySize.x, h = io.DisplaySize.y, aspect = app::PictureAspect();
     float pw = aspect > 0 ? std::min(w, h * aspect) : w, ph = aspect > 0 ? pw / aspect : h;
@@ -720,6 +743,7 @@ bool DrawModernCombat() {
 void ModernCombatTestInit() {
 #ifdef BREAKDOWN_APP
     if (!app::Testing()) return;
+    IronSightsTestInit();
     g_log = app::TestOption("combat_log") == "1";
     if (std::string v = app::TestOption("modern_combat"); !v.empty()) g_modern_combat = v == "1";
     if (std::string v = app::TestOption("aim_assist"); !v.empty()) g_aim_assist = uint32_t(std::atoi(v.c_str()));

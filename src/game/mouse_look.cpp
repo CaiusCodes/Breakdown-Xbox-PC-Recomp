@@ -68,6 +68,8 @@ bool ModernCombatMouse(int32_t dx, int32_t dy);  // src/game/modern_combat.cpp: 
 // settings.toml: mouse_look, mouse_sensitivity (percent; 100 = 0.04 degrees per count), mouse_invert_y
 bool g_mouse_look = true;
 uint32_t g_mouse_sensitivity = 100;
+float IronSightsZoom();  // iron_sights.cpp (test): the mouse slowed by the zoom while aimed
+int32_t IronSightsStick(int32_t v);  // and the pad's right stick
 bool g_mouse_invert_y = false;
 bool g_crouch_keeps_view = true;  // settings.toml crouch_keeps_view: no 20 degree tilt when crouching (F1 > Controls)
 
@@ -516,7 +518,7 @@ void Apply(uint32_t obj) {
         yaw_axis = pitch_axis = {};
         return;
     }
-    float k = 0.04f * float(g_mouse_sensitivity) / 100.0f, fscale = FrameScale();
+    float k = 0.04f * float(g_mouse_sensitivity) / 100.0f * IronSightsZoom(), fscale = FrameScale();
     // pitch > 0 looks down: a positive stored value tilts the view down (the key/pad up stores a negative one)
     yaw_axis.Ask(float(dx) * k);
     pitch_axis.Ask(float(dy) * k * (g_mouse_invert_y ? -1.0f : 1.0f));
@@ -918,6 +920,10 @@ X86_EXTERN_FUNC(__imp__sub_00053CA0);
 X86_FUNC(sub_00053CA0) {
     uint32_t obj = ctx.esi;
     __imp__sub_00053CA0(ctx, base);
+    if (int16_t(kernel::R32(obj + 2) & 0xFFFF) == 0) {  // breakdown-recomp patch (iron sights test): slower while aimed
+        kernel::W32(obj + 0x10, uint32_t(breakdown::IronSightsStick(int32_t(kernel::R32(obj + 0x10)))));
+        kernel::W32(obj + 0x14, uint32_t(breakdown::IronSightsStick(int32_t(kernel::R32(obj + 0x14)))));
+    }
     breakdown::Apply(obj);
 }
 

@@ -80,6 +80,7 @@ bool g_centre_dot = false;    // centre_dot
 extern bool g_mouse_look;  // mouse_look.cpp (the test aid cam_head turns it off)
 input::Pad LastPad();  // bug_state.cpp: the pad as the game last read it (keyboard and mouse included)
 bool PhotoMode();      // photo_mode.cpp: its own camera is drawn then
+bool IronSightsOffset(float& x, float& y, float& z);  // iron_sights.cpp (test): the camera's move while aimed
 
 namespace {
 
@@ -237,6 +238,7 @@ struct State {
     V3 lunge1, lunge2;
 };
 State g_state;
+float g_sights_sign_x = 1;  // iron sights: the slot's first row as the view's right (1) or left (-1)
 
 // the centre dot: whether the hero's view allows it, and when it was last built (the overlay runs on its own thread
 // and hides the dot once the game stops building the hero's view: menus, loading, the game's pause)
@@ -692,11 +694,28 @@ void CameraComfortSlotSet(uint32_t slot) {
 // kept there until the render is done (CameraComfortAfterRender)
 void CameraComfortDraw(uint32_t slot) {
     State& s = g_state;
-    if (s.restoring || s.swapped || !s.slot_ready || slot != s.slot || PhotoMode()) return;
+    if (s.restoring || s.swapped || PhotoMode()) return;
     uint32_t at = 0x29BD50 + slot * 0x1B0 + 0x90;  // the matrix, then its inverse (+0x40)
-    for (int i = 0; i < 32; i++) s.slot_saved[i] = kernel::R32(at + i * 4);
-    for (int i = 0; i < 16; i++) WF(at + i * 4, s.slot_matrix[i]), WF(at + 0x40 + i * 4, s.slot_view[i]);
-    s.swapped = true;
+    if (s.slot_ready && slot == s.slot) {
+        for (int i = 0; i < 32; i++) s.slot_saved[i] = kernel::R32(at + i * 4);
+        for (int i = 0; i < 16; i++) WF(at + i * 4, s.slot_matrix[i]), WF(at + 0x40 + i * 4, s.slot_view[i]);
+        s.swapped = true;
+    }
+    // iron sights (test): the hero's camera moved in its own space for this render (rows right, up, back, position)
+    float ox, oy, oz;
+    if (!s.hero_cam || !IronSightsOffset(ox, oy, oz)) return;
+    uint32_t hero = s.hero_cam - 0x3A0;
+    uint32_t hero_slot = uint32_t(int32_t(int16_t(kernel::R16(kernel::R32(hero + 0x168) + 0x15E))));
+    if (slot != hero_slot) return;
+    if (!s.swapped) {
+        for (int i = 0; i < 32; i++) s.slot_saved[i] = kernel::R32(at + i * 4);
+        s.slot = slot;
+        s.swapped = true;
+    }
+    V3 r = ReadV(at), u = ReadV(at + 0x10), b = ReadV(at + 0x20), p = ReadV(at + 0x30);
+    p = p + r * (g_sights_sign_x * ox) + u * oy - b * oz;
+    WriteV(at + 0x30, p);
+    WF(at + 0x40 + 0x30, -Dot(p, r)), WF(at + 0x40 + 0x34, -Dot(p, u)), WF(at + 0x40 + 0x38, -Dot(p, b));
 }
 
 // photo_mode.cpp's render hook, after the render: the renderer's camera (and its view test) the game's own again, as
