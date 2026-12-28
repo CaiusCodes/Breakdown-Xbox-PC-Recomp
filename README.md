@@ -18,14 +18,15 @@ Free and open-source.
 
 </div>
 
-## What's New in v0.8.3
+## What's New in v0.8.4
 
-- **Modern Combat (optional):** free aim where the crosshair is, lock-on to the enemy in the middle of the screen, a flick to switch targets and adjustable aim assist. The original combat stays the default.
-- **Camera comfort:** turn down head bob and camera shake, ease the lock-on turn and add a centre dot, for players who get motion sick.
-- **Sharper picture:** FSR 1 upscaling, and smooth distant floors and walls with Texture filtering on.
-- **Fixes:** no more slowdown in the blur scenes on weaker GPUs, the rocket launcher can be picked up with the All items cheat, no black screen at start-up, no floating off ladders with the mouse, and Derrick's arms look right in close-ups at a wide field of view.
+- **A new F1 menu:** seven pages with headings (Display, Graphics, Camera, Gameplay, Controls, Speedrun, Textures), so every setting is easier to find, with or without a controller.
+- **Checkpoint select:** New Game can resume at any checkpoint you have reached, with the story, weapons and items you had there.
+- **Iron sights (Modern Combat):** hold aim with a gun to raise it to Derrick's eye and zoom in.
+- **Smoother play:** the park boss fight runs lighter, less stutter on a busy PC, and no freeze when the level select starts a later area.
+- **Fixes:** weapon repair never loses the rocket launcher, Unlimited ammo and Infinite energy stay on after an update, shots land on the crosshair with camera shake off, close-ups after firing keep the game's view, and Breakdown folders with non-English names start on Windows.
 
-See the [full release notes](https://github.com/CaiusCodes/Breakdown-Xbox-PC-Recomp/releases/tag/v0.8.3).
+See the [full release notes](https://github.com/CaiusCodes/Breakdown-Xbox-PC-Recomp/releases/tag/v0.8.4).
 
 ## Features
 
@@ -46,7 +47,7 @@ See the [full release notes](https://github.com/CaiusCodes/Breakdown-Xbox-PC-Rec
 - **Remappable controls:** keys, mouse buttons and controller buttons, with conflicts sorted out for you
 - **Precise mouse aiming:** adjustable sensitivity and invert Y
 - **Camera comfort:** less head bob, less camera shake, a gentler lock-on turn and a centre dot, for players who get motion sick
-- **Modern Combat (optional):** guns fire where the crosshair is without locking on, lock-on picks the enemy in the middle of the screen, a flick of the mouse or right stick switches targets, hold or toggle lock-on, and adjustable aim assist
+- **Modern Combat (optional):** guns fire where the crosshair is without locking on, lock-on picks the enemy in the middle of the screen, a flick of the mouse or right stick switches targets, hold or toggle lock-on, adjustable aim assist, and iron sights
 - **Mouse menu navigation:** in the title menus, pause menu, inventory, options, gallery and music player
 - **Dynamic input prompts:** on-screen prompts show your own bindings and switch between keyboard and controller as you play, with Xbox, PlayStation, Nintendo or Steam Deck buttons
 - **Controller support:** any XInput or SDL controller, with the original console layout
@@ -60,6 +61,7 @@ See the [full release notes](https://github.com/CaiusCodes/Breakdown-Xbox-PC-Rec
 - **Six languages:** subtitles and menus in English (US), English (UK), Deutsch, Français, Español and Italiano
 - **Cheats:** infinite health, infinite energy, unlimited ammo, all items and weapons, and no clipping
 - **Level selection:** start a new game in any of the 22 areas
+- **Checkpoint select:** start a new game at any checkpoint you have reached, with the story, weapons and items you had there
 - **Photo mode:** pause, fly the camera around Derrick, pose him and save pictures (P, or View + X)
 - **Speedrun timer:** splits for every area, time without loads, personal bests and run history
 
