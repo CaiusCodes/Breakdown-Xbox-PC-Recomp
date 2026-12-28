@@ -67,6 +67,17 @@ std::string Area() {
     return g_start_area;
 }
 
+}  // namespace
+
+// breakdown-recomp patch (bug hunt 2026-12-28): intro_skip.cpp: an area is chosen in the level select, so New Game's
+// opening credits are not played (a skip press during them was missed once in 21 starts in tests)
+bool LevelSelectChosen() {
+    std::string area = Area();
+    return !area.empty() && area != "opening";
+}
+
+namespace {
+
 std::string Spot() {
 #if !defined(BREAKDOWN_APP)
     if (const char* env = std::getenv("BD_START")) return env;  // harness

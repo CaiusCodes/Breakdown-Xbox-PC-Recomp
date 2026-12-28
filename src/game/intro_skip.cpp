@@ -19,6 +19,7 @@
 namespace breakdown {
 
 void SpeedrunMovie(const char* name);  // speedrun_timer.cpp
+bool LevelSelectChosen();               // level_select.cpp
 
 // settings.toml: skip_intro; off by default
 bool g_skip_intro = false;
@@ -50,6 +51,14 @@ X86_FUNC(sub_00011B30) {
     bool opening = breakdown::Opening(name);
     bool skip = breakdown::On() && (breakdown::Logo(name) || (opening && !opening_done));
     if (opening) opening_done = true;
+    // breakdown-recomp patch (bug hunt 2026-12-28): a level select start goes straight to its area: New Game's
+    // credits are not played (the speedrun timer still starts, as when they play)
+    if (!std::strncmp(name, "opening_credit", 14) && breakdown::LevelSelectChosen()) {
+        LOGR("breakdown: level select: %s not played", name);
+        breakdown::SpeedrunMovie(name);
+        kernel::Return(ctx, 1, 0);
+        return;
+    }
     if (skip) {
         LOGR("breakdown: skip intro: %s not played", name);
         kernel::Return(ctx, 1, 0);
